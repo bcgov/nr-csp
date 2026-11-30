@@ -521,17 +521,20 @@ class InvoiceRepositoryTest {
 
     // Legacy SubmissionTransferRules: the submitter shown is one of the invoice's own parties, so an invoice whose
     // submission another invoice moved still reads coherently.
-    @ParameterizedTest(name = "submission {0}, seller {1}, buyer {2} -> {3} {4}")
+    @ParameterizedTest(name = "submission {0}, seller {1}, buyer {2}, {3} -> {4} {5}")
     @CsvSource({
-            "00009999, 00001111, 00002222, Seller, 00001111, 00002222",
-            "00002222, 00001111, 00002222, Buyer,  00002222, 00001111",
-            "00009999,         , 00002222, Buyer,  00002222,         ",
-            "00009999, 00001111,         , Seller, 00001111,         ",
-            "00009999,         ,         , Seller, 00009999,         ",
+            "00009999, 00001111, 00002222, SAL, Seller, 00001111, 00002222",
+            "00009999, 00001111, 00002222, PUR, Buyer,  00002222, 00001111",
+            "00002222, 00001111, 00002222, SAL, Buyer,  00002222, 00001111",
+            "00009999,         , 00002222, SAL, Buyer,  00002222,         ",
+            "00009999, 00001111,         , PUR, Seller, 00001111,         ",
+            "00009999,         ,         , SAL, Seller, 00009999,         ",
     })
     void findById_derivesSubmitterFromTheInvoicePartiesLikeLegacy(String submissionClient, String seller, String buyer,
-            String expectedSubmittedBy, String expectedSubmitter, String expectedOther) throws Exception {
+            String invoiceType, String expectedSubmittedBy, String expectedSubmitter, String expectedOther)
+            throws Exception {
         ResultSet rs = mock(ResultSet.class);
+        given(rs.getString("inv_type")).willReturn(invoiceType);
         given(rs.getString("submitter_client_num")).willReturn(submissionClient);
         given(rs.getString("submitter_location")).willReturn("00");
         given(rs.getString("seller_client_number")).willReturn(seller);

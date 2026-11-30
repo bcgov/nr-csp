@@ -325,12 +325,10 @@ public class InvoiceRepository {
         String sellerClientLoc = rs.getString("seller_client_locn_code");
         String buyerClientNum = rs.getString("buyer_client_number");
         String buyerClientLoc = rs.getString("buyer_client_locn_code");
-        // As legacy SubmissionTransferRules: the buyer submitted it when only the buyer is a registered client, or
-        // when both are and the submission's client is the buyer; otherwise the seller did. The submitter is that
-        // party, so an invoice stays coherent after another invoice in its submission moved the submission.
-        boolean submittedBySeller = buyerClientNum == null
-                || (sellerClientNum != null && !(java.util.Objects.equals(submissionClientNum, buyerClientNum)
-                        && java.util.Objects.equals(submissionClientLoc, buyerClientLoc)));
+        // The submitter is one of the invoice's own parties, so it stays coherent after another invoice moved the
+        // submission. Submission Detail uses the same rule.
+        boolean submittedBySeller = InvoiceSubmitterSide.submittedBySeller(submissionClientNum, submissionClientLoc,
+                sellerClientNum, sellerClientLoc, buyerClientNum, buyerClientLoc, rs.getString("inv_type"));
         String submittedBy = submittedBySeller ? "Seller" : "Buyer";
         String submitterClientNum = submittedBySeller ? sellerClientNum : buyerClientNum;
         String submitterLocation = submittedBySeller ? sellerClientLoc : buyerClientLoc;

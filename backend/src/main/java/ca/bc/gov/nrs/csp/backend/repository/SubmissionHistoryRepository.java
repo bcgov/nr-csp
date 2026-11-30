@@ -175,18 +175,15 @@ public class SubmissionHistoryRepository {
                    inv.client_primary_sort_code                             AS client_primary_sort_code,
                    inv.submitter_notes                                      AS submitter_notes,
                    inv.reviewer_notes                                       AS staff_comment,
-                   CASE WHEN inv.seller_client_number = sub.client_number
-                             AND inv.seller_client_locn_code = sub.client_locn_code
-                        THEN COALESCE(buyer_part.name, buyer_fc.client_name)
-                        ELSE COALESCE(seller_part.name, seller_fc.client_name) END       AS other_party_name,
-                   CASE WHEN inv.seller_client_number = sub.client_number
-                             AND inv.seller_client_locn_code = sub.client_locn_code
-                        THEN COALESCE(buyer_part.city, buyer_cl.city)
-                        ELSE COALESCE(seller_part.city, seller_cl.city) END              AS other_party_city,
-                   CASE WHEN inv.seller_client_number = sub.client_number
-                             AND inv.seller_client_locn_code = sub.client_locn_code
-                        THEN COALESCE(buyer_part.province, buyer_cl.province)
-                        ELSE COALESCE(seller_part.province, seller_cl.province) END       AS other_party_prov_state,
+                   -- Both parties are read; the mapper picks the other party with the invoice page's rule.
+                   sub.client_number                                        AS submission_client_number,
+                   sub.client_locn_code                                     AS submission_client_locn_code,
+                   COALESCE(buyer_part.name, buyer_fc.client_name)          AS buyer_party_name,
+                   COALESCE(buyer_part.city, buyer_cl.city)                 AS buyer_party_city,
+                   COALESCE(buyer_part.province, buyer_cl.province)         AS buyer_party_prov_state,
+                   COALESCE(seller_part.name, seller_fc.client_name)        AS seller_party_name,
+                   COALESCE(seller_part.city, seller_cl.city)               AS seller_party_city,
+                   COALESCE(seller_part.province, seller_cl.province)       AS seller_party_prov_state,
                    (SELECT LISTAGG(rcls.client_invoice_no, ', ')
                               WITHIN GROUP (ORDER BY r.coastal_log_sale_rltd_invc_id)
                       FROM THE.coastal_log_sale_rltd_invc r
@@ -350,8 +347,14 @@ public class SubmissionHistoryRepository {
         // Invoices and line items hang off the internal id, which the header just resolved.
         MapSqlParameterSource params = new MapSqlParameterSource("id", header.cspSubmissionId());
 
-        List<SubmissionInvoiceResponse> invoices = jdbc.query(DETAIL_INVOICES_QUERY, params, (rs, rowNum) ->
-                new SubmissionInvoiceResponse(
+        List<SubmissionInvoiceResponse> invoices = jdbc.query(DETAIL_INVOICES_QUERY, params, (rs, rowNum) -> {
+            boolean submittedBySeller = InvoiceSubmitterSide.submittedBySeller(
+                    rs.getString("submission_client_number"), rs.getString("submission_client_locn_code"),
+                    rs.getString("seller_client_number"), rs.getString("seller_client_locn_code"),
+                    rs.getString("buyer_client_number"), rs.getString("buyer_client_locn_code"),
+                    rs.getString("invoice_type"));
+            String otherSide = submittedBySeller ? "buyer" : "seller";
+            return new SubmissionInvoiceResponse(
                         RepositoryUtils.getLongNullable(rs, "coastal_log_sale_id"),
                         rs.getString(COL_INVOICE_NUMBER),
                         RepositoryUtils.getLocalDateNullable(rs, "invoice_date"),
@@ -368,17 +371,17 @@ public class SubmissionHistoryRepository {
                         rs.getString("adjusts_invoice_numbers"),
                         rs.getString("seller_client_locn_code"),
                         rs.getString("buyer_client_locn_code"),
-                        rs.getString("other_party_name"),
-                        rs.getString("other_party_city"),
-                        rs.getString("other_party_prov_state"),
+                        rs.getString(otherSide + "_party_name"),
+                        rs.getString(otherSide + "_party_city"),
+                        rs.getString(otherSide + "_party_prov_state"),
                         rs.getString("primary_sort_code"),
                         rs.getString("client_primary_sort_code"),
                         rs.getString("boom_numbers"),
                         rs.getString("timber_marks"),
                         rs.getString("weigh_slips"),
                         rs.getString("submitter_notes"),
-                        rs.getString("staff_comment")
-                ));
+                        rs.getString("staff_comment"));
+        });
 
         List<SubmissionLineItemResponse> lineItems = jdbc.query(DETAIL_LINE_ITEMS_QUERY, params, (rs, rowNum) ->
                 new SubmissionLineItemResponse(

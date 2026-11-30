@@ -8,6 +8,8 @@ import ca.bc.gov.nrs.csp.backend.security.ClientScope;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -170,6 +172,31 @@ class SubmissionHistoryRepositoryTest {
         assertThat(result.get().invoices()).hasSize(1);
         assertThat(result.get().lineItems()).hasSize(1);
         assertThat(result.get().invoices().get(0).sellerClient()).isEqualTo("126920/00");
+    }
+
+    // Submission Detail picks the other party with the invoice page's rule, so both agree after a submission moved.
+    @ParameterizedTest(name = "{0} -> other party {1}")
+    @CsvSource({"SAL, Buyer Co", "PUR, Seller Co"})
+    void findDetail_otherPartyFollowsTheInvoicePageRule_whenTheSubmissionMovedToAThirdClient(
+            String invoiceType, String expectedOtherParty) throws Exception {
+        ResultSet rs = mock(ResultSet.class);
+        lenient().when(rs.getString("submission_client_number")).thenReturn("00009999");
+        lenient().when(rs.getString("submission_client_locn_code")).thenReturn("00");
+        lenient().when(rs.getString("seller_client_number")).thenReturn("00001111");
+        lenient().when(rs.getString("seller_client_locn_code")).thenReturn("00");
+        lenient().when(rs.getString("buyer_client_number")).thenReturn("00002222");
+        lenient().when(rs.getString("buyer_client_locn_code")).thenReturn("00");
+        lenient().when(rs.getString("invoice_type")).thenReturn(invoiceType);
+        lenient().when(rs.getString("buyer_party_name")).thenReturn("Buyer Co");
+        lenient().when(rs.getString("seller_party_name")).thenReturn("Seller Co");
+        when(jdbc.queryForObject(anyString(), any(SqlParameterSource.class), this.<Object>rowMapper()))
+                .thenAnswer(inv -> rowMapperOf(inv).mapRow(rs, 0));
+        when(jdbc.query(anyString(), any(SqlParameterSource.class), this.<Object>rowMapper()))
+                .thenAnswer(inv -> List.of(rowMapperOf(inv).mapRow(rs, 0)));
+
+        SubmissionDetailResponse detail = repository.findDetail(9001L, ClientScope.allClients()).orElseThrow();
+
+        assertThat(detail.invoices().get(0).otherPartyName()).isEqualTo(expectedOtherParty);
     }
 
     @Test
