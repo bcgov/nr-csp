@@ -114,10 +114,15 @@ class SubmissionHistoryScopeIT {
     void staff_seeEveryInvoice() {
         ClientScope scope = ClientScope.allClients();
 
-        assertThat(listedRow(scope)).hasValueSatisfying(row -> assertThat(row.invoiceCount()).isEqualTo(2));
+        assertThat(listedRow(scope)).hasValueSatisfying(row -> {
+            assertThat(row.invoiceCount()).isEqualTo(2);
+            assertThat(row.submittedBy()).isEqualTo("it-user");
+        });
         SubmissionDetailResponse detail = repo.findDetail(SUBMISSION_NUMBER, scope).orElseThrow();
         assertThat(detail.invoices()).hasSize(2);
         assertThat(detail.lineItems()).hasSize(2);
+        // Submitted By is the entry user; ESF's electronic_submission is not read.
+        assertThat(detail.submittedBy()).isEqualTo("it-user");
     }
 
     private static Optional<SubmissionHistoryRowResponse> listedRow(ClientScope scope) {

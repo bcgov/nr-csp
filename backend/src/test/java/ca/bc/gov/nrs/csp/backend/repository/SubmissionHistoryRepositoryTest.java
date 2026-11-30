@@ -138,6 +138,10 @@ class SubmissionHistoryRepositoryTest {
         verify(jdbc).query(sqlCaptor.capture(), any(SqlParameterSource.class),
                 this.<SubmissionHistoryRowResponse>rowMapper());
         assertThat(sqlCaptor.getValue()).contains("sub.submission_id");
+        // Submitted By is the entry user, as legacy ESF intake stored it; ESF's own table is not read.
+        assertThat(sqlCaptor.getValue())
+                .contains("sub.entry_userid")
+                .doesNotContainIgnoringCase("electronic_submission");
     }
 
     @Test
@@ -223,9 +227,9 @@ class SubmissionHistoryRepositoryTest {
                 // one Oracle happens to return.
                 .contains("FETCH FIRST 1 ROW ONLY")
                 .containsSubsequence("ORDER BY sub.csp_submission_id DESC", "FETCH FIRST 1 ROW ONLY")
-                // submitted_by is read as a scalar subquery: a join on submission_id can
-                // fan out, and every fanned row ties on the ORDER BY above.
-                .doesNotContain("JOIN THE.electronic_submission");
+                // ESF's IDs come from a shared sequence and can match a modern submission number.
+                .contains("sub.entry_userid")
+                .doesNotContainIgnoringCase("electronic_submission");
         assertThat(headerParams.getValue().getValue("submissionId")).isEqualTo(9001L);
 
         // Invoices + line items: bound to the csp_submission_id the header resolved.

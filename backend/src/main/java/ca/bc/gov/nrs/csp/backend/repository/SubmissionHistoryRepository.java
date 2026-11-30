@@ -24,8 +24,8 @@ import java.util.Optional;
  * Repository for the Submission History screens.
  *
  * <p>Native Oracle SQL against the {@code THE} schema. Column/table mappings
- * mirror the legacy CSP model (csp_submission, electronic_submission,
- * client_location, coastal_log_sale, coastal_log_sale_detail) and the existing
+ * mirror the legacy CSP model (csp_submission, client_location,
+ * coastal_log_sale, coastal_log_sale_detail) and the existing
  * {@code InvoiceRepository} / {@code LineItemRepository}.</p>
  *
  * <ul>
@@ -36,8 +36,10 @@ import java.util.Optional;
  * </ul>
  *
  * <p>Submitter name comes from {@code V_CLIENT_PUBLIC} and {@code submitted_by}
- * from {@code electronic_submission} (falling back to the submission's entry
- * user). The submission's own email and telephone come from the
+ * from {@code entry_userid}, where legacy ESF intake stored the ESF submitter.
+ * ESF's {@code electronic_submission} is not read: its IDs come from a sequence
+ * other applications share, so they can match a modern upload's submission
+ * number. The submission's own email and telephone come from the
  * {@code submitter_email} / {@code submitter_phone} columns on
  * {@code csp_submission} (captured at submit time), not from the client's
  * contact info in {@code client_location}. The admin comment is the first
@@ -57,13 +59,12 @@ public class SubmissionHistoryRepository {
     private static final String COL_SUBMISSION_STATUS = "submission_status";
     private static final String COL_INVOICE_NUMBER = "invoice_number";
 
-    // Shared joins: status description, client name, electronic submission
-    // (submitter name + email), client location (email + phone).
+    // Shared joins: status description, client name.
     private static final String LIST_QUERY = """
             SELECT sub.csp_submission_id                                                       AS csp_submission_id,
                    sub.submission_id                                                           AS submission_id,
                    sub.entry_timestamp                                                         AS entry_timestamp,
-                   COALESCE(es.submitted_by, sub.entry_userid)                                 AS submitted_by,
+                   sub.entry_userid                                                            AS submitted_by,
                    sub.client_number                                                           AS client_number,
                    fc.client_name                                                              AS client_name,
                    subStatus.description                                                       AS submission_status,
@@ -79,8 +80,6 @@ public class SubmissionHistoryRepository {
                     ON sub.csp_submission_status_code = subStatus.csp_submission_status_code
             LEFT JOIN THE.V_CLIENT_PUBLIC fc
                     ON sub.client_number = fc.client_number
-            LEFT JOIN THE.electronic_submission es
-                    ON sub.submission_id = es.submission_id
             WHERE 1=1
             """;
 
@@ -99,13 +98,7 @@ public class SubmissionHistoryRepository {
             SELECT sub.csp_submission_id                                                       AS csp_submission_id,
                    sub.submission_id                                                           AS submission_id,
                    sub.entry_timestamp                                                         AS entry_timestamp,
-                   -- Read as a scalar subquery, not a join: electronic_submission is not
-                   -- guaranteed one row per submission number, and a join that fans out
-                   -- would make which submitter name shows up arbitrary.
-                   COALESCE((SELECT es.submitted_by
-                               FROM THE.electronic_submission es
-                              WHERE es.submission_id = sub.submission_id
-                                AND ROWNUM = 1), sub.entry_userid)                             AS submitted_by,
+                   sub.entry_userid                                                            AS submitted_by,
                    subStatus.description                                                       AS submission_status,
                    sub.client_number                                                           AS client_number,
                    fc.client_name                                                              AS client_name,
