@@ -88,6 +88,13 @@ Select **Clear** to start again with another file.
 > **Tip:** CSP saves the whole file or none of it. If one invoice has an
 > error, nothing is saved, so correct that invoice and upload the file again.
 
+If CSP doesn't answer when you select **Submit**, for example because the
+connection drops, you see **We could not confirm your submission.** The file
+may have been saved, so **Submit** stays off. Select **Open Submission
+History** and look for the submission before you upload the file again. If
+CSP refuses the submission instead, it shows the reason and nothing is saved:
+correct the problem and select **Submit** again.
+
 ### Fix a file CSP can't read
 
 If the file isn't valid XML in the CSP format, CSP shows **issue(s) found in
@@ -125,7 +132,9 @@ access doesn't cover. See [Your access](01-getting-started.md#your-access).
 ![Submission History with a submission's comments open](images/02-submission-history.png)
 
 The list shows every submission for your forest clients, including ones made
-by others in your organization.
+by others in your organization. It also shows another organization's
+submission when one of its invoices names your forest client as buyer or
+seller. In that submission you see only those invoices.
 
 ### Read a submission and staff comments
 

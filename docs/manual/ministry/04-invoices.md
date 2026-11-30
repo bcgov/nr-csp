@@ -146,10 +146,12 @@ it.
 You can't approve an invoice you entered yourself. **Approve** works on
 Processing and Unapproved invoices.
 
-If a line has no flat price conversion factor, or its converted price comes
-out too large, CSP refuses the approval and names the maturity, sort code,
-species and grade. Correct the line, or have the flat price conversion table
-updated, then approve again.
+If a line's sort code has flat price conversion factors but none fits the
+line, or its converted price comes out too large, CSP refuses the approval
+and names the maturity, sort code, species and grade. Correct the line, or
+have the flat price conversion table updated, then approve again. A sort code
+with no conversion factors at all gets a converted price of 0.00, and the
+approval goes ahead.
 
 ### Reject or cancel an invoice
 
@@ -179,11 +181,17 @@ sends it back to Draft for review again.
 Change any field and select **Save**. A Processing or Unapproved invoice goes
 back to Draft when saved, so select **Submit** again when you're done.
 
+Changing the submitting client or its **Location** moves the whole submission
+to that client, so every other invoice in the submission moves with it.
+Anyone who has one of those invoices open must reload it before saving.
+
 ### Duplicate an invoice
 
-Select **Duplicate** on a Draft, Processing or Unapproved invoice. A Draft
-copy opens, with the same number and lines, in the same submission. Change
-the invoice number if needed, then save.
+Select **Duplicate** on a Draft, Processing or Unapproved invoice. A copy
+opens in the same submission, with the same status, number, lines and
+replaced or adjusted invoice numbers. Change the invoice number if needed,
+then save. A copy of an Unapproved invoice records you as the person who
+unapproved it.
 
 ### Delete an invoice
 
@@ -232,7 +240,7 @@ Buttons your role or the invoice's status doesn't allow are greyed out.
 
 | Status | Means |
 |---|---|
-| **Draft** (DFT) | Being entered or changed. New manual invoices, uploaded invoices and duplicates start here. |
+| **Draft** (DFT) | Being entered or changed. New manual invoices and uploaded invoices start here. |
 | **Processing** (PRO) | Submitted and waiting for a decision. |
 | **Approved** (APP) | Accepted. |
 | **Rejected** (REJ) | Not accepted. Adding a line or changing a group sends it back to Draft. |

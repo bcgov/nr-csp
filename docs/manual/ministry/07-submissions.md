@@ -37,6 +37,12 @@ file. If the file isn't valid XML in the CSP format, CSP lists the problems
 with their line and column; **Download issues (.csv)** saves the list. The
 invoices can't be changed on screen, so ask the client for a corrected file.
 
+If CSP doesn't answer when you select **Submit**, you see **We could not
+confirm your submission.** The file may have been saved, so **Submit** stays
+off. Select **Open Submission History** and look for the submission before
+you upload the file again. If CSP refuses the submission instead, it shows
+the reason and nothing is saved.
+
 ### Follow a submission
 
 1. **Submissions › Submission History**. The newest submission is at the top.
