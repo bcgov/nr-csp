@@ -8,6 +8,7 @@ import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.InvoiceSummaryExp
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.InvoiceDetails;
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.InvoiceResponse;
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.LineItem;
+import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.LineItemGroupUpdateRequest;
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.LineItemRequest;
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.UpdateInvoiceRequest;
 import ca.bc.gov.nrs.csp.backend.exception.BadRequestException;
@@ -56,11 +57,15 @@ import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeSet;
 
 @Service
 public class InvoiceService {
@@ -89,6 +94,12 @@ public class InvoiceService {
     /** Statuses in which Data Entry may change a manual invoice and its line items. */
     private static final Set<String> DATA_ENTRY_EDITABLE_STATUSES = Set.of(
             ConstantsCode.INVENTRYSTATUS_DRAFT, ConstantsCode.INVENTRYSTATUS_UNAPPROVED);
+
+    // Legacy enables Duplicate and single-line edit/delete only in these (InvoiceBean.disableButtonsBaseonStatus,
+    // duplicateStatusAction, groups.xhtml). Add and group edits are not limited to them.
+    private static final Set<String> UNDECIDED_STATUSES = Set.of(
+            ConstantsCode.INVENTRYSTATUS_DRAFT, ConstantsCode.INVENTRYSTATUS_PROCESSING,
+            ConstantsCode.INVENTRYSTATUS_UNAPPROVED);
 
     // Same as the UI's DELETABLE_STATUSES, so the API refuses what the page never offers.
     private static final Set<String> DELETABLE_STATUSES = Set.of(
@@ -183,11 +194,11 @@ public class InvoiceService {
                 details.submitterClientNum(), details.submitterLocation(), submissionStatus, user);
 
         // If the other party is a manual entry (no client number, but name/city/province set),
-        // insert a log_sale_participant row and link its id via the correct buyer/seller slot.
+        // link a log_sale_participant row via the correct buyer/seller slot, reusing a matching one like legacy.
         Long buyerParticipantId = null;
         Long sellerParticipantId = null;
         if (hasManualOtherParty(details)) {
-            Long pid = participantRepo.insert(
+            Long pid = participantRepo.findOrInsert(
                     details.otherClientName(), details.otherClientCity(), details.otherClientProvState(), user);
             if (otherPartyIsInBuyerSlot(details)) {
                 buyerParticipantId = pid;
@@ -232,10 +243,6 @@ public class InvoiceService {
         Set<Long> existingLineIds = new HashSet<>(lineItemRepo.findIdsByInvoiceId(id));
         requireCurrentVersion(id, expectedVersion);
         LoadedInvoice existing = loadInvoiceForEntryAction(id);
-        boolean dataEntryOnly = isDataEntryOnly();
-        if (dataEntryOnly) {
-            requireManualEntry(request.manual());
-        }
         String existingStatus = existing.details().invStatus();
         // The header detail fields are read-only on approved, rejected, and
         // cancelled invoices (parity with the legacy app); only DFT/PRO/UNA can
@@ -247,39 +254,17 @@ public class InvoiceService {
                     "Approved, rejected, or cancelled invoices cannot have their details edited.");
         }
 
-        List<LineItem> lines = mapper.toLineItems(request.lineItems(), id, request.invType());
-        InvoiceDetails details = withChannelTotals(
-                mapper.toDetails(request, id, ConstantsCode.INVENTRYSTATUS_DRAFT, existing.details().entryUserID()),
-                lines, request.manual());
-        if (dataEntryOnly) {
-            details = withReviewComments(details, existing.details().reviewComments());
-        }
+        InvoiceForm form = toInvoiceForm(id, existing, request);
+        InvoiceDetails details = form.details();
 
-        ValidationResult result = newValidator().validate(details, lines, request.manual(), ActionType.SAVE);
+        ValidationResult result = newValidator().validate(details, form.lines(), request.manual(), ActionType.SAVE);
         throwIfErrors(result, "Invoice failed validation on update.");
 
-        // Reconcile manual-other-party participant row(s) against the new request.
-        // We compute the plan (inserts/updates + the set of orphan ids to delete) first,
-        // then run updateInvoice to clear the FK references, THEN delete the orphans.
-        // Deleting them before updateInvoice would violate the CLS_CLSP_FK constraint.
-        ParticipantPlan plan = reconcileParticipant(existing, details, user);
+        writeInvoiceForm(id, existing, form, existingLineIds, user);
 
-        invoiceRepo.updateInvoice(id, details, ConstantsCode.INVENTRYSTATUS_DRAFT,
-                plan.newIds().buyerId(), plan.newIds().sellerId(), user);
-        plan.orphans().forEach(participantRepo::delete);
-
-        reconcileLineItems(id, lines, existingLineIds, user);
-        invoiceRepo.replaceLogSources(id, ConstantsCode.LOGSOURCECODE_BOOMNUMBER, details.boomNumbers(), user);
-        invoiceRepo.replaceLogSources(id, ConstantsCode.LOGSOURCECODE_TIMERMARK, details.timberMarks(), user);
-        invoiceRepo.replaceLogSources(id, ConstantsCode.LOGSOURCECODE_WEIGHSLIP, details.weightSlips(), user);
-        List<Long> replacedIds = invoiceRepo.replaceRelatedInvoices(id, ConstantsCode.INVRELATETYPE_REPLACE,
-                details.replaceInvNum(), details.submitterClientNum(), details.submitterLocation(), user);
-        invoiceRepo.replaceRelatedInvoices(id, ConstantsCode.INVRELATETYPE_ADJUST,
-                details.adjustInvNum(), details.submitterClientNum(), details.submitterLocation(), user);
-        cancelReplacedInvoices(id, replacedIds, user);
-
-        // Saving an existing invoice reverts its submission to LOBBY.
-        if (existing.submissionId() != null) {
+        // Saving a manual invoice reverts its submission to LOBBY. Legacy leaves an upload in the Inbox
+        // (InvoiceService.submitOrSaveInv only moves a submission without an electronic submission id).
+        if (existing.submissionId() != null && existing.submissionNumber() == null) {
             submissionRepo.updateSubmissionStatus(existing.submissionId(), ConstantsCode.SUBMSTATUS_LOBBY, user);
         }
 
@@ -295,6 +280,68 @@ public class InvoiceService {
         InvoiceDetails saved = withId(details, id, ConstantsCode.INVENTRYSTATUS_DRAFT);
         return mapper.toResponse(saved, existing.submissionId(), existing.submissionNumber(), conversion.lines(),
                 withConversionWarnings(result, conversion), snapshot.version());
+    }
+
+    private record InvoiceForm(InvoiceDetails details, List<LineItem> lines) {}
+
+    // Search and History read the submitter from the parent submission. Legacy moved any parent (submitOrSaveInv),
+    // taking siblings with it, so only a manual invoice alone in its submission moves here; others are refused.
+    private void moveSubmissionToCorrectedSubmitter(LoadedInvoice existing, InvoiceDetails details, String user) {
+        boolean corrected = !Objects.equals(existing.details().submitterClientNum(), details.submitterClientNum())
+                || !Objects.equals(existing.details().submitterLocation(), details.submitterLocation());
+        if (!corrected) return;
+        if (existing.submissionNumber() != null || invoiceRepo.countByCspSubmissionId(existing.submissionId()) != 1) {
+            throw new ConflictException("The submitting client can only be changed on a manually entered invoice "
+                    + "that is the only invoice in its submission.");
+        }
+        submissionRepo.updateClient(existing.submissionId(), details.submitterClientNum(), details.submitterLocation(),
+                user);
+        log.info("Moved submission submissionId={} to the corrected submitter of invoice id={}",
+                existing.submissionId(), details.invID());
+    }
+
+    // The header and lines as the staff form sent them, ready to validate and write.
+    private InvoiceForm toInvoiceForm(Long id, LoadedInvoice existing, UpdateInvoiceRequest request) {
+        boolean dataEntryOnly = isDataEntryOnly();
+        if (dataEntryOnly) {
+            requireManualEntry(request.manual());
+        }
+        List<LineItem> lines = mapper.toLineItems(request.lineItems(), id, request.invType());
+        InvoiceDetails details =
+                mapper.toDetails(request, id, ConstantsCode.INVENTRYSTATUS_DRAFT, existing.details().entryUserID());
+        // The stored channel decides, not the request: an electronic invoice keeps the totals industry declared.
+        // Legacy overwrote them with the line sums on every staff save; modern keeps them, as it does at intake.
+        details = existing.submissionNumber() == null
+                ? ManualInvoiceTotals.withCalculatedTotals(details, lines)
+                : withTotalsOf(details, existing.details());
+        if (dataEntryOnly) {
+            details = withReviewComments(details, existing.details().reviewComments());
+        }
+        return new InvoiceForm(details, lines);
+    }
+
+    // Writes a validated form as a Draft. Called after the version check, inside the caller's transaction.
+    private void writeInvoiceForm(Long id, LoadedInvoice existing, InvoiceForm form, Set<Long> existingLineIds,
+                                  String user) {
+        InvoiceDetails details = form.details();
+        moveSubmissionToCorrectedSubmitter(existing, details, user);
+        // Pick the participant first, then point the invoice at it, then release the old one.
+        // Releasing before updateInvoice would violate the CLS_CLSP_FK constraint.
+        ParticipantPlan plan = reconcileParticipant(existing, details, user);
+
+        invoiceRepo.updateInvoice(id, details, ConstantsCode.INVENTRYSTATUS_DRAFT,
+                plan.newIds().buyerId(), plan.newIds().sellerId(), user);
+        plan.released().forEach(participantRepo::deleteIfUnreferenced);
+
+        reconcileLineItems(id, form.lines(), existingLineIds, user);
+        invoiceRepo.replaceLogSources(id, ConstantsCode.LOGSOURCECODE_BOOMNUMBER, details.boomNumbers(), user);
+        invoiceRepo.replaceLogSources(id, ConstantsCode.LOGSOURCECODE_TIMERMARK, details.timberMarks(), user);
+        invoiceRepo.replaceLogSources(id, ConstantsCode.LOGSOURCECODE_WEIGHSLIP, details.weightSlips(), user);
+        List<Long> replacedIds = invoiceRepo.replaceRelatedInvoices(id, ConstantsCode.INVRELATETYPE_REPLACE,
+                details.replaceInvNum(), details.submitterClientNum(), details.submitterLocation(), user);
+        invoiceRepo.replaceRelatedInvoices(id, ConstantsCode.INVRELATETYPE_ADJUST,
+                details.adjustInvNum(), details.submitterClientNum(), details.submitterLocation(), user);
+        cancelReplacedInvoices(id, replacedIds, user);
     }
 
     // ---------------------------------------------------------------
@@ -324,10 +371,10 @@ public class InvoiceService {
         invoiceRepo.deleteAllRelatedInvoiceRefs(id);
         invoiceRepo.deleteAllIncomingRelatedInvoiceRefs(id);
         invoiceRepo.deleteInvoice(id);
-        // Delete participant rows AFTER the invoice (the CLS_CLSP_FK constraint requires
-        // the referencing coastal_log_sale row to be gone first).
-        participantRepo.delete(existing.buyerParticipantId());
-        participantRepo.delete(existing.sellerParticipantId());
+        // Release participant rows AFTER the invoice (the CLS_CLSP_FK constraint requires
+        // the referencing coastal_log_sale row to be gone first). Another invoice may still share them.
+        participantRepo.deleteIfUnreferenced(existing.buyerParticipantId());
+        participantRepo.deleteIfUnreferenced(existing.sellerParticipantId());
         deleteSubmissionIfNowEmptyAndManual(existing);
         log.info("Deleted invoice id={}", id);
     }
@@ -372,19 +419,25 @@ public class InvoiceService {
     // SUBMIT (DRAFT or UNAPPROVED → PROCESSING)
     // ---------------------------------------------------------------
 
+    // Legacy Submit saves the form on screen and submits it in one step (InvoiceBean.saveSubmitInvoiceAction),
+    // so the form is validated once for Submit and written before the status change.
     @Transactional
-    public InvoiceResponse submit(Long id, String expectedVersion) {
+    public InvoiceResponse submit(Long id, String expectedVersion, UpdateInvoiceRequest request) {
         String user = SecurityContextUtils.requireUsername();
+        // Read before the version check, as in update.
+        Set<Long> existingLineIds = new HashSet<>(lineItemRepo.findIdsByInvoiceId(id));
         requireCurrentVersion(id, expectedVersion);
         LoadedInvoice existing = loadInvoiceForEntryAction(id);
         if (!SUBMITTABLE_STATUSES.contains(existing.details().invStatus())) {
             throw new ConflictException("Only draft or unapproved invoices can be submitted.");
         }
 
-        List<LineItem> lines = lineItemRepo.findByInvoiceId(id);
-        ValidationResult result = newValidator().validate(existing.details(), lines, /*manual*/ true, ActionType.SUBMIT);
+        InvoiceForm form = toInvoiceForm(id, existing, request);
+        InvoiceDetails details = form.details();
+        ValidationResult result = newValidator().validate(details, form.lines(), /*manual*/ true, ActionType.SUBMIT);
         throwIfErrors(result, "Invoice failed validation on submit.");
 
+        writeInvoiceForm(id, existing, form, existingLineIds, user);
         invoiceRepo.updateStatus(id, ConstantsCode.INVENTRYSTATUS_PROCESSING, user);
         submissionRepo.updateSubmissionStatus(existing.submissionId(), ConstantsCode.SUBMSTATUS_INBOX, user);
         log.info("Submitted invoice id={} submissionId={}", id, existing.submissionId());
@@ -393,7 +446,7 @@ public class InvoiceService {
         // price and persist it. Converted-price writes leave the version alone.
         ResponseSnapshot snapshot = readResponseSnapshot(id);
         PriceConversionService.Result conversion = priceConversionService.apply(
-                snapshot.lines(), existing.details().maturity(), existing.details().invoiceDate());
+                snapshot.lines(), details.maturity(), details.invoiceDate());
         for (LineItem line : conversion.lines()) {
             lineItemRepo.updateConvertedPrice(line.lineItemID(), line.convertedPrice(), user);
         }
@@ -402,27 +455,34 @@ public class InvoiceService {
         // alongside the validator's.
         ValidationResult responseResult = withConversionWarnings(result, conversion);
 
-        InvoiceDetails saved = withId(existing.details(), id, ConstantsCode.INVENTRYSTATUS_PROCESSING);
+        InvoiceDetails saved = withId(details, id, ConstantsCode.INVENTRYSTATUS_PROCESSING);
         return mapper.toResponse(saved, existing.submissionId(), existing.submissionNumber(), conversion.lines(),
                 responseResult, snapshot.version());
     }
 
     // ---------------------------------------------------------------
-    // DUPLICATE — clone as new DRAFT
+    // DUPLICATE — clone with the source's status
     // ---------------------------------------------------------------
 
     @Transactional
     public InvoiceResponse duplicate(Long id) {
         String user = SecurityContextUtils.requireUsername();
+        // Locked so a decision on the source waits for the copy, which then keeps its submission open.
+        invoiceRepo.lockVersion(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Invoice " + id + " was not found."));
         LoadedInvoice existing = invoiceRepo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Invoice " + id + " was not found."));
+        String copyStatus = existing.details().invStatus();
+        if (!UNDECIDED_STATUSES.contains(copyStatus)) {
+            throw new ConflictException("Only draft, processing or unapproved invoices can be duplicated.");
+        }
         List<LineItem> existingLines = lineItemRepo.findByInvoiceId(id);
 
-        // Reset id/status on the cloned details and persist as a new DRAFT. A
+        // Legacy saves the copy with the source's status (InvSubmissionDAO.saveInvoice). A
         // manual invoice's totals come from the lines being cloned rather than
         // from the source's stored totals, so a clone can't inherit a stale one.
         InvoiceDetails cloned = withChannelTotals(
-                withId(existing.details(), null, ConstantsCode.INVENTRYSTATUS_DRAFT),
+                withId(existing.details(), null, copyStatus),
                 existingLines, existing.submissionNumber() == null);
 
         // Reuse the source invoice's submission — a submission can hold multiple
@@ -443,7 +503,11 @@ public class InvoiceService {
         }
 
         Long newInvoiceId = invoiceRepo.insertInvoice(cloned, submissionId,
-                ConstantsCode.INVENTRYSTATUS_DRAFT, buyerParticipantId, sellerParticipantId, user);
+                copyStatus, buyerParticipantId, sellerParticipantId, user);
+        if (ConstantsCode.INVENTRYSTATUS_UNAPPROVED.equals(copyStatus)) {
+            // Legacy dealWithStatus stamps the copier as unapprover when the copy is saved as Unapproved.
+            invoiceRepo.updateStatus(newInvoiceId, copyStatus, user);
+        }
         for (LineItem line : existingLines) {
             LineItem freshLine = new LineItem(
                     null, newInvoiceId, line.secondSort(), line.clientSecondarySort(), line.species(),
@@ -454,13 +518,12 @@ public class InvoiceService {
         invoiceRepo.replaceLogSources(newInvoiceId, ConstantsCode.LOGSOURCECODE_BOOMNUMBER, cloned.boomNumbers(), user);
         invoiceRepo.replaceLogSources(newInvoiceId, ConstantsCode.LOGSOURCECODE_TIMERMARK, cloned.timberMarks(), user);
         invoiceRepo.replaceLogSources(newInvoiceId, ConstantsCode.LOGSOURCECODE_WEIGHSLIP, cloned.weightSlips(), user);
-        invoiceRepo.replaceRelatedInvoices(newInvoiceId, ConstantsCode.INVRELATETYPE_REPLACE,
-                cloned.replaceInvNum(), cloned.submitterClientNum(), cloned.submitterLocation(), user);
-        invoiceRepo.replaceRelatedInvoices(newInvoiceId, ConstantsCode.INVRELATETYPE_ADJUST,
-                cloned.adjustInvNum(), cloned.submitterClientNum(), cloned.submitterLocation(), user);
+        // Legacy re-resolves the numbers (SubmissionTransferRules.dealWithOneTypeRltdInvoices); the stored ids
+        // keep a later invoice with the same number from becoming the original an approved copy cancels.
+        invoiceRepo.copyRelatedInvoices(id, newInvoiceId, user);
         log.info("Duplicated invoice id={} newId={}", id, newInvoiceId);
 
-        InvoiceDetails saved = withId(cloned, newInvoiceId, ConstantsCode.INVENTRYSTATUS_DRAFT);
+        InvoiceDetails saved = withId(cloned, newInvoiceId, copyStatus);
         return mapper.toResponse(saved, submissionId, existing.submissionNumber(), lineItemRepo.findByInvoiceId(newInvoiceId), null,
                 invoiceRepo.findVersion(newInvoiceId));
     }
@@ -509,9 +572,18 @@ public class InvoiceService {
         invoiceRepo.updateStatus(id, request.status(), user);
         log.info("Changed invoice id={} status={}", id, request.status());
 
-        // Cascade the change to the submission status (after the invoice's own
-        // status is persisted, so the counts below reflect the new state).
-        applySubmissionStatusOnStatusChange(existing.submissionId(), request.status(), user);
+        // Legacy approve saves the invoice, and every save cancels what it replaces (InvSubmissionDAO.saveInvoice).
+        // Covers an uploaded replacement that staff approve without saving. Adjustments leave their originals active.
+        SortedSet<Long> submissionsToClose = new TreeSet<>();
+        if (ConstantsCode.INVENTRYSTATUS_APPROVED.equals(request.status())) {
+            submissionsToClose.addAll(cancelReplacedOriginals(
+                    id, invoiceRepo.findRelatedInvoiceIds(id, ConstantsCode.INVRELATETYPE_REPLACE), user));
+        }
+        // Legacy SubmissionTransferRules.provideSubmissionStatus: Unapprove leaves the submission alone.
+        if (existing.submissionId() != null && !ConstantsCode.INVENTRYSTATUS_UNAPPROVED.equals(request.status())) {
+            submissionsToClose.add(existing.submissionId());
+        }
+        submissionsToClose.forEach(submissionId -> closeSubmissionIfAllDecided(submissionId, user));
 
         InvoiceDetails saved = withReviewCommentsAndStatus(existing.details(), request.reviewComments(), request.status());
         ResponseSnapshot snapshot = readResponseSnapshot(id);
@@ -535,28 +607,15 @@ public class InvoiceService {
         }
     }
 
-    /**
-     * Submission-status side effects of an invoice status change:
-     * <ul>
-     *   <li>UNAPPROVE — never changes the submission.</li>
-     *   <li>APPROVE / REJECT / CANCEL — only once no PROCESSING invoices remain in
-     *       the submission (i.e. this was the last processing invoice) does the
-     *       submission move: COMPLETE if any APPROVED invoice exists in it,
-     *       otherwise REJECTED. While other invoices are still processing, the
-     *       submission is left unchanged.</li>
-     * </ul>
-     * Must be called AFTER the invoice's own status has been persisted.
-     */
-    private void applySubmissionStatusOnStatusChange(Long submissionId, String newInvoiceStatus, String user) {
-        if (submissionId == null) return;
-        if (ConstantsCode.INVENTRYSTATUS_UNAPPROVED.equals(newInvoiceStatus)) return;
+    // Legacy SubmissionTransferRules.provideSubmissionStatus: a submission closes only when every invoice is
+    // Approved, Cancelled or Rejected. Call after the invoice statuses are saved and every invoice lock is taken.
+    private void closeSubmissionIfAllDecided(Long submissionId, String user) {
+        // Without the lock, two last decisions on sibling invoices could each still see the other undecided.
+        submissionRepo.lockForUpdate(submissionId);
+        InvoiceRepository.SubmissionDecisions decisions = invoiceRepo.countDecisionsByCspSubmissionId(submissionId);
+        if (decisions.undecided() > 0) return;
 
-        int processing = invoiceRepo.countByCspSubmissionIdAndStatus(
-                submissionId, ConstantsCode.INVENTRYSTATUS_PROCESSING);
-        if (processing > 0) return; // not the last processing invoice — leave the submission alone
-
-        boolean anyApproved = invoiceRepo.countByCspSubmissionIdAndStatus(
-                submissionId, ConstantsCode.INVENTRYSTATUS_APPROVED) > 0;
+        boolean anyApproved = decisions.approved() > 0;
         String newSubmissionStatus = anyApproved
                 ? ConstantsCode.SUBMSTATUS_COMPLETE
                 : ConstantsCode.SUBMSTATUS_REJECTED;
@@ -568,36 +627,51 @@ public class InvoiceService {
      * A replacement invoice supersedes every invoice named in its "Replaces invoice
      * number(s)" field, so saving it cancels those originals. Called from create and
      * update with the ids {@link InvoiceRepository#replaceRelatedInvoices} resolved for
-     * the REP relationship (never ADJ — an adjusting invoice leaves its target alone).
+     * the REP relationship (never ADJ — an adjusting invoice leaves its target alone),
+     * and from approve with the stored REP links.
      *
      * <p>Skipped: an already-CANCELLED original (nothing to change) and a self-reference
      * (the validator rejects "replaces itself", so this is only a defensive guard).</p>
      *
      * <p>The submission-status cascade only runs when the original was in a
      * {@link #REVIEW_QUEUE_STATUSES review-queue status}, which is what the cascade was
-     * written for; it clears a replaced invoice out of the inbox. Cancelling a DRAFT
-     * original deliberately leaves its submission in the lobby:
-     * the cascade would otherwise push a lobby submission (possibly holding other drafts)
-     * to REJECTED.</p>
+     * written for; it clears a replaced invoice out of the inbox, as it does for a Draft
+     * in an upload. Cancelling a manual DRAFT original deliberately leaves its submission
+     * in the lobby: the cascade would otherwise close a lobby submission whose only invoice was that draft.</p>
      */
     private void cancelReplacedInvoices(Long replacementId, List<Long> replacedIds, String user) {
-        if (replacedIds == null) return;
-        for (Long replacedId : replacedIds) {
-            cancelReplacedInvoice(replacementId, replacedId, user);
+        cancelReplacedOriginals(replacementId, replacedIds, user)
+                .forEach(submissionId -> closeSubmissionIfAllDecided(submissionId, user));
+    }
+
+    // Locks originals in id order, all before any submission, so two replacements sharing originals can't
+    // deadlock. Returns the submissions to recheck, in id order.
+    private SortedSet<Long> cancelReplacedOriginals(Long replacementId, List<Long> replacedIds, String user) {
+        SortedSet<Long> submissionsToClose = new TreeSet<>();
+        if (replacedIds == null) return submissionsToClose;
+        SortedSet<Long> originalsInLockOrder = new TreeSet<>();
+        replacedIds.stream().filter(Objects::nonNull).forEach(originalsInLockOrder::add);
+        for (Long replacedId : originalsInLockOrder) {
+            Long submissionId = cancelReplacedInvoice(replacementId, replacedId, user);
+            if (submissionId != null) {
+                submissionsToClose.add(submissionId);
+            }
         }
+        return submissionsToClose;
     }
 
     /**
      * Cancels a single replaced invoice. Skips a null id, a self-reference, an invoice
-     * that no longer exists, and one that is already CANCELLED.
+     * that no longer exists, and one that is already CANCELLED. Returns its submission
+     * when the cascade applies, otherwise null.
      */
-    private void cancelReplacedInvoice(Long replacementId, Long replacedId, String user) {
-        if (replacedId == null || replacedId.equals(replacementId)) return;
+    private Long cancelReplacedInvoice(Long replacementId, Long replacedId, String user) {
+        if (replacedId == null || replacedId.equals(replacementId)) return null;
         // Lock it before reading its status, so a concurrent change to it can't land in between.
-        if (invoiceRepo.lockVersion(replacedId).isEmpty()) return;
+        if (invoiceRepo.lockVersion(replacedId).isEmpty()) return null;
         LoadedInvoice replaced = loadInvoiceOrThrow(replacedId);
         String previousStatus = replaced.details().invStatus();
-        if (ConstantsCode.INVENTRYSTATUS_CANCELLED.equals(previousStatus)) return;
+        if (ConstantsCode.INVENTRYSTATUS_CANCELLED.equals(previousStatus)) return null;
         // Cancelling an Unapproved or Processing invoice is a review decision, so Data Entry replaces drafts only.
         if (isDataEntryOnly() && (replaced.submissionNumber() != null
                 || !ConstantsCode.INVENTRYSTATUS_DRAFT.equals(previousStatus))) {
@@ -609,10 +683,10 @@ public class InvoiceService {
         invoiceRepo.updateStatus(replacedId, ConstantsCode.INVENTRYSTATUS_CANCELLED, user);
         log.info("Cancelled invoice id={} (was {}) as it is replaced by invoice id={}",
                 replacedId, previousStatus, replacementId);
-        if (REVIEW_QUEUE_STATUSES.contains(previousStatus)) {
-            applySubmissionStatusOnStatusChange(
-                    replaced.submissionId(), ConstantsCode.INVENTRYSTATUS_CANCELLED, user);
-        }
+        boolean uploadedDraft = ConstantsCode.INVENTRYSTATUS_DRAFT.equals(previousStatus)
+                && replaced.submissionNumber() != null;
+        boolean cascades = REVIEW_QUEUE_STATUSES.contains(previousStatus) || uploadedDraft;
+        return cascades ? replaced.submissionId() : null;
     }
 
     // ---------------------------------------------------------------
@@ -647,6 +721,7 @@ public class InvoiceService {
         String user = SecurityContextUtils.requireUsername();
         requireCurrentVersion(invoiceId, expectedVersion);
         LoadedInvoice existing = loadInvoiceForEntryAction(invoiceId);
+        requireLineRowChangeAllowed(existing);
         ensureLineBelongsToInvoice(invoiceId, lineId);
 
         List<LineItem> existingLines = lineItemRepo.findByInvoiceId(invoiceId);
@@ -674,12 +749,93 @@ public class InvoiceService {
         String user = SecurityContextUtils.requireUsername();
         requireCurrentVersion(invoiceId, expectedVersion);
         LoadedInvoice existing = loadInvoiceForEntryAction(invoiceId);
+        requireLineRowChangeAllowed(existing);
         ensureLineBelongsToInvoice(invoiceId, lineId);
 
         lineItemRepo.auditAndDeleteLineItem(lineId, user);
         log.info("Deleted line item id={} invoiceId={}", lineId, invoiceId);
 
         return revertToDraftAndRespond(existing, user);
+    }
+
+    // Legacy validates a group change across every line, then updates them in one transaction
+    // (InvoiceService.updateSummaryGroupLine, LineItemDAO.updateGroupOfLineItem), so a refusal changes nothing.
+    @Transactional
+    public InvoiceResponse updateLineItemGroup(Long invoiceId, String expectedVersion,
+                                               LineItemGroupUpdateRequest request) {
+        String user = SecurityContextUtils.requireUsername();
+        requireCurrentVersion(invoiceId, expectedVersion);
+        LoadedInvoice existing = loadInvoiceForEntryAction(invoiceId);
+        List<LineItem> existingLines = lineItemRepo.findByInvoiceId(invoiceId);
+        Set<Long> groupIds = requireGroupOnInvoice(invoiceId, existingLines, request.lineItemIds());
+
+        List<LineItem> candidate = existingLines.stream()
+                .map(line -> groupIds.contains(line.lineItemID())
+                        ? withSortAndSpecies(line, request.secondSort(), request.species())
+                        : line)
+                .toList();
+        boolean manual = existing.submissionNumber() == null;
+        ValidationResult saveResult = newValidator().validate(existing.details(), candidate, manual, ActionType.SAVE);
+        throwIfErrors(saveResult, "Line item group failed validation.");
+
+        for (LineItem line : candidate) {
+            if (groupIds.contains(line.lineItemID())) {
+                lineItemRepo.updateLineItem(line.lineItemID(), line, user);
+            }
+        }
+        log.info("Updated line item group lines={} invoiceId={}", groupIds, invoiceId);
+        return revertToDraftAndRespond(existing, user);
+    }
+
+    // Legacy audits and deletes a whole group in one transaction (LineItemDAO.deleteGroupOfLineItem).
+    @Transactional
+    public InvoiceResponse deleteLineItemGroup(Long invoiceId, String expectedVersion, List<Long> lineItemIds) {
+        String user = SecurityContextUtils.requireUsername();
+        requireCurrentVersion(invoiceId, expectedVersion);
+        LoadedInvoice existing = loadInvoiceForEntryAction(invoiceId);
+        Set<Long> groupIds = requireGroupOnInvoice(invoiceId, lineItemRepo.findByInvoiceId(invoiceId), lineItemIds);
+
+        for (Long lineId : groupIds) {
+            lineItemRepo.auditAndDeleteLineItem(lineId, user);
+        }
+        log.info("Deleted line item group lines={} invoiceId={}", groupIds, invoiceId);
+        return revertToDraftAndRespond(existing, user);
+    }
+
+    // Legacy groups lines by species, second sort and price (LineItemDTO.equals) and changes a group by that key
+    // (LineItemDAO.deleteGroupOfLineItem), so a request must name every line of exactly one group.
+    private static Set<Long> requireGroupOnInvoice(Long invoiceId, List<LineItem> invoiceLines, List<Long> groupLineIds) {
+        if (groupLineIds == null || groupLineIds.isEmpty()) {
+            throw new BadRequestException("A line item group needs at least one line item.");
+        }
+        Set<Long> groupIds = new LinkedHashSet<>(groupLineIds);
+        Map<Long, LineGroupKey> keyByLineId = new HashMap<>();
+        invoiceLines.forEach(line -> keyByLineId.put(line.lineItemID(), LineGroupKey.of(line)));
+        if (!keyByLineId.keySet().containsAll(groupIds)) {
+            throw new ResourceNotFoundException("A line item in the group was not found on invoice " + invoiceId + ".");
+        }
+        LineGroupKey groupKey = keyByLineId.get(groupIds.iterator().next());
+        Set<Long> wholeGroup = new HashSet<>();
+        keyByLineId.forEach((lineId, key) -> {
+            if (key.equals(groupKey)) wholeGroup.add(lineId);
+        });
+        if (!wholeGroup.equals(groupIds)) {
+            throw new BadRequestException("A line item group change must include every line item of one group.");
+        }
+        return groupIds;
+    }
+
+    private record LineGroupKey(String species, String secondSort, BigDecimal price) {
+        static LineGroupKey of(LineItem line) {
+            BigDecimal price = line.price() == null ? BigDecimal.ZERO : line.price();
+            return new LineGroupKey(line.species(), line.secondSort(), price.stripTrailingZeros());
+        }
+    }
+
+    private static LineItem withSortAndSpecies(LineItem line, String secondSort, String species) {
+        return new LineItem(line.lineItemID(), line.invoiceID(), secondSort, line.clientSecondarySort(), species,
+                null, line.grade(), line.numOfPieces(), line.price(), line.volume(), line.convertedPrice(),
+                line.amount());
     }
 
     /**
@@ -696,7 +852,8 @@ public class InvoiceService {
         invoiceRepo.incrementRevisionCount(invoiceId, user);
         if (!ConstantsCode.INVENTRYSTATUS_DRAFT.equals(existing.details().invStatus())) {
             invoiceRepo.updateStatus(invoiceId, ConstantsCode.INVENTRYSTATUS_DRAFT, user);
-            if (existing.submissionId() != null) {
+            // An upload stays in the staff Inbox, as legacy InvoiceService.submitOrSaveInv moves only manual submissions.
+            if (existing.submissionId() != null && existing.submissionNumber() == null) {
                 submissionRepo.updateSubmissionStatus(existing.submissionId(), ConstantsCode.SUBMSTATUS_LOBBY, user);
             }
             log.info("Line-item change reverted invoice id={} to DRAFT submissionId={}", invoiceId, existing.submissionId());
@@ -813,10 +970,13 @@ public class InvoiceService {
         }
     }
 
-    // Edit / delete line items: allowed in every status (a line-item change
-    // reverts the invoice to DRAFT — see revertToDraftAndRespond), so no
-    // status gate is needed here. Add is the only status-gated line operation
-    // (blocked on APPROVED — see requireAddLineItemAllowed).
+    // Legacy shows the row editor and line delete only while Save is enabled (groups.xhtml). Group edits have their own rule.
+    private static void requireLineRowChangeAllowed(LoadedInvoice existing) {
+        if (!UNDECIDED_STATUSES.contains(existing.details().invStatus())) {
+            throw new ConflictException(
+                    "Line items can only be edited or deleted on draft, processing or unapproved invoices.");
+        }
+    }
 
     private void ensureLineBelongsToInvoice(Long invoiceId, Long lineId) {
         if (!lineItemRepo.findIdsByInvoiceId(invoiceId).contains(lineId)) {
@@ -852,60 +1012,31 @@ public class InvoiceService {
         return new ValidationResult(combined);
     }
 
-    /**
-     * Plans the manual-other-party participant row changes for an update. Does any required
-     * INSERT/UPDATE immediately, but defers DELETE of orphan rows by returning their ids in
-     * {@link ParticipantPlan#orphans()} — callers must run the DELETE *after* updateInvoice
-     * clears the FK reference on {@code coastal_log_sale}, otherwise the CLS_CLSP_FK
-     * constraint will reject the delete.
-     *
-     * <p>Four logical branches:</p>
-     * <ul>
-     *   <li>No manual other party in the new state → both slots cleared; existing rows queued as orphans.</li>
-     *   <li>Manual + same slot already has a row → UPDATE in place (id retained, no orphan).</li>
-     *   <li>Manual + slot is empty → INSERT a new row.</li>
-     *   <li>Slot moved between buyer and seller → INSERT in the new slot, queue the old slot's row as an orphan.</li>
-     * </ul>
-     */
+    // Legacy shares a participant across invoices with the same name, city and province (getAndSaveOtherPartiFromDTO),
+    // so an edit relinks this invoice rather than changing the shared row, and returns the ids it stops using.
     private ParticipantPlan reconcileParticipant(LoadedInvoice existing, InvoiceDetails details, String user) {
-        Long existingBuyerId = existing.buyerParticipantId();
-        Long existingSellerId = existing.sellerParticipantId();
-        List<Long> orphans = new ArrayList<>();
-
-        if (!hasManualOtherParty(details)) {
-            // Other party is a registered client (or absent) — clear both slots.
-            if (existingBuyerId != null) orphans.add(existingBuyerId);
-            if (existingSellerId != null) orphans.add(existingSellerId);
-            return new ParticipantPlan(new ParticipantIds(null, null), orphans);
-        }
-
+        Long participantId = hasManualOtherParty(details) ? participantFor(existing, details, user) : null;
         boolean intoBuyerSlot = otherPartyIsInBuyerSlot(details);
-        String name = details.otherClientName();
-        String city = details.otherClientCity();
-        String province = details.otherClientProvState();
-
-        Long newBuyerId;
-        Long newSellerId;
-        if (intoBuyerSlot) {
-            if (existingBuyerId != null) {
-                participantRepo.update(existingBuyerId, name, city, province, user);
-                newBuyerId = existingBuyerId;
-            } else {
-                newBuyerId = participantRepo.insert(name, city, province, user);
-            }
-            newSellerId = null;
-            if (existingSellerId != null) orphans.add(existingSellerId);
-        } else {
-            if (existingSellerId != null) {
-                participantRepo.update(existingSellerId, name, city, province, user);
-                newSellerId = existingSellerId;
-            } else {
-                newSellerId = participantRepo.insert(name, city, province, user);
-            }
-            newBuyerId = null;
-            if (existingBuyerId != null) orphans.add(existingBuyerId);
+        ParticipantIds newIds = new ParticipantIds(
+                intoBuyerSlot ? participantId : null, intoBuyerSlot ? null : participantId);
+        List<Long> released = new ArrayList<>();
+        for (Long oldId : new Long[] {existing.buyerParticipantId(), existing.sellerParticipantId()}) {
+            if (oldId != null && !oldId.equals(participantId)) released.add(oldId);
         }
-        return new ParticipantPlan(new ParticipantIds(newBuyerId, newSellerId), orphans);
+        return new ParticipantPlan(newIds, released);
+    }
+
+    // Keeps the linked row while its details are unchanged, so an unrelated save doesn't relink it.
+    private Long participantFor(LoadedInvoice existing, InvoiceDetails details, String user) {
+        Long current = otherPartyIsInBuyerSlot(existing.details())
+                ? existing.buyerParticipantId()
+                : existing.sellerParticipantId();
+        boolean unchanged = Objects.equals(existing.details().otherClientName(), details.otherClientName())
+                && Objects.equals(existing.details().otherClientCity(), details.otherClientCity())
+                && Objects.equals(existing.details().otherClientProvState(), details.otherClientProvState());
+        if (current != null && unchanged) return current;
+        return participantRepo.findOrInsert(
+                details.otherClientName(), details.otherClientCity(), details.otherClientProvState(), user);
     }
 
     private boolean hasManualOtherParty(InvoiceDetails details) {
@@ -927,7 +1058,7 @@ public class InvoiceService {
 
     private record ParticipantIds(Long buyerId, Long sellerId) {}
 
-    private record ParticipantPlan(ParticipantIds newIds, List<Long> orphans) {}
+    private record ParticipantPlan(ParticipantIds newIds, List<Long> released) {}
 
     private void reconcileLineItems(Long invoiceId, List<LineItem> incoming, Set<Long> existingIds, String user) {
         Set<Long> retainedIds = new HashSet<>();
@@ -949,6 +1080,21 @@ public class InvoiceService {
                 newId, details.invNumber(), details.invoiceDate(), status, details.invType(),
                 details.maturity(), details.fobCode(), details.primarySortCode(), details.clientPrimarySortCode(),
                 details.totalAmt(), details.totalPieces(), details.totalVol(),
+                details.submitterClientNum(), details.submitterLocation(), details.submittedBy(),
+                details.clientNumber(), details.clientLocation(),
+                details.otherClientNum(), details.otherClientLocation(),
+                details.otherClientName(), details.otherClientCity(), details.otherClientProvState(),
+                details.boomNumbers(), details.timberMarks(), details.weightSlips(),
+                details.replaceInvNum(), details.adjustInvNum(),
+                details.reviewComments(), details.submitComments(), details.entryUserID()
+        );
+    }
+
+    private static InvoiceDetails withTotalsOf(InvoiceDetails details, InvoiceDetails totalsSource) {
+        return new InvoiceDetails(
+                details.invID(), details.invNumber(), details.invoiceDate(), details.invStatus(), details.invType(),
+                details.maturity(), details.fobCode(), details.primarySortCode(), details.clientPrimarySortCode(),
+                totalsSource.totalAmt(), totalsSource.totalPieces(), totalsSource.totalVol(),
                 details.submitterClientNum(), details.submitterLocation(), details.submittedBy(),
                 details.clientNumber(), details.clientLocation(),
                 details.otherClientNum(), details.otherClientLocation(),

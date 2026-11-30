@@ -1,6 +1,7 @@
 package ca.bc.gov.nrs.csp.backend.repository;
 
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.InvoiceDetails;
+import ca.bc.gov.nrs.csp.backend.exception.ConflictException;
 import ca.bc.gov.nrs.csp.backend.util.constants.ConstantsCode;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -104,19 +105,23 @@ public class InvoiceRepository {
 
     public record RelatedInvoice(Long coastalLogSaleId, String invoiceStatusCode) {}
 
+    // Invoices with this number where the client and location is the buyer or the seller,
+    // whoever submitted them (legacy InvSubmissionDAO.getRecordByInvoiceNumAndClientNum).
+    // Legacy left the order open; the client's own invoices come first, then live ones, then oldest.
     public List<RelatedInvoice> findByInvoiceNoAndClient(String clientInvoiceNo, String clientNumber, String clientLocnCode) {
         String sql = """
                 SELECT
                        cls.coastal_log_sale_id,
                        cls.log_sale_entry_status_code AS invoice_status_code
                 FROM THE.coastal_log_sale cls
-                JOIN THE.csp_submission sub ON cls.csp_submission_id = sub.csp_submission_id
-                JOIN THE.client_location cl
-                    ON sub.client_number = cl.client_number
-                   AND sub.client_locn_code = cl.client_locn_code
+                LEFT JOIN THE.csp_submission sub ON cls.csp_submission_id = sub.csp_submission_id
                 WHERE cls.client_invoice_no = :clientInvoiceNo
-                  AND cl.client_number = :clientNumber
-                  AND cl.client_locn_code = :clientLocnCode
+                  AND ((cls.buyer_client_number = :clientNumber AND cls.buyer_client_locn_code = :clientLocnCode)
+                    OR (cls.seller_client_number = :clientNumber AND cls.seller_client_locn_code = :clientLocnCode))
+                ORDER BY CASE WHEN sub.client_number = :clientNumber AND sub.client_locn_code = :clientLocnCode
+                              THEN 0 ELSE 1 END,
+                         CASE WHEN cls.log_sale_entry_status_code = 'CAN' THEN 1 ELSE 0 END,
+                         cls.coastal_log_sale_id
                 """;
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("clientInvoiceNo", clientInvoiceNo)
@@ -387,6 +392,40 @@ public class InvoiceRepository {
         return numbers.isEmpty() ? null : String.join(",", numbers);
     }
 
+    // The stored links, not a fresh lookup by invoice number, so an upload's originals are the ones intake resolved.
+    public List<Long> findRelatedInvoiceIds(Long parentId, String refTypeCode) {
+        return jdbc.queryForList("""
+                        SELECT related_coastal_log_sale_id
+                        FROM THE.coastal_log_sale_rltd_invc
+                        WHERE coastal_log_sale_id = :parentId
+                          AND csp_invoice_ref_type_code = :refTypeCode
+                        ORDER BY coastal_log_sale_rltd_invc_id
+                        """,
+                new MapSqlParameterSource().addValue("parentId", parentId).addValue("refTypeCode", refTypeCode),
+                Long.class);
+    }
+
+    // A copy links to the same originals as its source, not to whatever its invoice numbers resolve to now.
+    public void copyRelatedInvoices(Long sourceId, Long copyId, String userId) {
+        jdbc.update("""
+                        INSERT INTO THE.coastal_log_sale_rltd_invc (
+                            coastal_log_sale_rltd_invc_id, coastal_log_sale_id,
+                            related_coastal_log_sale_id, csp_invoice_ref_type_code,
+                            revision_count,
+                            entry_userid, entry_timestamp, update_userid, update_timestamp
+                        )
+                        SELECT THE.COASTAL_LOG_SALE_RTLD_INVC_SEQ.NEXTVAL, :copyId,
+                               related_coastal_log_sale_id, csp_invoice_ref_type_code,
+                               0, :userId, SYSDATE, :userId, SYSDATE
+                        FROM THE.coastal_log_sale_rltd_invc
+                        WHERE coastal_log_sale_id = :sourceId
+                        """,
+                new MapSqlParameterSource()
+                        .addValue("sourceId", sourceId)
+                        .addValue("copyId", copyId)
+                        .addValue("userId", userId));
+    }
+
     public List<String> findLogSources(Long coastalLogSaleId, String logSourceCode) {
         String sql = """
                 SELECT source_document_reference
@@ -604,14 +643,22 @@ public class InvoiceRepository {
     }
 
     public void updateStatus(Long id, String status, String userId) {
+        // Like legacy InvSubmissionDAO.updateStatus: Approve and Unapprove record who decided and when.
+        // Each stamps only its own pair, so a re-approve keeps the earlier unapproval.
+        String decisionColumns = switch (status) {
+            case ConstantsCode.INVENTRYSTATUS_APPROVED -> "approved_userid = :userId, approved_date = SYSDATE,";
+            case ConstantsCode.INVENTRYSTATUS_UNAPPROVED -> "unapproved_userid = :userId, unapproved_date = SYSDATE,";
+            default -> "";
+        };
         String sql = """
                 UPDATE THE.coastal_log_sale SET
                     log_sale_entry_status_code = :status,
+                    %s
                     revision_count = revision_count + 1,
                     update_userid = :userId,
                     update_timestamp = SYSDATE
                 WHERE coastal_log_sale_id = :id
-                """;
+                """.formatted(decisionColumns);
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("id", id)
                 .addValue("status", status)
@@ -723,43 +770,45 @@ public class InvoiceRepository {
         return count == null ? 0 : count;
     }
 
-    public int countByCspSubmissionIdAndStatus(Long submissionId, String statusCode) {
-        if (submissionId == null) return 0;
-        Integer count = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM THE.coastal_log_sale" +
-                " WHERE csp_submission_id = :id AND log_sale_entry_status_code = :status",
-                new MapSqlParameterSource().addValue("id", submissionId).addValue("status", statusCode),
-                Integer.class);
-        return count == null ? 0 : count;
+    public record SubmissionDecisions(int undecided, int approved) {}
+
+    // Legacy isTheInvoiceLastProcessingInSubmission: anything not Approved, Cancelled or Rejected keeps the submission open.
+    // One statement, so both counts come from the same moment even if a sibling is unapproved meanwhile.
+    public SubmissionDecisions countDecisionsByCspSubmissionId(Long submissionId) {
+        return jdbc.queryForObject("""
+                        SELECT COUNT(CASE WHEN log_sale_entry_status_code NOT IN ('APP', 'CAN', 'REJ') THEN 1 END) AS undecided,
+                               COUNT(CASE WHEN log_sale_entry_status_code = 'APP' THEN 1 END) AS approved
+                        FROM THE.coastal_log_sale
+                        WHERE csp_submission_id = :id
+                        """,
+                new MapSqlParameterSource("id", submissionId),
+                (rs, rowNum) -> new SubmissionDecisions(rs.getInt("undecided"), rs.getInt("approved")));
     }
 
     /**
      * Replaces this invoice's related-invoice references of the given type (REP or ADJ).
      * Deletes existing rows for the parent+type, then inserts one row per invoice number
-     * in {@code csvInvoiceNumbers}, resolving each number to its coastal_log_sale_id via the
-     * submitter's client. The validator runs the same lookup, so any number reaching this
-     * method should already exist for the submitter.
+     * in {@code csvInvoiceNumbers}. A number keeps its current link while that invoice still
+     * matches, so re-saving never moves it; otherwise it takes the first match of
+     * findByInvoiceNoAndClient, as legacy SubmissionTransferRules did. The validator runs
+     * the same lookup, so a number that no longer resolves means the original changed in
+     * between; that throws so the caller's transaction saves nothing.
      *
-     * @return the coastal_log_sale_ids the numbers resolved to (unresolved numbers are
-     *         omitted), so callers can act on the related invoices — e.g. cancelling the
-     *         invoices a replacement supersedes.
+     * @return the coastal_log_sale_ids the numbers resolved to, so callers can act on the
+     *         related invoices — e.g. cancelling the invoices a replacement supersedes.
      */
     public List<Long> replaceRelatedInvoices(Long parentId, String refTypeCode, String csvInvoiceNumbers,
                                         String submitterClientNum, String submitterLocnCode, String userId) {
+        boolean hasNumbers = csvInvoiceNumbers != null && !csvInvoiceNumbers.isBlank();
+        List<Long> linkedBefore = !hasNumbers ? List.of() : jdbc.queryForList("SELECT related_coastal_log_sale_id"
+                        + " FROM THE.coastal_log_sale_rltd_invc"
+                        + " WHERE coastal_log_sale_id = :id AND csp_invoice_ref_type_code = :type",
+                new MapSqlParameterSource().addValue("id", parentId).addValue("type", refTypeCode), Long.class);
         jdbc.update("DELETE FROM THE.coastal_log_sale_rltd_invc"
                         + " WHERE coastal_log_sale_id = :id AND csp_invoice_ref_type_code = :type",
                 new MapSqlParameterSource().addValue("id", parentId).addValue("type", refTypeCode));
 
-        if (csvInvoiceNumbers == null || csvInvoiceNumbers.isBlank()) return List.of();
-
-        String resolveSql = """
-                SELECT cls.coastal_log_sale_id
-                FROM THE.coastal_log_sale cls
-                JOIN THE.csp_submission sub ON cls.csp_submission_id = sub.csp_submission_id
-                WHERE cls.client_invoice_no = :invNo
-                  AND sub.client_number = :submitterClientNum
-                  AND sub.client_locn_code = :submitterLocnCode
-                """;
+        if (!hasNumbers) return List.of();
 
         String insertSql = """
                 INSERT INTO THE.coastal_log_sale_rltd_invc (
@@ -778,20 +827,24 @@ public class InvoiceRepository {
         for (String invNo : csvInvoiceNumbers.split(",")) {
             String trimmed = invNo.trim();
             if (trimmed.isEmpty()) continue;
-            List<Long> ids = jdbc.queryForList(resolveSql,
-                    new MapSqlParameterSource()
-                            .addValue("invNo", trimmed)
-                            .addValue("submitterClientNum", submitterClientNum)
-                            .addValue("submitterLocnCode", submitterLocnCode),
-                    Long.class);
-            if (ids.isEmpty()) continue; // validator should have rejected; defensive skip
+            List<RelatedInvoice> originals = findByInvoiceNoAndClient(trimmed, submitterClientNum, submitterLocnCode);
+            if (originals.isEmpty()) {
+                // Legacy skipped it silently, which left a replacement without the original it cancels.
+                throw new ConflictException("Original invoice " + trimmed + " no longer has this client as buyer"
+                        + " or seller. Nothing was saved. Check the replace and adjust invoice numbers and try again.");
+            }
+            Long relatedId = originals.stream()
+                    .map(RelatedInvoice::coastalLogSaleId)
+                    .filter(linkedBefore::contains)
+                    .findFirst()
+                    .orElse(originals.get(0).coastalLogSaleId());
             jdbc.update(insertSql,
                     new MapSqlParameterSource()
                             .addValue("parentId", parentId)
-                            .addValue("relatedId", ids.get(0))
+                            .addValue("relatedId", relatedId)
                             .addValue("refTypeCode", refTypeCode)
                             .addValue("userId", userId));
-            relatedIds.add(ids.get(0));
+            relatedIds.add(relatedId);
         }
         return relatedIds;
     }

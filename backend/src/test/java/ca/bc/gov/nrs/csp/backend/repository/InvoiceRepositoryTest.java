@@ -1,6 +1,7 @@
 package ca.bc.gov.nrs.csp.backend.repository;
 
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.InvoiceDetails;
+import ca.bc.gov.nrs.csp.backend.exception.ConflictException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,6 +24,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -213,11 +215,18 @@ class InvoiceRepositoryTest {
         assertThat(result.get(0).coastalLogSaleId()).isEqualTo(55L);
         assertThat(result.get(0).invoiceStatusCode()).isEqualTo("APP");
 
+        // Legacy getRecordByInvoiceNumAndClientNum: the client is the buyer OR the seller,
+        // not the client the original was submitted under.
         String sql = captureQuerySql();
         assertThat(sql)
                 .contains("cls.client_invoice_no = :clientInvoiceNo")
-                .contains("cl.client_number = :clientNumber")
-                .contains("cl.client_locn_code = :clientLocnCode");
+                .contains("(cls.buyer_client_number = :clientNumber AND cls.buyer_client_locn_code = :clientLocnCode)")
+                .contains("OR (cls.seller_client_number = :clientNumber AND cls.seller_client_locn_code = :clientLocnCode)")
+                .contains("LEFT JOIN THE.csp_submission sub")
+                // Own invoices first, then live ones, then oldest (legacy left the order open).
+                .contains("ORDER BY CASE WHEN sub.client_number = :clientNumber AND sub.client_locn_code = :clientLocnCode")
+                .contains("CASE WHEN cls.log_sale_entry_status_code = 'CAN' THEN 1 ELSE 0 END")
+                .contains("cls.coastal_log_sale_id\n");
 
         MapSqlParameterSource params = captureQueryParams();
         assertThat(params.getValue("clientInvoiceNo")).isEqualTo("INV-9");
@@ -642,6 +651,43 @@ class InvoiceRepositoryTest {
     }
 
     @Test
+    void findRelatedInvoiceIds_readsTheStoredLinksOfOneType() {
+        given(jdbc.queryForList(anyString(), any(MapSqlParameterSource.class), eq(Long.class)))
+                .willReturn(List.of(900L, 901L));
+
+        assertThat(repo.findRelatedInvoiceIds(1L, "REP")).containsExactly(900L, 901L);
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<MapSqlParameterSource> params = ArgumentCaptor.forClass(MapSqlParameterSource.class);
+        verify(jdbc).queryForList(sql.capture(), params.capture(), eq(Long.class));
+        assertThat(sql.getValue())
+                .contains("SELECT related_coastal_log_sale_id")
+                .contains("FROM THE.coastal_log_sale_rltd_invc")
+                .contains("coastal_log_sale_id = :parentId")
+                .contains("csp_invoice_ref_type_code = :refTypeCode");
+        assertThat(params.getValue().getValue("parentId")).isEqualTo(1L);
+        assertThat(params.getValue().getValue("refTypeCode")).isEqualTo("REP");
+    }
+
+    @Test
+    void copyRelatedInvoices_insertsTheSourcesStoredLinksUnderTheCopy() {
+        repo.copyRelatedInvoices(1L, 600L, "IDIR\\COPIER");
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<MapSqlParameterSource> params = ArgumentCaptor.forClass(MapSqlParameterSource.class);
+        verify(jdbc).update(sql.capture(), params.capture());
+        assertThat(sql.getValue())
+                .contains("INSERT INTO THE.coastal_log_sale_rltd_invc")
+                .contains("SELECT THE.COASTAL_LOG_SALE_RTLD_INVC_SEQ.NEXTVAL, :copyId")
+                .contains("related_coastal_log_sale_id, csp_invoice_ref_type_code")
+                .contains("WHERE coastal_log_sale_id = :sourceId")
+                .doesNotContain("client_invoice_no");
+        assertThat(params.getValue().getValue("sourceId")).isEqualTo(1L);
+        assertThat(params.getValue().getValue("copyId")).isEqualTo(600L);
+        assertThat(params.getValue().getValue("userId")).isEqualTo("IDIR\\COPIER");
+    }
+
+    @Test
     void findRelatedInvoiceNumbers_joinsNumbersWithCommaAndBindsParams() {
         given(jdbc.queryForList(anyString(), any(MapSqlParameterSource.class), eq(String.class)))
                 .willReturn(List.of("INV-A", "INV-B"));
@@ -903,6 +949,34 @@ class InvoiceRepositoryTest {
     }
 
     @Test
+    void updateStatus_approve_recordsApproverOnly() {
+        repo.updateStatus(10L, "APP", "user123");
+
+        assertThat(captureUpdateSql())
+                .contains("approved_userid = :userId, approved_date = SYSDATE")
+                .doesNotContain("unapproved_userid");
+    }
+
+    @Test
+    void updateStatus_unapprove_recordsUnapproverAndKeepsApprover() {
+        repo.updateStatus(10L, "UNA", "user123");
+
+        assertThat(captureUpdateSql())
+                .contains("unapproved_userid = :userId, unapproved_date = SYSDATE")
+                .doesNotContain(" approved_userid");
+    }
+
+    @Test
+    void updateStatus_otherStatuses_leaveDecisionColumnsAlone() {
+        List<String> statuses = List.of("DFT", "PRO", "REJ", "CAN");
+        statuses.forEach(status -> repo.updateStatus(10L, status, "user123"));
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc, times(statuses.size())).update(sql.capture(), any(MapSqlParameterSource.class));
+        assertThat(sql.getAllValues()).allSatisfy(update -> assertThat(update).doesNotContain("approved_"));
+    }
+
+    @Test
     void updateReviewerNotes_bindsNotesUserIdAndId() {
         repo.updateReviewerNotes(10L, "new notes", "user123");
 
@@ -973,7 +1047,7 @@ class InvoiceRepositoryTest {
     }
 
     // ---------------------------------------------------------------
-    // countByCspSubmissionId / countByCspSubmissionIdAndStatus
+    // countByCspSubmissionId / countDecisionsByCspSubmissionId
     // ---------------------------------------------------------------
 
     @Test
@@ -1003,34 +1077,26 @@ class InvoiceRepositoryTest {
     }
 
     @Test
-    void countByCspSubmissionIdAndStatus_nullId_returnsZeroWithoutQuerying() {
-        assertThat(repo.countByCspSubmissionIdAndStatus(null, "DFT")).isZero();
-        verifyNoInteractions(jdbc);
-    }
+    @SuppressWarnings("unchecked")
+    void countDecisionsByCspSubmissionId_countsUndecidedAndApprovedInOneStatement() throws Exception {
+        given(jdbc.queryForObject(anyString(), any(MapSqlParameterSource.class), any(RowMapper.class)))
+                .willAnswer(invocation -> {
+                    ResultSet rs = mock(ResultSet.class);
+                    given(rs.getInt("undecided")).willReturn(2);
+                    given(rs.getInt("approved")).willReturn(1);
+                    return ((RowMapper<InvoiceRepository.SubmissionDecisions>) invocation.getArgument(2)).mapRow(rs, 0);
+                });
 
-    @Test
-    void countByCspSubmissionIdAndStatus_returnsCountAndBindsParams() {
-        given(jdbc.queryForObject(anyString(), any(MapSqlParameterSource.class), eq(Integer.class)))
-                .willReturn(3);
+        assertThat(repo.countDecisionsByCspSubmissionId(500L)).isEqualTo(new InvoiceRepository.SubmissionDecisions(2, 1));
 
-        assertThat(repo.countByCspSubmissionIdAndStatus(500L, "DFT")).isEqualTo(3);
-
-        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<MapSqlParameterSource> paramsCaptor = ArgumentCaptor.forClass(MapSqlParameterSource.class);
-        verify(jdbc).queryForObject(sqlCaptor.capture(), paramsCaptor.capture(), eq(Integer.class));
-        assertThat(sqlCaptor.getValue())
-                .contains("csp_submission_id = :id")
-                .contains("log_sale_entry_status_code = :status");
-        assertThat(paramsCaptor.getValue().getValue("id")).isEqualTo(500L);
-        assertThat(paramsCaptor.getValue().getValue("status")).isEqualTo("DFT");
-    }
-
-    @Test
-    void countByCspSubmissionIdAndStatus_nullCount_returnsZero() {
-        given(jdbc.queryForObject(anyString(), any(MapSqlParameterSource.class), eq(Integer.class)))
-                .willReturn(null);
-
-        assertThat(repo.countByCspSubmissionIdAndStatus(500L, "DFT")).isZero();
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<MapSqlParameterSource> params = ArgumentCaptor.forClass(MapSqlParameterSource.class);
+        verify(jdbc).queryForObject(sql.capture(), params.capture(), any(RowMapper.class));
+        assertThat(sql.getValue())
+                .contains("log_sale_entry_status_code NOT IN ('APP', 'CAN', 'REJ') THEN 1 END) AS undecided")
+                .contains("log_sale_entry_status_code = 'APP' THEN 1 END) AS approved")
+                .contains("WHERE csp_submission_id = :id");
+        assertThat(params.getValue().getValue("id")).isEqualTo(500L);
     }
 
     // ---------------------------------------------------------------
@@ -1059,31 +1125,37 @@ class InvoiceRepositoryTest {
     }
 
     @Test
-    void replaceRelatedInvoices_resolvesEachNumber_insertsResolved_skipsUnresolvedAndEmptyTokens() {
-        // "INV-A" resolves to id 101; "INV-B" does not resolve (defensive skip);
-        // the empty token between commas is skipped without a resolve query.
-        given(jdbc.queryForList(anyString(), any(MapSqlParameterSource.class), eq(Long.class)))
+    @SuppressWarnings("unchecked")
+    void replaceRelatedInvoices_resolvesEachNumber_insertsFirstMatch_skipsEmptyTokens() {
+        // "INV-A" matches ids 101 and 205 (link the first); "INV-B" matches 300; the empty
+        // token between commas is skipped without a lookup.
+        given(jdbc.query(anyString(), any(MapSqlParameterSource.class), any(RowMapper.class)))
                 .willAnswer(inv -> {
                     MapSqlParameterSource p = inv.getArgument(1);
-                    return "INV-A".equals(p.getValue("invNo")) ? List.of(101L) : List.of();
+                    return "INV-A".equals(p.getValue("clientInvoiceNo"))
+                            ? List.of(new InvoiceRepository.RelatedInvoice(101L, "APP"),
+                                    new InvoiceRepository.RelatedInvoice(205L, "DFT"))
+                            : List.of(new InvoiceRepository.RelatedInvoice(300L, "APP"));
                 });
 
-        // Only the resolved id comes back — callers use it to cancel the replaced invoice.
+        // The resolved ids come back — callers use them to cancel the replaced invoices.
         assertThat(repo.replaceRelatedInvoices(10L, "REP", " INV-A , , INV-B ", "00001111", "01", "user123"))
-                .containsExactly(101L);
+                .containsExactly(101L, 300L);
 
-        // Two resolve lookups: INV-A and INV-B (empty token skipped)
+        // Two lookups through findByInvoiceNoAndClient: INV-A and INV-B (empty token skipped)
+        ArgumentCaptor<String> resolveSqlCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<MapSqlParameterSource> resolveCaptor = ArgumentCaptor.forClass(MapSqlParameterSource.class);
-        verify(jdbc, times(2)).queryForList(anyString(), resolveCaptor.capture(), eq(Long.class));
-        assertThat(resolveCaptor.getAllValues().get(0).getValue("invNo")).isEqualTo("INV-A");
-        assertThat(resolveCaptor.getAllValues().get(0).getValue("submitterClientNum")).isEqualTo("00001111");
-        assertThat(resolveCaptor.getAllValues().get(0).getValue("submitterLocnCode")).isEqualTo("01");
-        assertThat(resolveCaptor.getAllValues().get(1).getValue("invNo")).isEqualTo("INV-B");
+        verify(jdbc, times(2)).query(resolveSqlCaptor.capture(), resolveCaptor.capture(), any(RowMapper.class));
+        assertThat(resolveSqlCaptor.getValue()).contains("cls.seller_client_number = :clientNumber");
+        assertThat(resolveCaptor.getAllValues().get(0).getValue("clientInvoiceNo")).isEqualTo("INV-A");
+        assertThat(resolveCaptor.getAllValues().get(0).getValue("clientNumber")).isEqualTo("00001111");
+        assertThat(resolveCaptor.getAllValues().get(0).getValue("clientLocnCode")).isEqualTo("01");
+        assertThat(resolveCaptor.getAllValues().get(1).getValue("clientInvoiceNo")).isEqualTo("INV-B");
 
-        // One delete + one insert (only INV-A resolved)
+        // One delete + one insert per number
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<MapSqlParameterSource> paramsCaptor = ArgumentCaptor.forClass(MapSqlParameterSource.class);
-        verify(jdbc, times(2)).update(sqlCaptor.capture(), paramsCaptor.capture());
+        verify(jdbc, times(3)).update(sqlCaptor.capture(), paramsCaptor.capture());
 
         assertThat(sqlCaptor.getAllValues().get(0)).contains("DELETE FROM THE.coastal_log_sale_rltd_invc");
         assertThat(sqlCaptor.getAllValues().get(1))
@@ -1095,6 +1167,51 @@ class InvoiceRepositoryTest {
         assertThat(insertParams.getValue("relatedId")).isEqualTo(101L);
         assertThat(insertParams.getValue("refTypeCode")).isEqualTo("REP");
         assertThat(insertParams.getValue("userId")).isEqualTo("user123");
+        assertThat(paramsCaptor.getAllValues().get(2).getValue("relatedId")).isEqualTo(300L);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void replaceRelatedInvoices_refusesANumberThatNoLongerResolves() {
+        // Validation matched INV-B, but by the write it no longer has this client as a party.
+        given(jdbc.query(anyString(), any(MapSqlParameterSource.class), any(RowMapper.class)))
+                .willAnswer(inv -> {
+                    MapSqlParameterSource p = inv.getArgument(1);
+                    return "INV-A".equals(p.getValue("clientInvoiceNo"))
+                            ? List.of(new InvoiceRepository.RelatedInvoice(101L, "APP"))
+                            : List.of();
+                });
+
+        assertThatThrownBy(() -> repo.replaceRelatedInvoices(10L, "REP", "INV-A,INV-B", "00001111", "01", "user123"))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("INV-B")
+                .hasMessageContaining("Nothing was saved");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void replaceRelatedInvoices_keepsTheCurrentLinkWhileItStillMatches() {
+        // Already linked to 205; the lookup now ranks 101 first, but re-saving must not move the link.
+        given(jdbc.queryForList(anyString(), any(MapSqlParameterSource.class), eq(Long.class)))
+                .willReturn(List.of(205L));
+        given(jdbc.query(anyString(), any(MapSqlParameterSource.class), any(RowMapper.class)))
+                .willReturn(List.of(new InvoiceRepository.RelatedInvoice(101L, "APP"),
+                        new InvoiceRepository.RelatedInvoice(205L, "CAN")));
+
+        assertThat(repo.replaceRelatedInvoices(10L, "REP", "INV-A", "00001111", "01", "user123"))
+                .containsExactly(205L);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void replaceRelatedInvoices_dropsACurrentLinkThatNoLongerMatches() {
+        given(jdbc.queryForList(anyString(), any(MapSqlParameterSource.class), eq(Long.class)))
+                .willReturn(List.of(999L));
+        given(jdbc.query(anyString(), any(MapSqlParameterSource.class), any(RowMapper.class)))
+                .willReturn(List.of(new InvoiceRepository.RelatedInvoice(101L, "APP")));
+
+        assertThat(repo.replaceRelatedInvoices(10L, "REP", "INV-A", "00001111", "01", "user123"))
+                .containsExactly(101L);
     }
 
     // ---------------------------------------------------------------
