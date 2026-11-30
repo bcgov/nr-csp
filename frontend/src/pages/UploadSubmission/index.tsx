@@ -261,6 +261,7 @@ export function UploadSubmissionPage() {
     // Submit owns the result from here on: drop any re-validation still in flight
     // so its (older) response can't overwrite the submit outcome.
     revalidateSeq.current += 1;
+    setNotificationVisible(true);
     setStatus('submitting');
     try {
       const result = await submitSubmission(selectedFile, {
@@ -759,10 +760,12 @@ export function UploadSubmissionPage() {
   );
 
   const renderStatus = () => {
-    if (status === 'network-error') return renderNetworkError();
-    if (status === 'upload-refused') return renderUploadRefused();
+    // Carbon keeps a closed banner closed, so closing unmounts it and the next upload or submit mounts a new one.
+    const dismissed = !notificationVisible;
+    if (status === 'network-error') return dismissed ? null : renderNetworkError();
+    if (status === 'upload-refused') return dismissed ? null : renderUploadRefused();
     if (status === 'submit-unconfirmed') return renderSubmitUnconfirmed();
-    if (status === 'submit-refused') return renderSubmitRefused();
+    if (status === 'submit-refused') return dismissed ? null : renderSubmitRefused();
     if (status === 'structural-error') return renderStructuralError();
     if (status === 'done' && businessResult) return renderBusinessResult();
     if (status === 'idle' && notificationVisible) return renderIdle();
