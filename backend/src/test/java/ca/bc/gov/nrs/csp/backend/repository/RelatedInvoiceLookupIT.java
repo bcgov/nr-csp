@@ -1,5 +1,6 @@
 package ca.bc.gov.nrs.csp.backend.repository;
 
+import ca.bc.gov.nrs.csp.backend.exception.ConflictException;
 import ca.bc.gov.nrs.csp.backend.repository.InvoiceRepository.RelatedInvoice;
 import ca.bc.gov.nrs.csp.backend.testsupport.OracleTestContainer;
 import ca.bc.gov.nrs.csp.backend.testsupport.RequiresOracle;
@@ -9,11 +10,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Runs the replace/adjust original lookup and link insert against real Oracle. */
 class RelatedInvoiceLookupIT {
@@ -30,7 +34,10 @@ class RelatedInvoiceLookupIT {
     private static final long SELLER_COPY_ID = 921L;
     private static final long REPLACEMENT_ID = 930L;
     private static final long ADJUSTMENT_ID = 931L;
+    private static final long UPLOAD_SUBMISSION = 9203L;
+    private static final long UPLOADED_ID = 932L;
 
+    private static DriverManagerDataSource dataSource;
     private static NamedParameterJdbcTemplate jdbc;
     private static InvoiceRepository invoiceRepo;
 
@@ -39,7 +46,7 @@ class RelatedInvoiceLookupIT {
         RequiresOracle.assumeDockerAvailable();
         OracleTestContainer.start();
         OracleTestContainer.bootstrap();
-        DriverManagerDataSource dataSource = new DriverManagerDataSource(
+        dataSource = new DriverManagerDataSource(
                 OracleTestContainer.getJdbcUrl(), OracleTestContainer.getUsername(), OracleTestContainer.getPassword());
         jdbc = new NamedParameterJdbcTemplate(dataSource);
         invoiceRepo = new InvoiceRepository(jdbc);
@@ -47,9 +54,9 @@ class RelatedInvoiceLookupIT {
 
     @BeforeEach
     void seedOriginalSubmittedByTheBuyer() {
-        execute("DELETE FROM THE.coastal_log_sale_rltd_invc WHERE coastal_log_sale_id IN (930, 931)");
-        execute("DELETE FROM THE.coastal_log_sale WHERE coastal_log_sale_id BETWEEN 919 AND 931");
-        execute("DELETE FROM THE.csp_submission WHERE csp_submission_id IN (9201, 9202)");
+        execute("DELETE FROM THE.coastal_log_sale_rltd_invc WHERE coastal_log_sale_id IN (930, 931, 932)");
+        execute("DELETE FROM THE.coastal_log_sale WHERE coastal_log_sale_id BETWEEN 919 AND 932");
+        execute("DELETE FROM THE.csp_submission WHERE csp_submission_id IN (9201, 9202, 9203)");
         execute("INSERT INTO THE.csp_submission (csp_submission_id, client_number, client_locn_code, revision_count)"
                 + " VALUES (9201, '" + BUYER + "', '00', 0)");
         execute("INSERT INTO THE.csp_submission (csp_submission_id, client_number, client_locn_code, revision_count)"
@@ -117,11 +124,41 @@ class RelatedInvoiceLookupIT {
     }
 
     @Test
-    void unrelatedClient_linksNothing() {
-        assertThat(invoiceRepo.replaceRelatedInvoices(REPLACEMENT_ID, ConstantsCode.INVRELATETYPE_REPLACE,
-                INVOICE_NUMBER, UNRELATED, LOCATION, "TEST-USER")).isEmpty();
+    void unrelatedClient_isRefusedAndLinksNothing() {
+        assertThatThrownBy(() -> invoiceRepo.replaceRelatedInvoices(REPLACEMENT_ID,
+                ConstantsCode.INVRELATETYPE_REPLACE, INVOICE_NUMBER, UNRELATED, LOCATION, "TEST-USER"))
+                .isInstanceOf(ConflictException.class);
 
         assertThat(linkedOriginal(REPLACEMENT_ID, ConstantsCode.INVRELATETYPE_REPLACE)).isEmpty();
+    }
+
+    @Test
+    void originalThatStopsMatchingBeforeTheLinkIsWritten_rollsBackTheWholeSubmission() {
+        NamedParameterJdbcTemplate otherSession = new NamedParameterJdbcTemplate(new DriverManagerDataSource(
+                OracleTestContainer.getJdbcUrl(), OracleTestContainer.getUsername(),
+                OracleTestContainer.getPassword()));
+        TransactionTemplate upload = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+
+        // Same order as the upload save: submission, invoice, then its replace links.
+        assertThatThrownBy(() -> upload.executeWithoutResult(status -> {
+            execute("INSERT INTO THE.csp_submission"
+                    + " (csp_submission_id, client_number, client_locn_code, revision_count)"
+                    + " VALUES (9203, '" + SELLER + "', '00', 0)");
+            insertInvoice(UPLOADED_ID, UPLOAD_SUBMISSION, "TEST-UPLD", ConstantsCode.INVENTRYSTATUS_DRAFT);
+            assertThat(invoiceRepo.findByInvoiceNoAndClient(INVOICE_NUMBER, SELLER, LOCATION)).isNotEmpty();
+            // Validation matched; another user then moves the original to a different seller.
+            otherSession.update("UPDATE THE.coastal_log_sale SET seller_client_number = :other"
+                            + " WHERE coastal_log_sale_id = :id",
+                    new MapSqlParameterSource().addValue("other", UNRELATED).addValue("id", ORIGINAL_ID));
+            // TEST-ADJ still resolves and is linked first, so the rollback has a link to undo too.
+            invoiceRepo.replaceRelatedInvoices(UPLOADED_ID, ConstantsCode.INVRELATETYPE_REPLACE,
+                    "TEST-ADJ," + INVOICE_NUMBER, SELLER, LOCATION, "TEST-USER");
+        })).isInstanceOf(ConflictException.class).hasMessageContaining(INVOICE_NUMBER);
+
+        assertThat(count("SELECT COUNT(*) FROM THE.csp_submission WHERE csp_submission_id = 9203")).isZero();
+        assertThat(count("SELECT COUNT(*) FROM THE.coastal_log_sale WHERE coastal_log_sale_id = 932")).isZero();
+        assertThat(count("SELECT COUNT(*) FROM THE.coastal_log_sale_rltd_invc WHERE coastal_log_sale_id = 932"))
+                .isZero();
     }
 
     private static List<Long> ids(List<RelatedInvoice> invoices) {
@@ -154,6 +191,11 @@ class RelatedInvoiceLookupIT {
                 .addValue("status", status)
                 .addValue("seller", SELLER)
                 .addValue("buyer", BUYER));
+    }
+
+    private static int count(String sql) {
+        Integer count = jdbc.queryForObject(sql, new MapSqlParameterSource(), Integer.class);
+        return count == null ? 0 : count;
     }
 
     private static void execute(String sql) {

@@ -1,6 +1,7 @@
 package ca.bc.gov.nrs.csp.backend.repository;
 
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.InvoiceDetails;
+import ca.bc.gov.nrs.csp.backend.exception.ConflictException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,6 +24,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -1067,21 +1069,21 @@ class InvoiceRepositoryTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void replaceRelatedInvoices_resolvesEachNumber_insertsFirstMatch_skipsUnresolvedAndEmptyTokens() {
-        // "INV-A" matches ids 101 and 205 (oldest first, link the first); "INV-B" does not
-        // resolve (defensive skip); the empty token between commas is skipped without a lookup.
+    void replaceRelatedInvoices_resolvesEachNumber_insertsFirstMatch_skipsEmptyTokens() {
+        // "INV-A" matches ids 101 and 205 (link the first); "INV-B" matches 300; the empty
+        // token between commas is skipped without a lookup.
         given(jdbc.query(anyString(), any(MapSqlParameterSource.class), any(RowMapper.class)))
                 .willAnswer(inv -> {
                     MapSqlParameterSource p = inv.getArgument(1);
                     return "INV-A".equals(p.getValue("clientInvoiceNo"))
                             ? List.of(new InvoiceRepository.RelatedInvoice(101L, "APP"),
                                     new InvoiceRepository.RelatedInvoice(205L, "DFT"))
-                            : List.of();
+                            : List.of(new InvoiceRepository.RelatedInvoice(300L, "APP"));
                 });
 
-        // Only the resolved id comes back — callers use it to cancel the replaced invoice.
+        // The resolved ids come back — callers use them to cancel the replaced invoices.
         assertThat(repo.replaceRelatedInvoices(10L, "REP", " INV-A , , INV-B ", "00001111", "01", "user123"))
-                .containsExactly(101L);
+                .containsExactly(101L, 300L);
 
         // Two lookups through findByInvoiceNoAndClient: INV-A and INV-B (empty token skipped)
         ArgumentCaptor<String> resolveSqlCaptor = ArgumentCaptor.forClass(String.class);
@@ -1093,10 +1095,10 @@ class InvoiceRepositoryTest {
         assertThat(resolveCaptor.getAllValues().get(0).getValue("clientLocnCode")).isEqualTo("01");
         assertThat(resolveCaptor.getAllValues().get(1).getValue("clientInvoiceNo")).isEqualTo("INV-B");
 
-        // One delete + one insert (only INV-A resolved)
+        // One delete + one insert per number
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<MapSqlParameterSource> paramsCaptor = ArgumentCaptor.forClass(MapSqlParameterSource.class);
-        verify(jdbc, times(2)).update(sqlCaptor.capture(), paramsCaptor.capture());
+        verify(jdbc, times(3)).update(sqlCaptor.capture(), paramsCaptor.capture());
 
         assertThat(sqlCaptor.getAllValues().get(0)).contains("DELETE FROM THE.coastal_log_sale_rltd_invc");
         assertThat(sqlCaptor.getAllValues().get(1))
@@ -1108,6 +1110,25 @@ class InvoiceRepositoryTest {
         assertThat(insertParams.getValue("relatedId")).isEqualTo(101L);
         assertThat(insertParams.getValue("refTypeCode")).isEqualTo("REP");
         assertThat(insertParams.getValue("userId")).isEqualTo("user123");
+        assertThat(paramsCaptor.getAllValues().get(2).getValue("relatedId")).isEqualTo(300L);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void replaceRelatedInvoices_refusesANumberThatNoLongerResolves() {
+        // Validation matched INV-B, but by the write it no longer has this client as a party.
+        given(jdbc.query(anyString(), any(MapSqlParameterSource.class), any(RowMapper.class)))
+                .willAnswer(inv -> {
+                    MapSqlParameterSource p = inv.getArgument(1);
+                    return "INV-A".equals(p.getValue("clientInvoiceNo"))
+                            ? List.of(new InvoiceRepository.RelatedInvoice(101L, "APP"))
+                            : List.of();
+                });
+
+        assertThatThrownBy(() -> repo.replaceRelatedInvoices(10L, "REP", "INV-A,INV-B", "00001111", "01", "user123"))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("INV-B")
+                .hasMessageContaining("Nothing was saved");
     }
 
     @Test

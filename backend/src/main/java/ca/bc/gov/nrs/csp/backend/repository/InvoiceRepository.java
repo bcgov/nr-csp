@@ -1,6 +1,7 @@
 package ca.bc.gov.nrs.csp.backend.repository;
 
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.InvoiceDetails;
+import ca.bc.gov.nrs.csp.backend.exception.ConflictException;
 import ca.bc.gov.nrs.csp.backend.util.constants.ConstantsCode;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -743,11 +744,11 @@ public class InvoiceRepository {
      * in {@code csvInvoiceNumbers}. A number keeps its current link while that invoice still
      * matches, so re-saving never moves it; otherwise it takes the first match of
      * findByInvoiceNoAndClient, as legacy SubmissionTransferRules did. The validator runs
-     * the same lookup, so any number reaching this method should already resolve.
+     * the same lookup, so a number that no longer resolves means the original changed in
+     * between; that throws so the caller's transaction saves nothing.
      *
-     * @return the coastal_log_sale_ids the numbers resolved to (unresolved numbers are
-     *         omitted), so callers can act on the related invoices — e.g. cancelling the
-     *         invoices a replacement supersedes.
+     * @return the coastal_log_sale_ids the numbers resolved to, so callers can act on the
+     *         related invoices — e.g. cancelling the invoices a replacement supersedes.
      */
     public List<Long> replaceRelatedInvoices(Long parentId, String refTypeCode, String csvInvoiceNumbers,
                                         String submitterClientNum, String submitterLocnCode, String userId) {
@@ -780,7 +781,11 @@ public class InvoiceRepository {
             String trimmed = invNo.trim();
             if (trimmed.isEmpty()) continue;
             List<RelatedInvoice> originals = findByInvoiceNoAndClient(trimmed, submitterClientNum, submitterLocnCode);
-            if (originals.isEmpty()) continue; // validator should have rejected; defensive skip
+            if (originals.isEmpty()) {
+                // Legacy skipped it silently, which left a replacement without the original it cancels.
+                throw new ConflictException("Original invoice " + trimmed + " no longer has this client as buyer"
+                        + " or seller. Nothing was saved. Check the replace and adjust invoice numbers and try again.");
+            }
             Long relatedId = originals.stream()
                     .map(RelatedInvoice::coastalLogSaleId)
                     .filter(linkedBefore::contains)
