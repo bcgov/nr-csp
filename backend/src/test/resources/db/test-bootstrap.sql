@@ -508,6 +508,55 @@ CREATE TABLE the.coastal_log_sale_detail_audit AS
     FROM the.coastal_log_sale_detail t WHERE 1 = 0
 /
 
+-- Submission History reads these. csp_submission is the union of the columns #230 and #231 use plus History's.
+CREATE TABLE the.csp_submission (
+    csp_submission_id          NUMBER(10) PRIMARY KEY,
+    submission_id              NUMBER(10),
+    csp_submission_status_code VARCHAR2(3),
+    client_number              VARCHAR2(8),
+    client_locn_code           VARCHAR2(2),
+    month_complete_ind         VARCHAR2(1),
+    submitter_email            VARCHAR2(100),
+    submitter_phone            VARCHAR2(20),
+    revision_count             NUMBER(5) DEFAULT 0 NOT NULL,
+    entry_userid               VARCHAR2(30),
+    entry_timestamp            DATE,
+    update_userid              VARCHAR2(30),
+    update_timestamp           DATE
+)
+/
+CREATE TABLE the.electronic_submission (
+    submission_id NUMBER(10),
+    submitted_by  VARCHAR2(30)
+)
+/
+CREATE TABLE the.log_sale_participant (
+    log_sale_participant_id NUMBER(18) PRIMARY KEY,
+    name                    VARCHAR2(40),
+    city                    VARCHAR2(30),
+    province                VARCHAR2(2)
+)
+/
+CREATE TABLE the.coastal_log_sale_rltd_invc (
+    coastal_log_sale_rltd_invc_id NUMBER(18) PRIMARY KEY,
+    coastal_log_sale_id           NUMBER(18) NOT NULL,
+    related_coastal_log_sale_id   NUMBER(18) NOT NULL,
+    csp_invoice_ref_type_code     VARCHAR2(3) NOT NULL,
+    revision_count                NUMBER(5) NOT NULL,
+    entry_userid                  VARCHAR2(30),
+    entry_timestamp               DATE,
+    update_userid                 VARCHAR2(30),
+    update_timestamp              DATE
+)
+/
+CREATE TABLE the.coastal_log_sale_log_source (
+    coastal_log_sale_log_source_id NUMBER(18) PRIMARY KEY,
+    coastal_log_sale_id            NUMBER(18) NOT NULL,
+    log_source_code                VARCHAR2(5),
+    source_document_reference      VARCHAR2(50)
+)
+/
+
 -- ────────────────────────────────────────────────────────────────────────────
 -- Grants + synonyms so the application user sees the same object names it
 -- does in production: THE.* tables via qualified SELECT, CSP_SP_RPT_* procs
@@ -548,6 +597,16 @@ GRANT SELECT ON the.log_sale_species_group_list TO ${APP_USER}
 GRANT SELECT ON the.v_client_public TO ${APP_USER}
 /
 GRANT SELECT ON the.client_location TO ${APP_USER}
+/
+GRANT SELECT, INSERT, UPDATE, DELETE ON the.csp_submission TO ${APP_USER}
+/
+GRANT SELECT, INSERT, DELETE ON the.electronic_submission TO ${APP_USER}
+/
+GRANT SELECT, INSERT, DELETE ON the.log_sale_participant TO ${APP_USER}
+/
+GRANT SELECT, INSERT, DELETE ON the.coastal_log_sale_rltd_invc TO ${APP_USER}
+/
+GRANT SELECT, INSERT, DELETE ON the.coastal_log_sale_log_source TO ${APP_USER}
 /
 GRANT EXECUTE ON the.csp_sp_rpt_07 TO ${APP_USER}
 /

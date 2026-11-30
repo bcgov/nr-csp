@@ -43,8 +43,8 @@ import java.util.Optional;
  * contact info in {@code client_location}. The admin comment is the first
  * non-null {@code reviewer_notes} across the submission's invoices.</p>
  *
- * Every query takes a ClientScope: a submitter's adds a client_number filter, and only the
- * unrestricted (staff) scope omits it.
+ * Every query takes a ClientScope. A submitter's limits each query to the invoices that client submitted, bought or
+ * sold, and lists a submission only when it holds one. Only the unrestricted (staff) scope omits the filter.
  */
 @Repository
 public class SubmissionHistoryRepository {
@@ -69,11 +69,11 @@ public class SubmissionHistoryRepository {
                    subStatus.description                                                       AS submission_status,
                    (SELECT COUNT(*)
                       FROM THE.coastal_log_sale ic
-                     WHERE ic.csp_submission_id = sub.csp_submission_id)                       AS invoice_count,
+                     WHERE ic.csp_submission_id = sub.csp_submission_id%1$s)                     AS invoice_count,
                    (SELECT COUNT(*)
                       FROM THE.coastal_log_sale ic
                      WHERE ic.csp_submission_id = sub.csp_submission_id
-                       AND ic.reviewer_notes IS NOT NULL)                                      AS commented_invoice_count
+                       AND ic.reviewer_notes IS NOT NULL%1$s)                                    AS commented_invoice_count
             FROM   THE.csp_submission sub
             INNER JOIN THE.csp_submission_status_code subStatus
                     ON sub.csp_submission_status_code = subStatus.csp_submission_status_code
@@ -94,8 +94,6 @@ public class SubmissionHistoryRepository {
 
     private static final String DEFAULT_ORDER_BY = "entry_timestamp DESC";
 
-    // Appended to an open WHERE clause for a restricted ClientScope.
-    private static final String CLIENT_SCOPE_CLAUSE = " AND sub.client_number IN (:clientNumbers)";
 
     private static final String DETAIL_QUERY = """
             SELECT sub.csp_submission_id                                                       AS csp_submission_id,
@@ -127,7 +125,7 @@ public class SubmissionHistoryRepository {
                    (SELECT cmt.reviewer_notes
                       FROM THE.coastal_log_sale cmt
                      WHERE cmt.csp_submission_id = sub.csp_submission_id
-                       AND cmt.reviewer_notes IS NOT NULL
+                       AND cmt.reviewer_notes IS NOT NULL%1$s
                        AND ROWNUM = 1)                                                         AS admin_comment
             FROM   THE.csp_submission sub
             INNER JOIN THE.csp_submission_status_code subStatus
@@ -135,7 +133,7 @@ public class SubmissionHistoryRepository {
             LEFT JOIN THE.V_CLIENT_PUBLIC fc
                     ON sub.client_number = fc.client_number
             WHERE  sub.submission_id = :submissionId
-            %s
+            %2$s
             -- submission_id is not a primary key, so a duplicate has to resolve the
             -- same way every time: newest submission wins. Without the ORDER BY the
             -- FETCH would hand back whichever row Oracle happened to produce, and the
@@ -231,6 +229,7 @@ public class SubmissionHistoryRepository {
                     ON inv.seller_client_number = seller_cl.client_number
                    AND inv.seller_client_locn_code = seller_cl.client_locn_code
             WHERE  inv.csp_submission_id = :id
+            %s
             ORDER BY inv.coastal_log_sale_id
             """;
 
@@ -264,9 +263,12 @@ public class SubmissionHistoryRepository {
             FROM   THE.coastal_log_sale_detail d
             INNER JOIN THE.coastal_log_sale inv
                     ON d.coastal_log_sale_id = inv.coastal_log_sale_id
+            INNER JOIN THE.csp_submission sub
+                    ON inv.csp_submission_id = sub.csp_submission_id
             INNER JOIN THE.csp_species_grade_xref sgx
                     ON d.csp_species_grade_xref_id = sgx.csp_species_grade_xref_id
             WHERE  inv.csp_submission_id = :id
+            %s
             ORDER BY inv.coastal_log_sale_id, d.coastal_log_sale_detail_id
             """;
 
@@ -280,7 +282,8 @@ public class SubmissionHistoryRepository {
     public Page<SubmissionHistoryRowResponse> search(Pageable pageable, ClientScope scope) {
         MapSqlParameterSource params = new MapSqlParameterSource();
         String orderBy = buildOrderBy(pageable.getSort());
-        String listQuery = LIST_QUERY + scopeClause(scope, params);
+        String listQuery = LIST_QUERY.formatted(invoiceScopeClause(scope, params, "ic"))
+                + submissionScopeClause(scope, params);
 
         String dataSql = listQuery
                 + " ORDER BY " + orderBy
@@ -321,7 +324,8 @@ public class SubmissionHistoryRepository {
      */
     public Optional<SubmissionDetailResponse> findDetail(Long submissionId, ClientScope scope) {
         MapSqlParameterSource headerParams = new MapSqlParameterSource("submissionId", submissionId);
-        String detailSql = DETAIL_QUERY.formatted(scopeClause(scope, headerParams));
+        String detailSql = DETAIL_QUERY.formatted(invoiceScopeClause(scope, headerParams, "cmt"),
+                submissionScopeClause(scope, headerParams));
 
         SubmissionDetailHeader header;
         try {
@@ -347,7 +351,9 @@ public class SubmissionHistoryRepository {
         // Invoices and line items hang off the internal id, which the header just resolved.
         MapSqlParameterSource params = new MapSqlParameterSource("id", header.cspSubmissionId());
 
-        List<SubmissionInvoiceResponse> invoices = jdbc.query(DETAIL_INVOICES_QUERY, params, (rs, rowNum) -> {
+        String invoiceScope = invoiceScopeClause(scope, params, "inv");
+        List<SubmissionInvoiceResponse> invoices = jdbc.query(DETAIL_INVOICES_QUERY.formatted(invoiceScope), params,
+                (rs, rowNum) -> {
             boolean submittedBySeller = InvoiceSubmitterSide.submittedBySeller(
                     rs.getString("submission_client_number"), rs.getString("submission_client_locn_code"),
                     rs.getString("seller_client_number"), rs.getString("seller_client_locn_code"),
@@ -383,7 +389,8 @@ public class SubmissionHistoryRepository {
                         rs.getString("staff_comment"));
         });
 
-        List<SubmissionLineItemResponse> lineItems = jdbc.query(DETAIL_LINE_ITEMS_QUERY, params, (rs, rowNum) ->
+        List<SubmissionLineItemResponse> lineItems = jdbc.query(DETAIL_LINE_ITEMS_QUERY.formatted(invoiceScope), params,
+                (rs, rowNum) ->
                 new SubmissionLineItemResponse(
                         RepositoryUtils.getLongNullable(rs, "coastal_log_sale_id"),
                         rs.getString(COL_INVOICE_NUMBER),
@@ -418,7 +425,7 @@ public class SubmissionHistoryRepository {
     /** Per-invoice status + reviewer comment for a submission's expanded "Invoice comments" sub-table. */
     public List<SubmissionInvoiceCommentResponse> findInvoiceComments(Long cspSubmissionId, ClientScope scope) {
         MapSqlParameterSource params = new MapSqlParameterSource("id", cspSubmissionId);
-        String sql = INVOICE_COMMENTS_QUERY.formatted(scopeClause(scope, params));
+        String sql = INVOICE_COMMENTS_QUERY.formatted(invoiceScopeClause(scope, params, "inv"));
         return jdbc.query(sql, params, (rs, rowNum) ->
                 new SubmissionInvoiceCommentResponse(
                         rs.getString(COL_INVOICE_NUMBER),
@@ -427,13 +434,27 @@ public class SubmissionHistoryRepository {
                 ));
     }
 
-    /** The client filter and its bind parameter; empty only for the unrestricted scope. */
-    static String scopeClause(ClientScope scope, MapSqlParameterSource params) {
+    // A Business BCeID client sees only the invoices it submitted, bought or sold. The submitter is a registered party,
+    // or the submission's client when neither party is registered. Staff (unrestricted) get no filter.
+    static String invoiceScopeClause(ClientScope scope, MapSqlParameterSource params, String invoiceAlias) {
         if (scope.isUnrestricted()) {
             return "";
         }
         params.addValue("clientNumbers", scope.clientNumbers());
-        return CLIENT_SCOPE_CLAUSE;
+        String inv = invoiceAlias;
+        return " AND (" + inv + ".seller_client_number IN (:clientNumbers)"
+                + " OR " + inv + ".buyer_client_number IN (:clientNumbers)"
+                + " OR (" + inv + ".seller_client_number IS NULL AND " + inv + ".buyer_client_number IS NULL"
+                + " AND sub.client_number IN (:clientNumbers)))";
+    }
+
+    // A submission is listed for a Business BCeID client only when it holds an invoice that client may see.
+    static String submissionScopeClause(ClientScope scope, MapSqlParameterSource params) {
+        if (scope.isUnrestricted()) {
+            return "";
+        }
+        return " AND EXISTS (SELECT 1 FROM THE.coastal_log_sale vis WHERE vis.csp_submission_id = sub.csp_submission_id"
+                + invoiceScopeClause(scope, params, "vis") + ")";
     }
 
     /** Formats a client number + location code pair as "number/locn", or null when absent. */

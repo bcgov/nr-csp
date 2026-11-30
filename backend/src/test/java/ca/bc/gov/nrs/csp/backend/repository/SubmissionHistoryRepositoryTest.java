@@ -298,9 +298,12 @@ class SubmissionHistoryRepositoryTest {
         verify(jdbc).query(dataSql.capture(), params.capture(), this.<SubmissionHistoryRowResponse>rowMapper());
         ArgumentCaptor<String> countSql = ArgumentCaptor.forClass(String.class);
         verify(jdbc).queryForObject(countSql.capture(), any(SqlParameterSource.class), eq(Long.class));
-        // The filter sits in the WHERE clause, before ORDER BY / paging, and the total counts only those rows.
-        assertThat(dataSql.getValue()).containsSubsequence("AND sub.client_number IN (:clientNumbers)", "ORDER BY");
-        assertThat(countSql.getValue()).contains("AND sub.client_number IN (:clientNumbers)");
+        // A submission is listed only when it holds an invoice the client may see, before ORDER BY / paging; the
+        // total counts only those rows, and each row's invoice counts only the visible invoices.
+        assertThat(dataSql.getValue())
+                .containsSubsequence("ic.seller_client_number IN (:clientNumbers)", "AND EXISTS (SELECT 1 FROM THE.coastal_log_sale vis WHERE vis.csp_submission_id = sub.csp_submission_id",
+                        "vis.buyer_client_number IN (:clientNumbers)", "ORDER BY");
+        assertThat(countSql.getValue()).contains("AND EXISTS (SELECT 1 FROM THE.coastal_log_sale vis WHERE vis.csp_submission_id = sub.csp_submission_id");
         assertThat(params.getValue().getValue("clientNumbers")).isEqualTo(List.of("00000001", "00000002"));
     }
 
@@ -315,10 +318,33 @@ class SubmissionHistoryRepositoryTest {
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<SqlParameterSource> params = ArgumentCaptor.forClass(SqlParameterSource.class);
         verify(jdbc).queryForObject(sql.capture(), params.capture(), this.<Object>rowMapper());
+        // The admin comment comes only from a visible invoice, and the submission must hold one.
         assertThat(sql.getValue()).containsSubsequence(
-                "sub.submission_id = :submissionId", "AND sub.client_number IN (:clientNumbers)",
+                "cmt.seller_client_number IN (:clientNumbers)",
+                "sub.submission_id = :submissionId", "AND EXISTS (SELECT 1 FROM THE.coastal_log_sale vis WHERE vis.csp_submission_id = sub.csp_submission_id",
                 "ORDER BY sub.csp_submission_id DESC");
         assertThat(params.getValue().getValue("clientNumbers")).isEqualTo(List.of("00000001", "00000002"));
+    }
+
+    // Detail lists only the client's own invoices and their lines, never a sibling's prices or comments.
+    @Test
+    void findDetail_restricted_filtersTheInvoicesAndLineItemsToTheClientsOwn() throws Exception {
+        ResultSet rs = mock(ResultSet.class);
+        lenient().when(rs.getLong("csp_submission_id")).thenReturn(200456L);
+        when(jdbc.queryForObject(anyString(), any(SqlParameterSource.class), this.<Object>rowMapper()))
+                .thenAnswer(inv -> rowMapperOf(inv).mapRow(rs, 0));
+        when(jdbc.query(anyString(), any(SqlParameterSource.class), this.<Object>rowMapper())).thenReturn(List.of());
+
+        repository.findDetail(9001L, TWO_CLIENTS);
+
+        ArgumentCaptor<String> childSql = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<SqlParameterSource> childParams = ArgumentCaptor.forClass(SqlParameterSource.class);
+        verify(jdbc, times(2)).query(childSql.capture(), childParams.capture(), this.<Object>rowMapper());
+        assertThat(childSql.getAllValues()).allSatisfy(sql -> assertThat(sql).containsSubsequence(
+                "inv.csp_submission_id = :id", "AND (inv.seller_client_number IN (:clientNumbers)",
+                "OR inv.buyer_client_number IN (:clientNumbers)", "AND sub.client_number IN (:clientNumbers)))"));
+        assertThat(childParams.getAllValues())
+                .allSatisfy(params -> assertThat(params.getValue("clientNumbers")).isEqualTo(List.of("00000001", "00000002")));
     }
 
     @Test
@@ -345,7 +371,8 @@ class SubmissionHistoryRepositoryTest {
         verify(jdbc).query(sql.capture(), params.capture(), this.<SubmissionInvoiceCommentResponse>rowMapper());
         assertThat(sql.getValue()).containsSubsequence(
                 "INNER JOIN THE.csp_submission sub", "inv.csp_submission_id = :id",
-                "AND sub.client_number IN (:clientNumbers)", "ORDER BY inv.coastal_log_sale_id");
+                "AND (inv.seller_client_number IN (:clientNumbers)", "OR inv.buyer_client_number IN (:clientNumbers)",
+                "ORDER BY inv.coastal_log_sale_id");
         assertThat(params.getValue().getValue("clientNumbers")).isEqualTo(List.of("00000001", "00000002"));
     }
 
