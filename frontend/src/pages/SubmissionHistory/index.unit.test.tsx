@@ -130,6 +130,15 @@ describe('SubmissionHistoryPage', () => {
     expect(router.state.location.pathname).toBe('/submission-history');
   });
 
+  // Another organization's submission: the API withholds who submitted it.
+  it('shows a dash for a Submitted By the API withholds', () => {
+    setListData([{ ...sampleRow, submittedBy: null }]);
+    renderPage();
+    const row = screen.getByText(/CANFOR CORPORATION/).closest('tr') as HTMLElement;
+    expect(within(row).getByText('—')).toBeInTheDocument();
+    expect(screen.queryByText('John Smith')).not.toBeInTheDocument();
+  });
+
   it('does not link a manual submission, which has no submission number', () => {
     setListData([{ ...sampleRow, submissionId: null }]);
     renderPage();

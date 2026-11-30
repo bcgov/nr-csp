@@ -45,6 +45,9 @@ import java.util.Optional;
  * contact info in {@code client_location}. The admin comment is the first
  * non-null {@code reviewer_notes} across the submission's invoices.</p>
  *
+ * <p>Submitted By and the contact details are shown only to staff and the submitting organization, as in legacy.
+ * A client that is only buyer or seller on another organization's submission gets them as null.</p>
+ *
  * Every query takes a ClientScope. A submitter's limits each query to the invoices that client submitted, bought or
  * sold, and lists a submission only when it holds one. Only the unrestricted (staff) scope omits the filter.
  */
@@ -64,7 +67,7 @@ public class SubmissionHistoryRepository {
             SELECT sub.csp_submission_id                                                       AS csp_submission_id,
                    sub.submission_id                                                           AS submission_id,
                    sub.entry_timestamp                                                         AS entry_timestamp,
-                   sub.entry_userid                                                            AS submitted_by,
+                   %2$s                                                                        AS submitted_by,
                    sub.client_number                                                           AS client_number,
                    fc.client_name                                                              AS client_name,
                    subStatus.description                                                       AS submission_status,
@@ -98,7 +101,7 @@ public class SubmissionHistoryRepository {
             SELECT sub.csp_submission_id                                                       AS csp_submission_id,
                    sub.submission_id                                                           AS submission_id,
                    sub.entry_timestamp                                                         AS entry_timestamp,
-                   sub.entry_userid                                                            AS submitted_by,
+                   %3$s                                                                        AS submitted_by,
                    subStatus.description                                                       AS submission_status,
                    sub.client_number                                                           AS client_number,
                    fc.client_name                                                              AS client_name,
@@ -106,8 +109,8 @@ public class SubmissionHistoryRepository {
                    -- The submitter's own contact details, captured on the submission at submit
                    -- time. Do NOT fall back to client_location, which holds the client's contact
                    -- info, not the submission's.
-                   sub.submitter_email                                                         AS email,
-                   sub.submitter_phone                                                         AS telephone,
+                   %4$s                                                                        AS email,
+                   %5$s                                                                        AS telephone,
                    sub.month_complete_ind                                                      AS month_complete_ind,
                    CASE WHEN EXISTS (
                             SELECT 1 FROM THE.coastal_log_sale s
@@ -275,7 +278,8 @@ public class SubmissionHistoryRepository {
     public Page<SubmissionHistoryRowResponse> search(Pageable pageable, ClientScope scope) {
         MapSqlParameterSource params = new MapSqlParameterSource();
         String orderBy = buildOrderBy(pageable.getSort());
-        String listQuery = LIST_QUERY.formatted(invoiceScopeClause(scope, params, "ic"))
+        String listQuery = LIST_QUERY.formatted(invoiceScopeClause(scope, params, "ic"),
+                ownSubmissionOnly(scope, params, "sub.entry_userid"))
                 + submissionScopeClause(scope, params);
 
         String dataSql = listQuery
@@ -318,7 +322,10 @@ public class SubmissionHistoryRepository {
     public Optional<SubmissionDetailResponse> findDetail(Long submissionId, ClientScope scope) {
         MapSqlParameterSource headerParams = new MapSqlParameterSource("submissionId", submissionId);
         String detailSql = DETAIL_QUERY.formatted(invoiceScopeClause(scope, headerParams, "cmt"),
-                submissionScopeClause(scope, headerParams));
+                submissionScopeClause(scope, headerParams),
+                ownSubmissionOnly(scope, headerParams, "sub.entry_userid"),
+                ownSubmissionOnly(scope, headerParams, "sub.submitter_email"),
+                ownSubmissionOnly(scope, headerParams, "sub.submitter_phone"));
 
         SubmissionDetailHeader header;
         try {
@@ -448,6 +455,15 @@ public class SubmissionHistoryRepository {
         }
         return " AND EXISTS (SELECT 1 FROM THE.coastal_log_sale vis WHERE vis.csp_submission_id = sub.csp_submission_id"
                 + invoiceScopeClause(scope, params, "vis") + ")";
+    }
+
+    // A submission column only staff and the submitting organization may read; null for anyone else.
+    static String ownSubmissionOnly(ClientScope scope, MapSqlParameterSource params, String column) {
+        if (scope.isUnrestricted()) {
+            return column;
+        }
+        params.addValue("clientNumbers", scope.clientNumbers());
+        return "CASE WHEN sub.client_number IN (:clientNumbers) THEN " + column + " END";
     }
 
     /** Formats a client number + location code pair as "number/locn", or null when absent. */

@@ -55,8 +55,10 @@ class SubmissionHistoryScopeIT {
         execute("DELETE FROM THE.coastal_log_sale WHERE coastal_log_sale_id IN (7711, 7712)");
         execute("DELETE FROM THE.csp_submission WHERE csp_submission_id = 7701");
         execute("INSERT INTO THE.csp_submission (csp_submission_id, submission_id, csp_submission_status_code, "
-                + "client_number, client_locn_code, month_complete_ind, entry_userid, entry_timestamp) "
-                + "VALUES (7701, 88001, 'INB', '" + NEW_CLIENT + "', '00', 'N', 'it-user', SYSDATE)");
+                + "client_number, client_locn_code, month_complete_ind, entry_userid, entry_timestamp, "
+                + "submitter_email, submitter_phone) "
+                + "VALUES (7701, 88001, 'INB', '" + NEW_CLIENT + "', '00', 'N', 'it-user', SYSDATE, "
+                + "'it@example.com', '2505550100')");
         insertInvoice(MOVED_INVOICE, "IT-MOVED", NEW_CLIENT, null);
         insertInvoice(SIBLING, "IT-SIBLING", OLD_CLIENT, "sibling reviewer note");
     }
@@ -68,8 +70,10 @@ class SubmissionHistoryScopeIT {
         assertThat(listedRow(scope)).hasValueSatisfying(row -> {
             assertThat(row.invoiceCount()).isEqualTo(1);
             assertThat(row.commentedInvoiceCount()).isZero();
+            assertThat(row.submittedBy()).isEqualTo("it-user");
         });
         SubmissionDetailResponse detail = repo.findDetail(SUBMISSION_NUMBER, scope).orElseThrow();
+        assertSubmitterShown(detail);
         assertThat(detail.invoices()).extracting(SubmissionInvoiceResponse::coastalLogSaleId).containsExactly(MOVED_INVOICE);
         assertThat(detail.lineItems()).extracting(SubmissionLineItemResponse::coastalLogSaleId).containsExactly(MOVED_INVOICE);
         assertThat(detail.adminComment()).isNull();
@@ -84,8 +88,10 @@ class SubmissionHistoryScopeIT {
         assertThat(listedRow(scope)).hasValueSatisfying(row -> {
             assertThat(row.invoiceCount()).isEqualTo(1);
             assertThat(row.commentedInvoiceCount()).isEqualTo(1);
+            assertThat(row.submittedBy()).isNull();
         });
         SubmissionDetailResponse detail = repo.findDetail(SUBMISSION_NUMBER, scope).orElseThrow();
+        assertSubmitterHidden(detail);
         assertThat(detail.invoices()).extracting(SubmissionInvoiceResponse::coastalLogSaleId).containsExactly(SIBLING);
         assertThat(detail.lineItems()).extracting(SubmissionLineItemResponse::coastalLogSaleId).containsExactly(SIBLING);
         assertThat(detail.adminComment()).isEqualTo("sibling reviewer note");
@@ -106,8 +112,13 @@ class SubmissionHistoryScopeIT {
     void buyerOfBothInvoices_seesBoth() {
         ClientScope scope = ClientScope.of(List.of(BUYER));
 
-        assertThat(listedRow(scope)).hasValueSatisfying(row -> assertThat(row.invoiceCount()).isEqualTo(2));
-        assertThat(repo.findDetail(SUBMISSION_NUMBER, scope).orElseThrow().invoices()).hasSize(2);
+        assertThat(listedRow(scope)).hasValueSatisfying(row -> {
+            assertThat(row.invoiceCount()).isEqualTo(2);
+            assertThat(row.submittedBy()).isNull();
+        });
+        SubmissionDetailResponse detail = repo.findDetail(SUBMISSION_NUMBER, scope).orElseThrow();
+        assertThat(detail.invoices()).hasSize(2);
+        assertSubmitterHidden(detail);
     }
 
     @Test
@@ -122,7 +133,20 @@ class SubmissionHistoryScopeIT {
         assertThat(detail.invoices()).hasSize(2);
         assertThat(detail.lineItems()).hasSize(2);
         // Submitted By is the entry user; ESF's electronic_submission is not read.
+        assertSubmitterShown(detail);
+    }
+
+    private static void assertSubmitterShown(SubmissionDetailResponse detail) {
         assertThat(detail.submittedBy()).isEqualTo("it-user");
+        assertThat(detail.email()).isEqualTo("it@example.com");
+        assertThat(detail.telephone()).isEqualTo("2505550100");
+    }
+
+    // Legacy showed an organization only its own submissions, so a buyer or seller on another's sees no submitter.
+    private static void assertSubmitterHidden(SubmissionDetailResponse detail) {
+        assertThat(detail.submittedBy()).isNull();
+        assertThat(detail.email()).isNull();
+        assertThat(detail.telephone()).isNull();
     }
 
     private static Optional<SubmissionHistoryRowResponse> listedRow(ClientScope scope) {

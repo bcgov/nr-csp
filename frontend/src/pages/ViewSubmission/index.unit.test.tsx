@@ -207,6 +207,21 @@ describe('ViewSubmissionPage', () => {
     expect(screen.queryByText(/mailto:/)).not.toBeInTheDocument();
   });
 
+  // Another organization's submission: the API withholds who submitted it and their contact details.
+  it('shows dashes for the submitter and contact details the API withholds', () => {
+    useSubmissionDetailQuery.mockReturnValue({
+      data: { ...sampleDetail, submittedBy: null, email: null, telephone: null },
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+    renderPage();
+    expect(screen.getByText(/Submission by/).querySelector('strong')).toHaveTextContent('—');
+    expect(screen.getByText('Email Address').nextElementSibling).toHaveTextContent('—');
+    expect(screen.getByText('Telephone Number').nextElementSibling).toHaveTextContent('—');
+    expect(screen.getByText('INTERFOR CORPORATION', { exact: false })).toBeInTheDocument();
+  });
+
   it('renders the per-invoice detail panel with its fields and line-item count', () => {
     useSubmissionDetailQuery.mockReturnValue({ data: sampleDetail, isLoading: false, isError: false, error: null });
     renderPage();

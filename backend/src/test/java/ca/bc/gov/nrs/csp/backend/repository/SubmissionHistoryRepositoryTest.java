@@ -311,6 +311,54 @@ class SubmissionHistoryRepositoryTest {
         assertThat(params.getValue().getValue("clientNumbers")).isEqualTo(List.of("00000001", "00000002"));
     }
 
+    // Legacy showed an organization only its own submissions, so a buyer or seller on another's sees no submitter.
+    @Test
+    void search_restricted_hidesSubmittedByOnOtherOrganizationsSubmissions() {
+        when(jdbc.query(anyString(), any(SqlParameterSource.class), this.<SubmissionHistoryRowResponse>rowMapper()))
+                .thenReturn(List.of());
+        when(jdbc.queryForObject(anyString(), any(SqlParameterSource.class), eq(Long.class))).thenReturn(0L);
+
+        repository.search(PageRequest.of(0, 10, Sort.by("submittedBy")), TWO_CLIENTS);
+
+        ArgumentCaptor<String> dataSql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).query(dataSql.capture(), any(SqlParameterSource.class),
+                this.<SubmissionHistoryRowResponse>rowMapper());
+        // Sorting uses the alias, so hidden submitters can't be inferred from the row order either.
+        assertThat(dataSql.getValue()).containsSubsequence(
+                "CASE WHEN sub.client_number IN (:clientNumbers) THEN sub.entry_userid END", "AS submitted_by",
+                "ORDER BY submitted_by ASC");
+    }
+
+    @Test
+    void findDetail_restricted_hidesTheSubmitterAndContactDetailsOnOtherOrganizationsSubmissions() {
+        when(jdbc.queryForObject(anyString(), any(SqlParameterSource.class), this.<Object>rowMapper()))
+                .thenThrow(new EmptyResultDataAccessException(1));
+
+        repository.findDetail(9001L, TWO_CLIENTS);
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).queryForObject(sql.capture(), any(SqlParameterSource.class), this.<Object>rowMapper());
+        assertThat(sql.getValue()).containsSubsequence(
+                "CASE WHEN sub.client_number IN (:clientNumbers) THEN sub.entry_userid END", "AS submitted_by",
+                "CASE WHEN sub.client_number IN (:clientNumbers) THEN sub.submitter_email END", "AS email",
+                "CASE WHEN sub.client_number IN (:clientNumbers) THEN sub.submitter_phone END", "AS telephone");
+    }
+
+    @Test
+    void findDetail_unrestricted_showsTheSubmitterAndContactDetails() {
+        when(jdbc.queryForObject(anyString(), any(SqlParameterSource.class), this.<Object>rowMapper()))
+                .thenThrow(new EmptyResultDataAccessException(1));
+
+        repository.findDetail(9001L, ClientScope.allClients());
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).queryForObject(sql.capture(), any(SqlParameterSource.class), this.<Object>rowMapper());
+        assertThat(sql.getValue())
+                .doesNotContain("CASE WHEN sub.client_number")
+                .containsSubsequence("sub.entry_userid", "AS submitted_by",
+                        "sub.submitter_email", "AS email", "sub.submitter_phone", "AS telephone");
+    }
+
     @Test
     void findDetail_restricted_filtersTheHeaderLookup() {
         when(jdbc.queryForObject(anyString(), any(SqlParameterSource.class), this.<Object>rowMapper()))
