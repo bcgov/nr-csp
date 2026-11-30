@@ -497,11 +497,15 @@ CREATE TABLE the.coastal_log_sale_detail (
 )
 /
 
--- Submission client: the columns RelatedInvoiceLookupIT reads to rank a client's own invoices first.
+-- Submission header: the client, status and version columns the ITs read, lock and write.
 CREATE TABLE the.csp_submission (
-    csp_submission_id NUMBER(10) PRIMARY KEY,
-    client_number     VARCHAR2(8),
-    client_locn_code  VARCHAR2(2)
+    csp_submission_id          NUMBER(10) PRIMARY KEY,
+    client_number              VARCHAR2(8),
+    client_locn_code           VARCHAR2(2),
+    csp_submission_status_code VARCHAR2(3),
+    revision_count             NUMBER(5) NOT NULL,
+    update_userid              VARCHAR2(30),
+    update_timestamp           DATE
 )
 /
 
@@ -545,7 +549,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON the.coastal_log_sale TO ${APP_USER}
 /
 GRANT SELECT, INSERT, UPDATE, DELETE ON the.coastal_log_sale_detail TO ${APP_USER}
 /
-GRANT SELECT, INSERT, DELETE ON the.csp_submission TO ${APP_USER}
+GRANT SELECT, INSERT, UPDATE, DELETE ON the.csp_submission TO ${APP_USER}
 /
 GRANT SELECT, INSERT, DELETE ON the.coastal_log_sale_rltd_invc TO ${APP_USER}
 /

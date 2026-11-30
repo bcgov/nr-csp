@@ -50,10 +50,10 @@ class RelatedInvoiceLookupIT {
         execute("DELETE FROM THE.coastal_log_sale_rltd_invc WHERE coastal_log_sale_id IN (930, 931)");
         execute("DELETE FROM THE.coastal_log_sale WHERE coastal_log_sale_id BETWEEN 919 AND 931");
         execute("DELETE FROM THE.csp_submission WHERE csp_submission_id IN (9201, 9202)");
-        execute("INSERT INTO THE.csp_submission (csp_submission_id, client_number, client_locn_code)"
-                + " VALUES (9201, '" + BUYER + "', '00')");
-        execute("INSERT INTO THE.csp_submission (csp_submission_id, client_number, client_locn_code)"
-                + " VALUES (9202, '" + SELLER + "', '00')");
+        execute("INSERT INTO THE.csp_submission (csp_submission_id, client_number, client_locn_code, revision_count)"
+                + " VALUES (9201, '" + BUYER + "', '00', 0)");
+        execute("INSERT INTO THE.csp_submission (csp_submission_id, client_number, client_locn_code, revision_count)"
+                + " VALUES (9202, '" + SELLER + "', '00', 0)");
         // The buyer submitted it, so its submission client is the buyer; the seller only appears as seller.
         insertInvoice(ORIGINAL_ID, BUYER_SUBMISSION, INVOICE_NUMBER, ConstantsCode.INVENTRYSTATUS_APPROVED);
         insertInvoice(REPLACEMENT_ID, SELLER_SUBMISSION, "TEST-REPL", ConstantsCode.INVENTRYSTATUS_DRAFT);
