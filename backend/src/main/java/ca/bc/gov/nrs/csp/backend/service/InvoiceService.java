@@ -63,6 +63,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
@@ -241,7 +242,7 @@ public class InvoiceService {
         // Read before the version check, so these are the lines the caller saw. Legacy line adds don't
         // lock the header, so one can commit after the check; it must be kept, not deleted as dropped.
         Set<Long> existingLineIds = new HashSet<>(lineItemRepo.findIdsByInvoiceId(id));
-        requireCurrentVersion(id, expectedVersion);
+        requireCurrentVersionLockingItsSubmission(id, expectedVersion);
         LoadedInvoice existing = loadInvoiceForEntryAction(id);
         String existingStatus = existing.details().invStatus();
         // The header detail fields are read-only on approved, rejected, and
@@ -284,20 +285,26 @@ public class InvoiceService {
 
     private record InvoiceForm(InvoiceDetails details, List<LineItem> lines) {}
 
-    // Search and History read the submitter from the parent submission. Legacy moved any parent (submitOrSaveInv),
-    // taking siblings with it, so only a manual invoice alone in its submission moves here; others are refused.
+    // Search and History read the submitter from the parent submission. As legacy submitOrSaveInv does, every save
+    // moves the whole parent, electronic or shared, to the form's submitter when they differ.
     private void moveSubmissionToCorrectedSubmitter(LoadedInvoice existing, InvoiceDetails details, String user) {
-        boolean corrected = !Objects.equals(existing.details().submitterClientNum(), details.submitterClientNum())
-                || !Objects.equals(existing.details().submitterLocation(), details.submitterLocation());
+        boolean corrected = !Objects.equals(existing.submissionClientNumber(), details.submitterClientNum())
+                || !Objects.equals(existing.submissionClientLocnCode(), details.submitterLocation());
         if (!corrected) return;
-        if (existing.submissionNumber() != null || invoiceRepo.countByCspSubmissionId(existing.submissionId()) != 1) {
-            throw new ConflictException("The submitting client can only be changed on a manually entered invoice "
-                    + "that is the only invoice in its submission.");
+        // Create always makes a submission, so only bad data lands here; skip the move so the invoice still saves.
+        if (existing.submissionId() == null) {
+            log.warn("Invoice id={} has no submission, so its corrected submitter can't be stored",
+                    existing.details().invID());
+            return;
         }
+        // Open copies of the other invoices still hold the old submitter, so a stale save gets a 409, not a move back.
+        // The version check already locked these rows, so they're bumped before the submission row is locked.
+        invoiceRepo.incrementRevisionCountOfOtherInvoicesInSubmission(existing.submissionId(), existing.details().invID(),
+                user);
         submissionRepo.updateClient(existing.submissionId(), details.submitterClientNum(), details.submitterLocation(),
                 user);
         log.info("Moved submission submissionId={} to the corrected submitter of invoice id={}",
-                existing.submissionId(), details.invID());
+                existing.submissionId(), existing.details().invID());
     }
 
     // The header and lines as the staff form sent them, ready to validate and write.
@@ -426,7 +433,7 @@ public class InvoiceService {
         String user = SecurityContextUtils.requireUsername();
         // Read before the version check, as in update.
         Set<Long> existingLineIds = new HashSet<>(lineItemRepo.findIdsByInvoiceId(id));
-        requireCurrentVersion(id, expectedVersion);
+        requireCurrentVersionLockingItsSubmission(id, expectedVersion);
         LoadedInvoice existing = loadInvoiceForEntryAction(id);
         if (!SUBMITTABLE_STATUSES.contains(existing.details().invStatus())) {
             throw new ConflictException("Only draft or unapproved invoices can be submitted.");
@@ -915,7 +922,17 @@ public class InvoiceService {
      * holds until the transaction ends, so two concurrent changes can't both pass the check.
      */
     private void requireCurrentVersion(Long invoiceId, String expectedVersion) {
-        String currentVersion = invoiceRepo.lockVersion(invoiceId)
+        requireVersion(invoiceId, expectedVersion, invoiceRepo.lockVersion(invoiceId));
+    }
+
+    // Save and Submit may move the submission and touch every invoice in it, so they lock them all up front.
+    // Two of them on one submission then lock in the same order, and the second waits instead of deadlocking.
+    private void requireCurrentVersionLockingItsSubmission(Long invoiceId, String expectedVersion) {
+        requireVersion(invoiceId, expectedVersion, invoiceRepo.lockVersionWithSubmissionInvoices(invoiceId));
+    }
+
+    private void requireVersion(Long invoiceId, String expectedVersion, Optional<String> lockedVersion) {
+        String currentVersion = lockedVersion
                 .orElseThrow(() -> new ResourceNotFoundException("Invoice " + invoiceId + " was not found."));
         if (!Objects.equals(currentVersion, expectedVersion)) {
             log.info("Refused stale change to invoice id={} expectedVersion={} currentVersion={}",

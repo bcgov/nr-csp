@@ -127,6 +127,7 @@ class InvoiceServiceTest {
         lenient().when(mapper.toResponse(any(), any(), any(), any(), any(), any())).thenReturn(SENTINEL);
         lenient().when(lineItemRepo.findByInvoiceId(anyLong())).thenReturn(List.of());
         lenient().when(invoiceRepo.lockVersion(anyLong())).thenReturn(Optional.of(CURRENT_VERSION));
+        lenient().when(invoiceRepo.lockVersionWithSubmissionInvoices(anyLong())).thenReturn(Optional.of(CURRENT_VERSION));
         lenient().when(invoiceRepo.countDecisionsByCspSubmissionId(anyLong())).thenReturn(new SubmissionDecisions(0, 0));
         lenient().when(lineItemRepo.findIdsByInvoiceId(anyLong())).thenReturn(List.of());
     }
@@ -172,7 +173,8 @@ class InvoiceServiceTest {
     }
 
     private LoadedInvoice loaded(InvoiceDetails d, Long submissionId, Long buyerPid, Long sellerPid) {
-        return new LoadedInvoice(d, submissionId, buyerPid, sellerPid, submissionId, CURRENT_VERSION);
+        return new LoadedInvoice(d, submissionId, buyerPid, sellerPid, submissionId, CURRENT_VERSION,
+                d.submitterClientNum(), d.submitterLocation());
     }
 
     /**
@@ -180,12 +182,14 @@ class InvoiceServiceTest {
      * the service tells manual entry from an ESF submission.
      */
     private LoadedInvoice loadedManual(InvoiceDetails d, Long submissionId) {
-        return new LoadedInvoice(d, submissionId, null, null, null, CURRENT_VERSION);
+        return new LoadedInvoice(d, submissionId, null, null, null, CURRENT_VERSION,
+                d.submitterClientNum(), d.submitterLocation());
     }
 
     // A deletable invoice: manual draft with buyer and seller participant rows 50 and 60.
     private LoadedInvoice loadedManualWithParticipants() {
-        return new LoadedInvoice(draftDetails(1L), 10L, 50L, 60L, null, CURRENT_VERSION);
+        InvoiceDetails d = draftDetails(1L);
+        return new LoadedInvoice(d, 10L, 50L, 60L, null, CURRENT_VERSION, d.submitterClientNum(), d.submitterLocation());
     }
 
     private LineItem line(Long id, BigDecimal converted) {
@@ -588,7 +592,7 @@ class InvoiceServiceTest {
         given(mapper.toDetails(eq(req), eq(1L), any(), any())).willReturn(draftDetails(1L));
         given(mapper.toLineItems(any(), eq(1L), any())).willReturn(List.of(line(1L, null)));
         AtomicBoolean versionChecked = new AtomicBoolean();
-        given(invoiceRepo.lockVersion(1L)).willAnswer(invocation -> {
+        given(invoiceRepo.lockVersionWithSubmissionInvoices(1L)).willAnswer(invocation -> {
             versionChecked.set(true);
             return Optional.of(CURRENT_VERSION);
         });
@@ -648,20 +652,41 @@ class InvoiceServiceTest {
                 d.adjustInvNum(), d.reviewComments(), d.submitComments(), d.entryUserID());
     }
 
-    // Search and History read the submitter from the parent submission, so a correction must move it.
-    @Test
-    void update_correctedSubmitterOnASingleManualInvoice_movesItsSubmission() {
+    // Search and History read the submitter from the parent submission. Like legacy submitOrSaveInv, a correction
+    // moves the whole parent, whether it is manual or electronic, and whatever other invoices it holds.
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void update_correctedSubmitter_movesTheWholeSubmission(boolean electronic) {
         UpdateInvoiceRequest req = updateRequest();
-        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loadedManual(draftDetails(1L), 10L)));
-        given(invoiceRepo.countByCspSubmissionId(10L)).willReturn(1);
+        LoadedInvoice existing = electronic ? loaded(draftDetails(1L), 10L, null, null) : loadedManual(draftDetails(1L), 10L);
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(existing));
         given(mapper.toDetails(eq(req), eq(1L), any(), any())).willReturn(withSubmitter(draftDetails(1L), "4321", "01"));
         given(mapper.toLineItems(any(), eq(1L), any())).willReturn(List.of());
 
         service.update(1L, CURRENT_VERSION, req);
 
+        // Sibling rows lock before the submission row, as in Save and Submit, so a concurrent one can't deadlock.
         InOrder order = inOrder(submissionRepo, invoiceRepo);
+        order.verify(invoiceRepo).incrementRevisionCountOfOtherInvoicesInSubmission(10L, 1L, USER);
         order.verify(submissionRepo).updateClient(10L, "4321", "01", USER);
         order.verify(invoiceRepo).updateInvoice(eq(1L), any(), eq("DFT"), any(), any(), eq(USER));
+        verify(invoiceRepo, never()).countByCspSubmissionId(any());
+    }
+
+    // Legacy submitOrSaveInv compares the form's submitter with the submission's own client, not with what was
+    // loaded. So after another invoice moved the submission, saving this one unchanged moves it back to this submitter.
+    @Test
+    void update_submissionClientDiffersFromTheUnchangedSubmitter_movesTheSubmissionToIt() {
+        UpdateInvoiceRequest req = updateRequest();
+        LoadedInvoice movedAway = new LoadedInvoice(draftDetails(1L), 10L, null, null, null, CURRENT_VERSION, "9999", "00");
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(movedAway));
+        given(mapper.toDetails(eq(req), eq(1L), any(), any())).willReturn(draftDetails(1L));
+        given(mapper.toLineItems(any(), eq(1L), any())).willReturn(List.of());
+
+        service.update(1L, CURRENT_VERSION, req);
+
+        verify(submissionRepo).updateClient(10L, "1234", "00", USER);
+        verify(invoiceRepo).incrementRevisionCountOfOtherInvoicesInSubmission(10L, 1L, USER);
     }
 
     @Test
@@ -674,24 +699,22 @@ class InvoiceServiceTest {
         service.update(1L, CURRENT_VERSION, req);
 
         verify(submissionRepo, never()).updateClient(any(), any(), any(), any());
+        verify(invoiceRepo, never()).incrementRevisionCountOfOtherInvoicesInSubmission(any(), any(), any());
     }
 
-    // Legacy moved the whole parent, taking sibling invoices to the new client; that waits on a decision.
-    @ParameterizedTest
-    @CsvSource({"true, 1", "false, 2"})
-    void update_correctedSubmitterOnAnElectronicOrSharedSubmission_isRefusedBeforeAnyWrite(
-            boolean electronic, int invoicesInSubmission) {
+    // Create always makes a submission; an invoice without one still saves, as nothing holds its submitter.
+    @Test
+    void update_correctedSubmitterWithNoSubmission_savesWithoutMovingAnything() {
         UpdateInvoiceRequest req = updateRequest();
-        LoadedInvoice existing = electronic ? loaded(draftDetails(1L), 10L, null, null) : loadedManual(draftDetails(1L), 10L);
-        given(invoiceRepo.findById(1L)).willReturn(Optional.of(existing));
-        lenient().when(invoiceRepo.countByCspSubmissionId(10L)).thenReturn(invoicesInSubmission);
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(draftDetails(1L), null, null, null)));
         given(mapper.toDetails(eq(req), eq(1L), any(), any())).willReturn(withSubmitter(draftDetails(1L), "4321", "01"));
         given(mapper.toLineItems(any(), eq(1L), any())).willReturn(List.of());
 
-        assertThatThrownBy(() -> service.update(1L, CURRENT_VERSION, req)).isInstanceOf(ConflictException.class);
+        service.update(1L, CURRENT_VERSION, req);
+
         verify(submissionRepo, never()).updateClient(any(), any(), any(), any());
-        verify(invoiceRepo, never()).updateInvoice(any(), any(), any(), any(), any(), any());
-        verify(participantRepo, never()).findOrInsert(any(), any(), any(), any());
+        verify(invoiceRepo, never()).incrementRevisionCountOfOtherInvoicesInSubmission(any(), any(), any());
+        verify(invoiceRepo).updateInvoice(eq(1L), any(), eq("DFT"), any(), any(), eq(USER));
     }
 
     // Legacy only moves a manual submission to the Lobby on save, so a saved upload stays in the Inbox.
@@ -1154,12 +1177,25 @@ class InvoiceServiceTest {
         verify(lineItemRepo, never()).auditAndDeleteLineItem(anyLong(), any());
     }
 
+    // Save and Submit can move the submission, so they lock all its invoices; two corrections then queue, not deadlock.
+    @Test
+    void update_staleVersion_isCheckedUnderTheSubmissionWideLockAndWritesNothing() {
+        UpdateInvoiceRequest req = updateRequest();
+        given(invoiceRepo.lockVersionWithSubmissionInvoices(1L)).willReturn(Optional.of("4.20261117150000.1.1"));
+
+        assertThatThrownBy(() -> service.update(1L, CURRENT_VERSION, req)).isInstanceOf(ConflictException.class);
+        verify(invoiceRepo, never()).lockVersion(any());
+        verify(submissionRepo, never()).updateClient(any(), any(), any(), any());
+        verify(invoiceRepo, never()).updateInvoice(any(), any(), any(), any(), any(), any());
+    }
+
     @Test
     void submit_staleVersionWithForm_writesNothing() {
         UpdateInvoiceRequest req = updateRequest();
-        given(invoiceRepo.lockVersion(1L)).willReturn(Optional.of("4.20261117150000.1.1"));
+        given(invoiceRepo.lockVersionWithSubmissionInvoices(1L)).willReturn(Optional.of("4.20261117150000.1.1"));
 
         assertThatThrownBy(() -> service.submit(1L, CURRENT_VERSION, req)).isInstanceOf(ConflictException.class);
+        verify(invoiceRepo, never()).lockVersion(any());
         verify(invoiceRepo, never()).updateInvoice(any(), any(), any(), any(), any(), any());
         verify(invoiceRepo, never()).updateStatus(any(), any(), any());
     }
@@ -2131,7 +2167,7 @@ class InvoiceServiceTest {
 
     @Test
     void staleCheck_missingInvoice_isNotFound() {
-        given(invoiceRepo.lockVersion(99L)).willReturn(Optional.empty());
+        given(invoiceRepo.lockVersionWithSubmissionInvoices(99L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.submit(99L, CURRENT_VERSION, submitForm())).isInstanceOf(ResourceNotFoundException.class);
     }
