@@ -1,11 +1,13 @@
 package ca.bc.gov.nrs.csp.backend;
 
 import com.zaxxer.hikari.HikariDataSource;
+import jakarta.servlet.MultipartConfigElement;
 import org.junit.jupiter.api.Test;
 import org.mockito.Answers;
 import org.springdoc.webmvc.ui.SwaggerWelcomeWebMvc;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.autoconfigure.DispatcherServletRegistrationBean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -51,6 +53,15 @@ class CspApplicationContextSmokeTest {
     @Test
     void contextLoadsAndSwaggerConfigResolves() {
         assertThat(context.getBean(SwaggerWelcomeWebMvc.class)).isNotNull();
+    }
+
+    @Test
+    void uploadsAreCappedAtElevenMegabytes() {
+        // Spring Boot's default is 1 MB, below legacy's 999-invoice maximum. Tomcat reads it from here.
+        MultipartConfigElement multipartConfig =
+                context.getBean(DispatcherServletRegistrationBean.class).getMultipartConfig();
+        assertThat(multipartConfig.getMaxFileSize()).isEqualTo(11L * 1024 * 1024);
+        assertThat(multipartConfig.getMaxRequestSize()).isEqualTo(11L * 1024 * 1024);
     }
 
     @Test

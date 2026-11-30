@@ -294,6 +294,32 @@ describe('UploadSubmissionPage', () => {
     expect(screen.getByText('Could not reach the server. Please try again.')).toBeInTheDocument();
   });
 
+  it('a file over 11 MB is refused without calling the server', async () => {
+    const { container } = renderPage();
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const oversized = new File(['<xml/>'], 'big.xml', { type: 'text/xml' });
+    Object.defineProperty(oversized, 'size', { value: 11 * 1024 * 1024 + 1 });
+    fireEvent.change(input, { target: { files: [oversized] } });
+
+    expect(await screen.findByText('Upload failed.')).toBeInTheDocument();
+    expect(screen.getByText('File too large (max 11 MB).')).toBeInTheDocument();
+    expect(mockParse).not.toHaveBeenCalled();
+  });
+
+  it('a 413 from parse shows the server message', async () => {
+    mockParse.mockRejectedValue({
+      response: { status: 413, data: { code: 'FILE_TOO_LARGE', message: 'File too large (max 11 MB).' } },
+    });
+
+    const { container } = renderPage();
+    selectFile(container);
+
+    expect(await screen.findByText('Upload failed.')).toBeInTheDocument();
+    expect(screen.getByText('File too large (max 11 MB).')).toBeInTheDocument();
+    expect(screen.queryByText('Could not reach the server. Please try again.')).not.toBeInTheDocument();
+    expect(mockValidate).not.toHaveBeenCalled();
+  });
+
   it('business validation failed via thrown 422 shows error summary, inline field + banners', async () => {
     mockParse.mockResolvedValue(makeParse());
     mockValidate.mockRejectedValue(
