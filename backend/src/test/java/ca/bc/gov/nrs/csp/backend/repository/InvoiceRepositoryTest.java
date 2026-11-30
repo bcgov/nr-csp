@@ -23,6 +23,9 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -446,8 +449,10 @@ class InvoiceRepositoryTest {
                         InvoiceRepository.LoadedInvoice::submissionNumber,
                         InvoiceRepository.LoadedInvoice::buyerParticipantId,
                         InvoiceRepository.LoadedInvoice::sellerParticipantId,
-                        InvoiceRepository.LoadedInvoice::version)
-                .containsExactly(500L, 9001L, 61L, 62L, "6.20261117141623.1.1");
+                        InvoiceRepository.LoadedInvoice::version,
+                        InvoiceRepository.LoadedInvoice::submissionClientNumber,
+                        InvoiceRepository.LoadedInvoice::submissionClientLocnCode)
+                .containsExactly(500L, 9001L, 61L, 62L, "6.20261117141623.1.1", "00001111", "01");
         assertThat(captureQuerySql()).contains(InvoiceRepository.INVOICE_VERSION_SQL + " AS invoice_version");
 
         InvoiceDetails d = loaded.details();
@@ -514,6 +519,37 @@ class InvoiceRepositoryTest {
         assertThat(captureQueryParams().getValue("id")).isEqualTo(10L);
     }
 
+    // Legacy SubmissionTransferRules: the submitter shown is one of the invoice's own parties, so an invoice whose
+    // submission another invoice moved still reads coherently.
+    @ParameterizedTest(name = "submission {0}, seller {1}, buyer {2} -> {3} {4}")
+    @CsvSource({
+            "00009999, 00001111, 00002222, Seller, 00001111, 00002222",
+            "00002222, 00001111, 00002222, Buyer,  00002222, 00001111",
+            "00009999,         , 00002222, Buyer,  00002222,         ",
+            "00009999, 00001111,         , Seller, 00001111,         ",
+            "00009999,         ,         , Seller, 00009999,         ",
+    })
+    void findById_derivesSubmitterFromTheInvoicePartiesLikeLegacy(String submissionClient, String seller, String buyer,
+            String expectedSubmittedBy, String expectedSubmitter, String expectedOther) throws Exception {
+        ResultSet rs = mock(ResultSet.class);
+        given(rs.getString("submitter_client_num")).willReturn(submissionClient);
+        given(rs.getString("submitter_location")).willReturn("00");
+        given(rs.getString("seller_client_number")).willReturn(seller);
+        given(rs.getString("seller_client_locn_code")).willReturn(seller == null ? null : "00");
+        given(rs.getString("buyer_client_number")).willReturn(buyer);
+        given(rs.getString("buyer_client_locn_code")).willReturn(buyer == null ? null : "00");
+        given(jdbc.queryForList(anyString(), any(MapSqlParameterSource.class), eq(String.class)))
+                .willReturn(List.of());
+        stubQueryWithResultSet(rs);
+
+        InvoiceRepository.LoadedInvoice loaded = repo.findById(12L).orElseThrow();
+
+        assertThat(loaded.details())
+                .extracting(InvoiceDetails::submittedBy, InvoiceDetails::submitterClientNum, InvoiceDetails::otherClientNum)
+                .containsExactly(expectedSubmittedBy, expectedSubmitter, expectedOther);
+        assertThat(loaded.submissionClientNumber()).isEqualTo(submissionClient);
+    }
+
     @Test
     void findById_buyerSubmitted_nullableColumnsNull_mapsSellerAsOtherParty() throws Exception {
         ResultSet rs = mock(ResultSet.class);
@@ -521,11 +557,13 @@ class InvoiceRepositoryTest {
         given(rs.getObject("submission_number", Long.class)).willReturn(null);
         given(rs.getObject("buyer_participant_id", Long.class)).willReturn(null);
         given(rs.getObject("seller_participant_id", Long.class)).willReturn(null);
-        // Submitter matches the buyer side, not the seller side
+        // The submission's client is the registered buyer, not the seller
         given(rs.getString("submitter_client_num")).willReturn("00002222");
         given(rs.getString("submitter_location")).willReturn("02");
         given(rs.getString("seller_client_number")).willReturn("00001111");
         given(rs.getString("seller_client_locn_code")).willReturn("01");
+        given(rs.getString("buyer_client_number")).willReturn("00002222");
+        given(rs.getString("buyer_client_locn_code")).willReturn("02");
         given(rs.getString("seller_participant_name")).willReturn("Seller Co");
         given(rs.getString("seller_participant_city")).willReturn("Nanaimo");
         given(rs.getString("seller_participant_province")).willReturn("BC");

@@ -169,7 +169,8 @@ class InvoiceServiceTest {
     }
 
     private LoadedInvoice loaded(InvoiceDetails d, Long submissionId, Long buyerPid, Long sellerPid) {
-        return new LoadedInvoice(d, submissionId, buyerPid, sellerPid, submissionId, CURRENT_VERSION);
+        return new LoadedInvoice(d, submissionId, buyerPid, sellerPid, submissionId, CURRENT_VERSION,
+                d.submitterClientNum(), d.submitterLocation());
     }
 
     /**
@@ -177,12 +178,14 @@ class InvoiceServiceTest {
      * the service tells manual entry from an ESF submission.
      */
     private LoadedInvoice loadedManual(InvoiceDetails d, Long submissionId) {
-        return new LoadedInvoice(d, submissionId, null, null, null, CURRENT_VERSION);
+        return new LoadedInvoice(d, submissionId, null, null, null, CURRENT_VERSION,
+                d.submitterClientNum(), d.submitterLocation());
     }
 
     // A deletable invoice: manual draft with buyer and seller participant rows 50 and 60.
     private LoadedInvoice loadedManualWithParticipants() {
-        return new LoadedInvoice(draftDetails(1L), 10L, 50L, 60L, null, CURRENT_VERSION);
+        InvoiceDetails d = draftDetails(1L);
+        return new LoadedInvoice(d, 10L, 50L, 60L, null, CURRENT_VERSION, d.submitterClientNum(), d.submitterLocation());
     }
 
     private LineItem line(Long id, BigDecimal converted) {
@@ -657,6 +660,22 @@ class InvoiceServiceTest {
         order.verify(invoiceRepo).incrementRevisionCountOfOtherInvoicesInSubmission(10L, 1L, USER);
         order.verify(invoiceRepo).updateInvoice(eq(1L), any(), eq("DFT"), any(), any(), eq(USER));
         verify(invoiceRepo, never()).countByCspSubmissionId(any());
+    }
+
+    // Legacy submitOrSaveInv compares the form's submitter with the submission's own client, not with what was
+    // loaded. So after another invoice moved the submission, saving this one unchanged moves it back to this submitter.
+    @Test
+    void update_submissionClientDiffersFromTheUnchangedSubmitter_movesTheSubmissionToIt() {
+        UpdateInvoiceRequest req = updateRequest();
+        LoadedInvoice movedAway = new LoadedInvoice(draftDetails(1L), 10L, null, null, null, CURRENT_VERSION, "9999", "00");
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(movedAway));
+        given(mapper.toDetails(eq(req), eq(1L), any(), any())).willReturn(draftDetails(1L));
+        given(mapper.toLineItems(any(), eq(1L), any())).willReturn(List.of());
+
+        service.update(1L, CURRENT_VERSION, req);
+
+        verify(submissionRepo).updateClient(10L, "1234", "00", USER);
+        verify(invoiceRepo).incrementRevisionCountOfOtherInvoicesInSubmission(10L, 1L, USER);
     }
 
     @Test

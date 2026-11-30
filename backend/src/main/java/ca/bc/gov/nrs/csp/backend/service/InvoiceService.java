@@ -275,11 +275,11 @@ public class InvoiceService {
 
     private record InvoiceForm(InvoiceDetails details, List<LineItem> lines) {}
 
-    // Search and History read the submitter from the parent submission. Like legacy (submitOrSaveInv), a correction
-    // moves the whole parent, electronic or shared, and its sibling invoices move with it.
+    // Search and History read the submitter from the parent submission. As legacy submitOrSaveInv does, every save
+    // moves the whole parent, electronic or shared, to the form's submitter when they differ.
     private void moveSubmissionToCorrectedSubmitter(LoadedInvoice existing, InvoiceDetails details, String user) {
-        boolean corrected = !Objects.equals(existing.details().submitterClientNum(), details.submitterClientNum())
-                || !Objects.equals(existing.details().submitterLocation(), details.submitterLocation());
+        boolean corrected = !Objects.equals(existing.submissionClientNumber(), details.submitterClientNum())
+                || !Objects.equals(existing.submissionClientLocnCode(), details.submitterLocation());
         if (!corrected) return;
         // Create always makes a submission, so only bad data lands here; skip the move so the invoice still saves.
         if (existing.submissionId() == null) {

@@ -259,7 +259,11 @@ public class InvoiceRepository {
             Long submissionNumber,
             // Read in the header query, before the log sources and lines, so a later commit can
             // only make it stale (a 409), never newer than the data it travels with.
-            String version
+            String version,
+            // The parent submission's own client, which Search and History show. It can differ from the
+            // derived submitter in details, as in legacy, after another invoice moved the submission.
+            String submissionClientNumber,
+            String submissionClientLocnCode
     ) {}
 
     public Optional<LoadedInvoice> findById(Long id) {
@@ -315,26 +319,33 @@ public class InvoiceRepository {
         Long submissionNumber = rs.getObject("submission_number", Long.class);
         Long buyerParticipantId = rs.getObject("buyer_participant_id", Long.class);
         Long sellerParticipantId = rs.getObject("seller_participant_id", Long.class);
-        // submittedBy is derived from whether the submitter == the seller side or the buyer side
-        // of the coastal_log_sale row.
-        String submitterClientNum = rs.getString("submitter_client_num");
-        String submitterLocation = rs.getString("submitter_location");
+        String submissionClientNum = rs.getString("submitter_client_num");
+        String submissionClientLoc = rs.getString("submitter_location");
         String sellerClientNum = rs.getString("seller_client_number");
         String sellerClientLoc = rs.getString("seller_client_locn_code");
-        boolean submittedBySeller = java.util.Objects.equals(submitterClientNum, sellerClientNum)
-                && java.util.Objects.equals(submitterLocation, sellerClientLoc);
+        String buyerClientNum = rs.getString("buyer_client_number");
+        String buyerClientLoc = rs.getString("buyer_client_locn_code");
+        // As legacy SubmissionTransferRules: the buyer submitted it when only the buyer is a registered client, or
+        // when both are and the submission's client is the buyer; otherwise the seller did. The submitter is that
+        // party, so an invoice stays coherent after another invoice in its submission moved the submission.
+        boolean submittedBySeller = buyerClientNum == null
+                || (sellerClientNum != null && !(java.util.Objects.equals(submissionClientNum, buyerClientNum)
+                        && java.util.Objects.equals(submissionClientLoc, buyerClientLoc)));
         String submittedBy = submittedBySeller ? "Seller" : "Buyer";
+        String submitterClientNum = submittedBySeller ? sellerClientNum : buyerClientNum;
+        String submitterLocation = submittedBySeller ? sellerClientLoc : buyerClientLoc;
+        // Legacy assumed a registered submitter; with neither side registered, show the submission's client.
+        if (submitterClientNum == null) {
+            submitterClientNum = submissionClientNum;
+            submitterLocation = submissionClientLoc;
+        }
 
         // The "other party" is whichever side isn't the submitter. When the submitter is the seller,
         // read buyer columns; when the submitter is the buyer, read seller columns. Without this
         // branch, GET responses for buyer-submitted invoices would echo back the submitter's own
         // buyer info as the "other party".
-        String otherClientNum = submittedBySeller
-                ? rs.getString("buyer_client_number")
-                : sellerClientNum;
-        String otherClientLoc = submittedBySeller
-                ? rs.getString("buyer_client_locn_code")
-                : sellerClientLoc;
+        String otherClientNum = submittedBySeller ? buyerClientNum : sellerClientNum;
+        String otherClientLoc = submittedBySeller ? buyerClientLoc : sellerClientLoc;
         String otherClientName = submittedBySeller
                 ? rs.getString("buyer_participant_name")
                 : rs.getString("seller_participant_name");
@@ -378,7 +389,7 @@ public class InvoiceRepository {
                 rs.getString("entry_userid")
         );
         return new LoadedInvoice(details, submissionId, buyerParticipantId, sellerParticipantId, submissionNumber,
-                rs.getString("invoice_version"));
+                rs.getString("invoice_version"), submissionClientNum, submissionClientLoc);
     }
 
     /**
