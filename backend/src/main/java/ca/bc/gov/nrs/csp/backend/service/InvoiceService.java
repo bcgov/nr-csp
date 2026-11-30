@@ -62,6 +62,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 @Service
@@ -232,7 +233,7 @@ public class InvoiceService {
         // Read before the version check, so these are the lines the caller saw. Legacy line adds don't
         // lock the header, so one can commit after the check; it must be kept, not deleted as dropped.
         Set<Long> existingLineIds = new HashSet<>(lineItemRepo.findIdsByInvoiceId(id));
-        requireCurrentVersion(id, expectedVersion);
+        requireCurrentVersionLockingItsSubmission(id, expectedVersion);
         LoadedInvoice existing = loadInvoiceForEntryAction(id);
         String existingStatus = existing.details().invStatus();
         // The header detail fields are read-only on approved, rejected, and
@@ -288,7 +289,7 @@ public class InvoiceService {
             return;
         }
         // Open copies of the other invoices still hold the old submitter, so a stale save gets a 409, not a move back.
-        // Their rows lock before the submission's, the same order Save and Submit take, so the two can't deadlock.
+        // The version check already locked these rows, so they're bumped before the submission row is locked.
         invoiceRepo.incrementRevisionCountOfOtherInvoicesInSubmission(existing.submissionId(), existing.details().invID(),
                 user);
         submissionRepo.updateClient(existing.submissionId(), details.submitterClientNum(), details.submitterLocation(),
@@ -423,7 +424,7 @@ public class InvoiceService {
         String user = SecurityContextUtils.requireUsername();
         // Read before the version check, as in update.
         Set<Long> existingLineIds = new HashSet<>(lineItemRepo.findIdsByInvoiceId(id));
-        requireCurrentVersion(id, expectedVersion);
+        requireCurrentVersionLockingItsSubmission(id, expectedVersion);
         LoadedInvoice existing = loadInvoiceForEntryAction(id);
         if (!SUBMITTABLE_STATUSES.contains(existing.details().invStatus())) {
             throw new ConflictException("Only draft or unapproved invoices can be submitted.");
@@ -871,7 +872,17 @@ public class InvoiceService {
      * holds until the transaction ends, so two concurrent changes can't both pass the check.
      */
     private void requireCurrentVersion(Long invoiceId, String expectedVersion) {
-        String currentVersion = invoiceRepo.lockVersion(invoiceId)
+        requireVersion(invoiceId, expectedVersion, invoiceRepo.lockVersion(invoiceId));
+    }
+
+    // Save and Submit may move the submission and touch every invoice in it, so they lock them all up front.
+    // Two of them on one submission then lock in the same order, and the second waits instead of deadlocking.
+    private void requireCurrentVersionLockingItsSubmission(Long invoiceId, String expectedVersion) {
+        requireVersion(invoiceId, expectedVersion, invoiceRepo.lockVersionWithSubmissionInvoices(invoiceId));
+    }
+
+    private void requireVersion(Long invoiceId, String expectedVersion, Optional<String> lockedVersion) {
+        String currentVersion = lockedVersion
                 .orElseThrow(() -> new ResourceNotFoundException("Invoice " + invoiceId + " was not found."));
         if (!Objects.equals(currentVersion, expectedVersion)) {
             log.info("Refused stale change to invoice id={} expectedVersion={} currentVersion={}",

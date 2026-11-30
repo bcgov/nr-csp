@@ -193,6 +193,22 @@ public class InvoiceRepository {
         return Optional.ofNullable(findVersion(id));
     }
 
+    // Locks every invoice in this invoice's submission in one statement, so concurrent callers lock in the same scan
+    // order; falls back to the invoice alone when it has no submission. Returns its version, or empty if missing.
+    public Optional<String> lockVersionWithSubmissionInvoices(Long id) {
+        String lockSql = """
+                SELECT coastal_log_sale_id FROM THE.coastal_log_sale
+                WHERE csp_submission_id = (SELECT csp_submission_id FROM THE.coastal_log_sale
+                                            WHERE coastal_log_sale_id = :id)
+                FOR UPDATE
+                """;
+        List<Long> locked = jdbc.queryForList(lockSql, new MapSqlParameterSource("id", id), Long.class);
+        if (!locked.contains(id)) {
+            return lockVersion(id);
+        }
+        return Optional.ofNullable(findVersion(id));
+    }
+
     public String findVersion(Long id) {
         String sql = "SELECT " + INVOICE_VERSION_SQL + " FROM THE.coastal_log_sale cls WHERE cls.coastal_log_sale_id = :id";
         List<String> results = jdbc.queryForList(sql, new MapSqlParameterSource("id", id), String.class);

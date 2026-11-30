@@ -125,6 +125,7 @@ class InvoiceServiceTest {
         lenient().when(mapper.toResponse(any(), any(), any(), any(), any(), any())).thenReturn(SENTINEL);
         lenient().when(lineItemRepo.findByInvoiceId(anyLong())).thenReturn(List.of());
         lenient().when(invoiceRepo.lockVersion(anyLong())).thenReturn(Optional.of(CURRENT_VERSION));
+        lenient().when(invoiceRepo.lockVersionWithSubmissionInvoices(anyLong())).thenReturn(Optional.of(CURRENT_VERSION));
         lenient().when(lineItemRepo.findIdsByInvoiceId(anyLong())).thenReturn(List.of());
     }
 
@@ -582,7 +583,7 @@ class InvoiceServiceTest {
         given(mapper.toDetails(eq(req), eq(1L), any(), any())).willReturn(draftDetails(1L));
         given(mapper.toLineItems(any(), eq(1L), any())).willReturn(List.of(line(1L, null)));
         AtomicBoolean versionChecked = new AtomicBoolean();
-        given(invoiceRepo.lockVersion(1L)).willAnswer(invocation -> {
+        given(invoiceRepo.lockVersionWithSubmissionInvoices(1L)).willAnswer(invocation -> {
             versionChecked.set(true);
             return Optional.of(CURRENT_VERSION);
         });
@@ -1167,12 +1168,25 @@ class InvoiceServiceTest {
         verify(lineItemRepo, never()).auditAndDeleteLineItem(anyLong(), any());
     }
 
+    // Save and Submit can move the submission, so they lock all its invoices; two corrections then queue, not deadlock.
+    @Test
+    void update_staleVersion_isCheckedUnderTheSubmissionWideLockAndWritesNothing() {
+        UpdateInvoiceRequest req = updateRequest();
+        given(invoiceRepo.lockVersionWithSubmissionInvoices(1L)).willReturn(Optional.of("4.20261117150000.1.1"));
+
+        assertThatThrownBy(() -> service.update(1L, CURRENT_VERSION, req)).isInstanceOf(ConflictException.class);
+        verify(invoiceRepo, never()).lockVersion(any());
+        verify(submissionRepo, never()).updateClient(any(), any(), any(), any());
+        verify(invoiceRepo, never()).updateInvoice(any(), any(), any(), any(), any(), any());
+    }
+
     @Test
     void submit_staleVersionWithForm_writesNothing() {
         UpdateInvoiceRequest req = updateRequest();
-        given(invoiceRepo.lockVersion(1L)).willReturn(Optional.of("4.20261117150000.1.1"));
+        given(invoiceRepo.lockVersionWithSubmissionInvoices(1L)).willReturn(Optional.of("4.20261117150000.1.1"));
 
         assertThatThrownBy(() -> service.submit(1L, CURRENT_VERSION, req)).isInstanceOf(ConflictException.class);
+        verify(invoiceRepo, never()).lockVersion(any());
         verify(invoiceRepo, never()).updateInvoice(any(), any(), any(), any(), any(), any());
         verify(invoiceRepo, never()).updateStatus(any(), any(), any());
     }
@@ -1880,7 +1894,7 @@ class InvoiceServiceTest {
 
     @Test
     void staleCheck_missingInvoice_isNotFound() {
-        given(invoiceRepo.lockVersion(99L)).willReturn(Optional.empty());
+        given(invoiceRepo.lockVersionWithSubmissionInvoices(99L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.submit(99L, CURRENT_VERSION, submitForm())).isInstanceOf(ResourceNotFoundException.class);
     }

@@ -906,6 +906,34 @@ class InvoiceRepositoryTest {
     }
 
     @Test
+    void lockVersionWithSubmissionInvoices_locksTheWholeSubmissionInOneStatement() {
+        given(jdbc.queryForList(anyString(), any(MapSqlParameterSource.class), eq(Long.class)))
+                .willReturn(List.of(9L, 10L, 11L));
+        given(jdbc.queryForList(anyString(), any(MapSqlParameterSource.class), eq(String.class)))
+                .willReturn(List.of("4.20261117141623.2.3"));
+
+        assertThat(repo.lockVersionWithSubmissionInvoices(10L)).contains("4.20261117141623.2.3");
+
+        ArgumentCaptor<String> lockSql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).queryForList(lockSql.capture(), any(MapSqlParameterSource.class), eq(Long.class));
+        assertThat(lockSql.getValue())
+                .contains("WHERE csp_submission_id = (SELECT csp_submission_id FROM THE.coastal_log_sale")
+                .endsWith("FOR UPDATE\n");
+    }
+
+    // No submission, or no invoice: the subquery matches nothing, so lock the invoice alone (empty if it's missing).
+    @Test
+    void lockVersionWithSubmissionInvoices_withoutASubmission_fallsBackToTheInvoiceAlone() {
+        given(jdbc.queryForList(anyString(), any(MapSqlParameterSource.class), eq(Long.class)))
+                .willReturn(List.of())
+                .willReturn(List.of());
+
+        assertThat(repo.lockVersionWithSubmissionInvoices(99L)).isEmpty();
+        verify(jdbc, times(2)).queryForList(anyString(), any(MapSqlParameterSource.class), eq(Long.class));
+        verify(jdbc, never()).queryForList(anyString(), any(MapSqlParameterSource.class), eq(String.class));
+    }
+
+    @Test
     void invoiceVersion_coversHeaderRevisionTimestampAndLines() {
         assertThat(InvoiceRepository.INVOICE_VERSION_SQL)
                 .contains("cls.revision_count")

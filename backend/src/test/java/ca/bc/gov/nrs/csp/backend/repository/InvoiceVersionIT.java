@@ -12,6 +12,11 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -102,6 +107,41 @@ class InvoiceVersionIT {
 
         assertThat(repo.findVersion(INVOICE_ID)).isEqualTo(savedBefore);
         assertThat(repo.findVersion(901L)).isNotEqualTo(siblingBefore);
+    }
+
+    // Two corrections on one submission: the second waits on the submission-wide lock instead of deadlocking, then
+    // sees the sibling version the first one bumped, so its stale save gets a 409.
+    @Test
+    void concurrentCorrections_onOneSubmission_queueInsteadOfDeadlocking() throws Exception {
+        execute("INSERT INTO THE.coastal_log_sale (coastal_log_sale_id, revision_count, update_timestamp, csp_submission_id) "
+                + "VALUES (901, 1, TO_DATE('2026-11-17 14:00:00', 'YYYY-MM-DD HH24:MI:SS'), 77)");
+        String siblingBefore = repo.findVersion(901L);
+        ExecutorService other = Executors.newSingleThreadExecutor();
+        try {
+            AtomicReference<Future<String>> second = new AtomicReference<>();
+            transaction.executeWithoutResult(status -> {
+                assertThat(repo.lockVersionWithSubmissionInvoices(INVOICE_ID)).isPresent();
+                second.set(other.submit(() -> transaction.execute(s -> repo.lockVersionWithSubmissionInvoices(901L)
+                        .orElseThrow())));
+                sleepQuietly(500);
+                assertThat(second.get()).isNotDone();
+                repo.incrementRevisionCountOfOtherInvoicesInSubmission(77L, INVOICE_ID, "it-first");
+            });
+
+            String siblingSeenBySecond = second.get().get(30, TimeUnit.SECONDS);
+
+            assertThat(siblingSeenBySecond).isNotEqualTo(siblingBefore);
+        } finally {
+            other.shutdownNow();
+        }
+    }
+
+    private static void sleepQuietly(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private static void execute(String sql) {
