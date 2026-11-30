@@ -18,6 +18,7 @@ import ca.bc.gov.nrs.csp.backend.exception.ValidationException;
 import ca.bc.gov.nrs.csp.backend.repository.CspSubmissionRepository;
 import ca.bc.gov.nrs.csp.backend.repository.InvoiceRepository;
 import ca.bc.gov.nrs.csp.backend.repository.InvoiceRepository.LoadedInvoice;
+import ca.bc.gov.nrs.csp.backend.repository.InvoiceRepository.SubmissionDecisions;
 import ca.bc.gov.nrs.csp.backend.repository.LineItemRepository;
 import ca.bc.gov.nrs.csp.backend.repository.LogSaleParticipantRepository;
 import ca.bc.gov.nrs.csp.backend.service.mapper.InvoiceMapper;
@@ -65,6 +66,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -125,6 +127,7 @@ class InvoiceServiceTest {
         lenient().when(mapper.toResponse(any(), any(), any(), any(), any(), any())).thenReturn(SENTINEL);
         lenient().when(lineItemRepo.findByInvoiceId(anyLong())).thenReturn(List.of());
         lenient().when(invoiceRepo.lockVersion(anyLong())).thenReturn(Optional.of(CURRENT_VERSION));
+        lenient().when(invoiceRepo.countDecisionsByCspSubmissionId(anyLong())).thenReturn(new SubmissionDecisions(0, 0));
         lenient().when(lineItemRepo.findIdsByInvoiceId(anyLong())).thenReturn(List.of());
     }
 
@@ -188,6 +191,12 @@ class InvoiceServiceTest {
     private LineItem line(Long id, BigDecimal converted) {
         return new LineItem(id, 100L, "SORT01", "CS01", "FIR", "Fir", "G1",
                 10, new BigDecimal("10.00"), new BigDecimal("5.0"), converted, new BigDecimal("100.00"));
+    }
+
+    // Same sort and species as line(), so the price alone decides whether it shares that group.
+    private LineItem lineAtPrice(Long id, String price) {
+        return new LineItem(id, 100L, "SORT01", "CS01", "FIR", "Fir", "G1",
+                10, new BigDecimal(price), new BigDecimal("5.0"), null, new BigDecimal("100.00"));
     }
 
     // ===============================================================
@@ -1165,7 +1174,7 @@ class InvoiceServiceTest {
     @Test
     void updateLineItemGroup_validatesEveryMovedLineThenUpdatesThemAll() {
         given(invoiceRepo.findById(1L)).willReturn(Optional.of(loadedManual(draftDetails(1L), 10L)));
-        given(lineItemRepo.findByInvoiceId(1L)).willReturn(List.of(line(1L, null), line(2L, null), line(3L, null)));
+        given(lineItemRepo.findByInvoiceId(1L)).willReturn(List.of(line(1L, null), line(2L, null), lineAtPrice(3L, "12.00")));
 
         service.updateLineItemGroup(1L, CURRENT_VERSION, MOVE_GROUP);
 
@@ -1212,7 +1221,6 @@ class InvoiceServiceTest {
     void lineItemGroupChanges_withALineFromAnotherInvoice_writeNothing() {
         given(invoiceRepo.findById(1L)).willReturn(Optional.of(loadedManual(draftDetails(1L), 10L)));
         given(lineItemRepo.findByInvoiceId(1L)).willReturn(List.of(line(1L, null)));
-        given(lineItemRepo.findIdsByInvoiceId(1L)).willReturn(List.of(1L));
 
         assertThatThrownBy(() -> service.updateLineItemGroup(1L, CURRENT_VERSION, MOVE_GROUP))
                 .isInstanceOf(ResourceNotFoundException.class);
@@ -1225,7 +1233,7 @@ class InvoiceServiceTest {
     @Test
     void deleteLineItemGroup_auditsAndDeletesEveryLineThenRecalculatesTotals() {
         given(invoiceRepo.findById(1L)).willReturn(Optional.of(loadedManual(draftDetails(1L), 10L)));
-        given(lineItemRepo.findIdsByInvoiceId(1L)).willReturn(List.of(1L, 2L, 3L));
+        given(lineItemRepo.findByInvoiceId(1L)).willReturn(List.of(line(1L, null), line(2L, null), lineAtPrice(3L, "12.00")));
 
         service.deleteLineItemGroup(1L, CURRENT_VERSION, List.of(1L, 2L));
 
@@ -1233,6 +1241,52 @@ class InvoiceServiceTest {
         order.verify(lineItemRepo).auditAndDeleteLineItem(1L, USER);
         order.verify(lineItemRepo).auditAndDeleteLineItem(2L, USER);
         order.verify(invoiceRepo).incrementRevisionCount(1L, USER);
+        verify(lineItemRepo, never()).auditAndDeleteLineItem(eq(3L), any());
+    }
+
+    @Test
+    void lineItemGroupChanges_forPartOfAGroup_areRefusedAndWriteNothing() {
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loadedManual(draftDetails(1L), 10L)));
+        given(lineItemRepo.findByInvoiceId(1L)).willReturn(List.of(line(1L, null), line(2L, null), line(3L, null)));
+
+        assertThatThrownBy(() -> service.updateLineItemGroup(1L, CURRENT_VERSION, MOVE_GROUP))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.deleteLineItemGroup(1L, CURRENT_VERSION, List.of(1L, 2L)))
+                .isInstanceOf(BadRequestException.class);
+        verify(lineItemRepo, never()).updateLineItem(any(), any(), any());
+        verify(lineItemRepo, never()).auditAndDeleteLineItem(any(), any());
+        verify(invoiceRepo, never()).incrementRevisionCount(any(), any());
+    }
+
+    @Test
+    void lineItemGroupChanges_spanningTwoGroups_areRefusedAndWriteNothing() {
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loadedManual(draftDetails(1L), 10L)));
+        given(lineItemRepo.findByInvoiceId(1L)).willReturn(List.of(line(1L, null), lineAtPrice(2L, "12.00")));
+
+        assertThatThrownBy(() -> service.updateLineItemGroup(1L, CURRENT_VERSION, MOVE_GROUP))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.deleteLineItemGroup(1L, CURRENT_VERSION, List.of(1L, 2L)))
+                .isInstanceOf(BadRequestException.class);
+        verify(lineItemRepo, never()).updateLineItem(any(), any(), any());
+        verify(lineItemRepo, never()).auditAndDeleteLineItem(any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"APP", "REJ", "CAN"})
+    void lineItemGroupChanges_forAWholeGroupOnADecidedInvoice_areAllowed(String status) {
+        // The user kept legacy as coded: groups have no status guard, only the membership check.
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loadedManual(details(1L, status, "5678", null, "Seller"), 10L)));
+        // 10.0 and 10.00 are the same price, so lines 1 and 2 form one group.
+        given(lineItemRepo.findByInvoiceId(1L)).willReturn(List.of(line(1L, null), lineAtPrice(2L, "10.0"), lineAtPrice(3L, "12.00")));
+
+        service.updateLineItemGroup(1L, CURRENT_VERSION, MOVE_GROUP);
+        service.deleteLineItemGroup(1L, CURRENT_VERSION, List.of(2L, 1L));
+
+        verify(lineItemRepo).updateLineItem(eq(1L), any(), eq(USER));
+        verify(lineItemRepo).updateLineItem(eq(2L), any(), eq(USER));
+        verify(lineItemRepo).auditAndDeleteLineItem(1L, USER);
+        verify(lineItemRepo).auditAndDeleteLineItem(2L, USER);
+        verify(lineItemRepo, never()).updateLineItem(eq(3L), any(), any());
         verify(lineItemRepo, never()).auditAndDeleteLineItem(eq(3L), any());
     }
 
@@ -1256,6 +1310,60 @@ class InvoiceServiceTest {
     }
 
     @Test
+    void duplicate_locksTheSourceBeforeReadingItsStatus() {
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(details(1L, "PRO", "5678", null, "Seller"), 10L, null, null)));
+        given(invoiceRepo.insertInvoice(any(), eq(10L), eq("PRO"), any(), any(), any())).willReturn(600L);
+
+        service.duplicate(1L);
+
+        InOrder order = inOrder(invoiceRepo);
+        order.verify(invoiceRepo).lockVersion(1L);
+        order.verify(invoiceRepo).findById(1L);
+        order.verify(invoiceRepo).insertInvoice(any(), eq(10L), eq("PRO"), any(), any(), any());
+    }
+
+    @Test
+    void duplicate_sourceGoneBeforeTheLock_throwsNotFound() {
+        given(invoiceRepo.lockVersion(99L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.duplicate(99L)).isInstanceOf(ResourceNotFoundException.class);
+        verify(invoiceRepo, never()).insertInvoice(any(), any(), any(), any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"APP", "REJ", "CAN"})
+    void duplicate_ofADecidedInvoice_isRefusedBeforeAnyWrite(String status) {
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(details(1L, status, "5678", null, "Seller"), 10L, null, null)));
+
+        assertThatThrownBy(() -> service.duplicate(1L)).isInstanceOf(ConflictException.class);
+        verify(invoiceRepo, never()).insertInvoice(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void duplicate_ofProcessing_keepsTheCopyInProcessing() {
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(details(1L, "PRO", "5678", null, "Seller"), 10L, null, null)));
+        given(invoiceRepo.insertInvoice(any(), eq(10L), eq("PRO"), any(), any(), any())).willReturn(600L);
+
+        service.duplicate(1L);
+
+        verify(invoiceRepo).insertInvoice(any(), eq(10L), eq("PRO"), isNull(), isNull(), eq(USER));
+        verify(invoiceRepo, never()).updateStatus(any(), any(), any());
+        verify(submissionRepo, never()).updateSubmissionStatus(any(), any(), any());
+    }
+
+    @Test
+    void duplicate_ofUnapproved_keepsUnapprovedAndStampsTheCopierAsUnapprover() {
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(details(1L, "UNA", "5678", null, "Seller"), 10L, null, null)));
+        given(invoiceRepo.insertInvoice(any(), eq(10L), eq("UNA"), any(), any(), any())).willReturn(600L);
+
+        service.duplicate(1L);
+
+        verify(invoiceRepo).insertInvoice(any(), eq(10L), eq("UNA"), isNull(), isNull(), eq(USER));
+        verify(invoiceRepo).updateStatus(600L, "UNA", USER);
+        verify(invoiceRepo, never()).updateStatus(eq(1L), any(), any());
+    }
+
+    @Test
     void duplicate_clonesUnderSameSubmissionAsNewDraft() {
         given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(draftDetails(1L), 10L, null, null)));
         given(lineItemRepo.findByInvoiceId(1L)).willReturn(List.of(line(1L, null), line(2L, null)));
@@ -1270,6 +1378,33 @@ class InvoiceServiceTest {
         // Response carries no validation result on a duplicate.
         verify(mapper).toResponse(any(), eq(10L), any(), any(), isNull(), any());
         verify(submissionRepo, never()).insertSubmission(any(), any(), any(), any());
+    }
+
+    @Test
+    void duplicate_copiesTheSourcesStoredLinksInsteadOfResolvingItsNumbersAgain() {
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(details(1L, "PRO", "5678", null, "Seller"), 10L, null, null)));
+        given(invoiceRepo.insertInvoice(any(), eq(10L), eq("PRO"), any(), any(), any())).willReturn(600L);
+
+        service.duplicate(1L);
+
+        verify(invoiceRepo).copyRelatedInvoices(1L, 600L, USER);
+        verify(invoiceRepo, never()).replaceRelatedInvoices(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void changeStatus_approveACopy_cancelsOnlyItsStoredReplacedOriginalAndLeavesAdjustedOnesActive() {
+        // Copy 600 holds the source's links: replaces 900, adjusts 950.
+        given(invoiceRepo.findById(600L)).willReturn(Optional.of(loaded(details(600L, "PRO", "5678", null, "Seller"), 10L, null, null)));
+        given(invoiceRepo.findRelatedInvoiceIds(600L, "REP")).willReturn(List.of(900L));
+        given(invoiceRepo.findById(900L)).willReturn(Optional.of(loaded(details(900L, "APP", "5678", null, "Seller"), 20L, null, null)));
+
+        service.changeStatus(600L, CURRENT_VERSION, new ChangeStatusRequest("APP", null));
+
+        verify(invoiceRepo).updateStatus(600L, "APP", USER);
+        verify(invoiceRepo).updateStatus(900L, "CAN", USER);
+        verify(invoiceRepo, never()).updateStatus(eq(950L), any(), any());
+        verify(invoiceRepo, never()).findRelatedInvoiceIds(600L, "ADJ");
+        verify(invoiceRepo, never()).replaceRelatedInvoices(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -1339,7 +1474,7 @@ class InvoiceServiceTest {
     @Test
     void changeStatus_withComments_updatesReviewerNotesAndStatus() {
         given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(details(1L, "PRO", "5678", null, "Seller"), 10L, null, null)));
-        given(invoiceRepo.countByCspSubmissionIdAndStatus(10L, "PRO")).willReturn(1); // others still processing
+        given(invoiceRepo.countDecisionsByCspSubmissionId(10L)).willReturn(new SubmissionDecisions(1, 0)); // a sibling is still undecided
 
         service.changeStatus(1L, CURRENT_VERSION, new ChangeStatusRequest("REJ", "Rejecting this"));
 
@@ -1351,7 +1486,7 @@ class InvoiceServiceTest {
     @Test
     void changeStatus_noComments_skipsReviewerNotesUpdate() {
         given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(details(1L, "PRO", "5678", null, "Seller"), 10L, null, null)));
-        given(invoiceRepo.countByCspSubmissionIdAndStatus(10L, "PRO")).willReturn(1);
+        given(invoiceRepo.countDecisionsByCspSubmissionId(10L)).willReturn(new SubmissionDecisions(1, 0));
 
         service.changeStatus(1L, CURRENT_VERSION, new ChangeStatusRequest("APP", null));
 
@@ -1366,26 +1501,40 @@ class InvoiceServiceTest {
         service.changeStatus(1L, CURRENT_VERSION, new ChangeStatusRequest("UNA", "reopen"));
 
         verify(submissionRepo, never()).updateSubmissionStatus(any(), any(), any());
-        // UNA short-circuits before counting processing invoices.
-        verify(invoiceRepo, never()).countByCspSubmissionIdAndStatus(any(), eq("PRO"));
+        // UNA short-circuits before counting undecided invoices.
+        verify(invoiceRepo, never()).countDecisionsByCspSubmissionId(any());
     }
 
     @Test
-    void changeStatus_lastProcessingWithApproved_movesSubmissionToComplete() {
+    void changeStatus_lastUndecidedWithApproved_movesSubmissionToComplete() {
         given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(details(1L, "PRO", "5678", null, "Seller"), 10L, null, null)));
-        given(invoiceRepo.countByCspSubmissionIdAndStatus(10L, "PRO")).willReturn(0);
-        given(invoiceRepo.countByCspSubmissionIdAndStatus(10L, "APP")).willReturn(1);
+        given(invoiceRepo.countDecisionsByCspSubmissionId(10L)).willReturn(new SubmissionDecisions(0, 1));
 
         service.changeStatus(1L, CURRENT_VERSION, new ChangeStatusRequest("APP", null));
 
         verify(submissionRepo).updateSubmissionStatus(10L, "COM", USER);
     }
 
-    @Test
-    void changeStatus_lastProcessingNoneApproved_movesSubmissionToRejected() {
+    @ParameterizedTest
+    @ValueSource(strings = {"APP", "REJ", "CAN"})
+    void changeStatus_withAnUndecidedSibling_locksThenLeavesSubmissionOpen(String status) {
+        // For example the second invoice of an upload still in Draft.
         given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(details(1L, "PRO", "5678", null, "Seller"), 10L, null, null)));
-        given(invoiceRepo.countByCspSubmissionIdAndStatus(10L, "PRO")).willReturn(0);
-        given(invoiceRepo.countByCspSubmissionIdAndStatus(10L, "APP")).willReturn(0);
+        given(invoiceRepo.countDecisionsByCspSubmissionId(10L)).willReturn(new SubmissionDecisions(1, 0));
+
+        service.changeStatus(1L, CURRENT_VERSION, new ChangeStatusRequest(status, "reviewed"));
+
+        InOrder order = inOrder(invoiceRepo, submissionRepo);
+        order.verify(invoiceRepo).updateStatus(1L, status, USER);
+        order.verify(submissionRepo).lockForUpdate(10L);
+        order.verify(invoiceRepo).countDecisionsByCspSubmissionId(10L);
+        verify(submissionRepo, never()).updateSubmissionStatus(any(), any(), any());
+    }
+
+    @Test
+    void changeStatus_lastUndecidedNoneApproved_movesSubmissionToRejected() {
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(details(1L, "PRO", "5678", null, "Seller"), 10L, null, null)));
+        given(invoiceRepo.countDecisionsByCspSubmissionId(10L)).willReturn(new SubmissionDecisions(0, 0));
 
         service.changeStatus(1L, CURRENT_VERSION, new ChangeStatusRequest("REJ", "no good"));
 
@@ -1398,7 +1547,7 @@ class InvoiceServiceTest {
 
         service.changeStatus(1L, CURRENT_VERSION, new ChangeStatusRequest("APP", null));
 
-        verify(invoiceRepo, never()).countByCspSubmissionIdAndStatus(any(), any());
+        verify(invoiceRepo, never()).countDecisionsByCspSubmissionId(any());
         verify(submissionRepo, never()).updateSubmissionStatus(any(), any(), any());
     }
 
@@ -1435,7 +1584,7 @@ class InvoiceServiceTest {
     void changeStatus_approve_persistsConvertedPricesAfterTheLockAndBeforeTheStatusWrite() {
         InvoiceDetails d = details(1L, "PRO", "5678", null, "Seller");
         given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(d, 10L, null, null)));
-        given(invoiceRepo.countByCspSubmissionIdAndStatus(10L, "PRO")).willReturn(1);
+        given(invoiceRepo.countDecisionsByCspSubmissionId(10L)).willReturn(new SubmissionDecisions(1, 0));
         List<LineItem> stored = List.of(line(1L, null), line(2L, null));
         given(lineItemRepo.findByInvoiceId(1L)).willReturn(stored);
         given(priceConversionService.apply(stored, d.maturity(), d.invoiceDate()))
@@ -1488,13 +1637,114 @@ class InvoiceServiceTest {
     @CsvSource({"PRO,REJ", "PRO,CAN", "APP,UNA"})
     void changeStatus_nonApproval_doesNotConvert(String currentStatus, String status) {
         given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(details(1L, currentStatus, "5678", null, "Seller"), 10L, null, null)));
-        lenient().when(invoiceRepo.countByCspSubmissionIdAndStatus(10L, "PRO")).thenReturn(1);
+        lenient().when(invoiceRepo.countDecisionsByCspSubmissionId(10L)).thenReturn(new SubmissionDecisions(1, 0));
 
         service.changeStatus(1L, CURRENT_VERSION, new ChangeStatusRequest(status, "reviewed"));
 
         verify(priceConversionService, never()).apply(any(), any(), any());
         verify(lineItemRepo, never()).updateConvertedPrice(any(), any(), any());
         verify(invoiceRepo).updateStatus(1L, status, USER);
+        // Only Approve cancels what an invoice replaces.
+        verify(invoiceRepo, never()).findRelatedInvoiceIds(any(), any());
+    }
+
+    @Test
+    void changeStatus_approveUploadedReplacement_cancelsItsStoredOriginal() {
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(details(1L, "PRO", "5678", null, "Seller"), 10L, null, null)));
+        given(invoiceRepo.findRelatedInvoiceIds(1L, "REP")).willReturn(List.of(900L));
+        given(invoiceRepo.findById(900L)).willReturn(Optional.of(loaded(details(900L, "PRO", "5678", null, "Seller"), 20L, null, null)));
+        given(invoiceRepo.countDecisionsByCspSubmissionId(10L)).willReturn(new SubmissionDecisions(1, 0));
+        given(invoiceRepo.countDecisionsByCspSubmissionId(20L)).willReturn(new SubmissionDecisions(0, 0));
+
+        service.changeStatus(1L, CURRENT_VERSION, new ChangeStatusRequest("APP", null));
+
+        InOrder order = inOrder(invoiceRepo);
+        order.verify(invoiceRepo).updateStatus(1L, "APP", USER);
+        order.verify(invoiceRepo).lockVersion(900L);
+        order.verify(invoiceRepo).updateStatus(900L, "CAN", USER);
+        // The original's upload had nothing else undecided, so it closes; the replacement's stays open.
+        verify(submissionRepo).updateSubmissionStatus(20L, "REJ", USER);
+        verify(submissionRepo, never()).updateSubmissionStatus(eq(10L), any(), any());
+        verify(invoiceRepo, never()).findRelatedInvoiceIds(1L, "ADJ");
+    }
+
+    @Test
+    void changeStatus_approveReplacementOfTwoOriginals_locksEveryInvoiceBeforeAnySubmission() {
+        // Originals 900 and 901 share upload 20; the replacement sits in upload 30.
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(details(1L, "PRO", "5678", null, "Seller"), 30L, null, null)));
+        given(invoiceRepo.findRelatedInvoiceIds(1L, "REP")).willReturn(List.of(900L, 901L));
+        given(invoiceRepo.findById(900L)).willReturn(Optional.of(loaded(details(900L, "PRO", "5678", null, "Seller"), 20L, null, null)));
+        given(invoiceRepo.findById(901L)).willReturn(Optional.of(loaded(details(901L, "PRO", "5678", null, "Seller"), 20L, null, null)));
+
+        service.changeStatus(1L, CURRENT_VERSION, new ChangeStatusRequest("APP", null));
+
+        InOrder order = inOrder(invoiceRepo, submissionRepo);
+        order.verify(invoiceRepo).updateStatus(900L, "CAN", USER);
+        order.verify(invoiceRepo).lockVersion(901L);
+        order.verify(invoiceRepo).updateStatus(901L, "CAN", USER);
+        order.verify(submissionRepo).lockForUpdate(20L);
+        order.verify(submissionRepo).lockForUpdate(30L);
+        verify(submissionRepo, times(1)).lockForUpdate(20L);
+    }
+
+    @Test
+    void changeStatus_twoApprovalsWithOverlappingOriginals_lockTheOriginalsInTheSameOrder() {
+        // Replacement 1 names 901 then 900; replacement 2 names 900 then 901.
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(details(1L, "PRO", "5678", null, "Seller"), 30L, null, null)));
+        given(invoiceRepo.findById(2L)).willReturn(Optional.of(loaded(details(2L, "PRO", "5678", null, "Seller"), 40L, null, null)));
+        given(invoiceRepo.findRelatedInvoiceIds(1L, "REP")).willReturn(List.of(901L, 900L));
+        given(invoiceRepo.findRelatedInvoiceIds(2L, "REP")).willReturn(List.of(900L, 901L));
+        given(invoiceRepo.findById(900L)).willReturn(Optional.of(loaded(details(900L, "APP", "5678", null, "Seller"), 20L, null, null)));
+        given(invoiceRepo.findById(901L)).willReturn(Optional.of(loaded(details(901L, "APP", "5678", null, "Seller"), 20L, null, null)));
+
+        service.changeStatus(1L, CURRENT_VERSION, new ChangeStatusRequest("APP", null));
+        service.changeStatus(2L, CURRENT_VERSION, new ChangeStatusRequest("APP", null));
+
+        ArgumentCaptor<Long> locked = ArgumentCaptor.forClass(Long.class);
+        verify(invoiceRepo, atLeastOnce()).lockVersion(locked.capture());
+        // Each approval locks itself, then the originals in ascending id order.
+        assertThat(locked.getAllValues()).containsExactly(1L, 900L, 901L, 2L, 900L, 901L);
+    }
+
+    @Test
+    void changeStatus_approveReplacementOfAnUploadedDraft_rechecksThatUpload() {
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(details(1L, "PRO", "5678", null, "Seller"), 10L, null, null)));
+        given(invoiceRepo.findRelatedInvoiceIds(1L, "REP")).willReturn(List.of(900L));
+        given(invoiceRepo.findById(900L)).willReturn(Optional.of(loaded(details(900L, "DFT", "5678", null, "Seller"), 20L, null, null)));
+        given(invoiceRepo.countDecisionsByCspSubmissionId(10L)).willReturn(new SubmissionDecisions(1, 0));
+        given(invoiceRepo.countDecisionsByCspSubmissionId(20L)).willReturn(new SubmissionDecisions(0, 1));
+
+        service.changeStatus(1L, CURRENT_VERSION, new ChangeStatusRequest("APP", null));
+
+        verify(invoiceRepo).updateStatus(900L, "CAN", USER);
+        verify(submissionRepo).updateSubmissionStatus(20L, "COM", USER);
+    }
+
+    @Test
+    void changeStatus_approveReplacementOfAManualDraft_leavesItsLobbySubmissionAlone() {
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loadedManual(details(1L, "PRO", "5678", null, "Seller"), 10L)));
+        given(invoiceRepo.findRelatedInvoiceIds(1L, "REP")).willReturn(List.of(900L));
+        given(invoiceRepo.findById(900L)).willReturn(Optional.of(loadedManual(details(900L, "DFT", "5678", null, "Seller"), 20L)));
+        given(invoiceRepo.countDecisionsByCspSubmissionId(10L)).willReturn(new SubmissionDecisions(1, 0));
+
+        service.changeStatus(1L, CURRENT_VERSION, new ChangeStatusRequest("APP", null));
+
+        verify(invoiceRepo).updateStatus(900L, "CAN", USER);
+        verify(submissionRepo, never()).lockForUpdate(20L);
+        verify(submissionRepo, never()).updateSubmissionStatus(any(), any(), any());
+    }
+
+    @Test
+    void changeStatus_approveReplacementWhoseOriginalWasCancelledOnSave_changesNothingMore() {
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loadedManual(details(1L, "PRO", "5678", null, "Seller"), 10L)));
+        given(invoiceRepo.findRelatedInvoiceIds(1L, "REP")).willReturn(List.of(900L));
+        given(invoiceRepo.findById(900L)).willReturn(Optional.of(loadedManual(details(900L, "CAN", "5678", null, "Seller"), 20L)));
+        given(invoiceRepo.countDecisionsByCspSubmissionId(10L)).willReturn(new SubmissionDecisions(1, 0));
+
+        service.changeStatus(1L, CURRENT_VERSION, new ChangeStatusRequest("APP", null));
+
+        verify(invoiceRepo, never()).updateStatus(eq(900L), any(), any());
+        verify(submissionRepo, never()).updateSubmissionStatus(any(), any(), any());
     }
 
     // ===============================================================
@@ -1672,14 +1922,37 @@ class InvoiceServiceTest {
         verify(invoiceRepo).updateStatus(1L, "DFT", USER);
     }
 
-    @Test
-    void deleteLineItem_onCancelled_succeedsAndRevertsToDraft() {
-        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(details(1L, "CAN", "5678", null, "Seller"), 10L, null, null)));
-        given(lineItemRepo.findIdsByInvoiceId(1L)).willReturn(List.of(5L));
+    @ParameterizedTest
+    @ValueSource(strings = {"APP", "REJ", "CAN"})
+    void deleteLineItem_onADecidedInvoice_isRefusedBeforeAnyWrite(String status) {
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(details(1L, status, "5678", null, "Seller"), 10L, null, null)));
 
-        service.deleteLineItem(1L, 5L, CURRENT_VERSION);
+        assertThatThrownBy(() -> service.deleteLineItem(1L, 5L, CURRENT_VERSION)).isInstanceOf(ConflictException.class);
+        verify(lineItemRepo, never()).auditAndDeleteLineItem(any(), any());
+        verify(invoiceRepo, never()).updateStatus(any(), any(), any());
+    }
 
-        verify(lineItemRepo).auditAndDeleteLineItem(5L, USER);
+    @ParameterizedTest
+    @ValueSource(strings = {"APP", "REJ", "CAN"})
+    void updateLineItem_onADecidedInvoice_isRefusedBeforeAnyWrite(String status) {
+        LineItemRequest req = lineItemRequest();
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(details(1L, status, "5678", null, "Seller"), 10L, null, null)));
+
+        assertThatThrownBy(() -> service.updateLineItem(1L, 5L, CURRENT_VERSION, req)).isInstanceOf(ConflictException.class);
+        verify(lineItemRepo, never()).updateLineItem(any(), any(), any());
+        verify(invoiceRepo, never()).updateStatus(any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"REJ", "CAN"})
+    void addLineItem_onRejectedOrCancelled_isAllowedAndRevertsToDraftLikeLegacy(String status) {
+        LineItemRequest req = lineItemRequest();
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(details(1L, status, "5678", null, "Seller"), 10L, null, null)));
+        given(mapper.toLineItem(eq(req), eq(1L), any())).willReturn(line(null, null));
+
+        service.addLineItem(1L, CURRENT_VERSION, req);
+
+        verify(lineItemRepo).insertLineItem(eq(1L), any(), eq(USER));
         verify(invoiceRepo).updateStatus(1L, "DFT", USER);
     }
 
@@ -1926,7 +2199,7 @@ class InvoiceServiceTest {
     @Test
     void changeStatus_readsResponseLinesAfterItsVersion() {
         given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(details(1L, "PRO", "5678", null, "Seller"), 10L, null, null)));
-        given(invoiceRepo.countByCspSubmissionIdAndStatus(10L, "PRO")).willReturn(1);
+        given(invoiceRepo.countDecisionsByCspSubmissionId(10L)).willReturn(new SubmissionDecisions(1, 0));
         legacyLineCommitsAfterTheVersionRead();
 
         service.changeStatus(1L, CURRENT_VERSION, new ChangeStatusRequest("REJ", "Rejecting this"));

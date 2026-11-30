@@ -2,6 +2,7 @@ package ca.bc.gov.nrs.csp.backend.service;
 
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.InvoiceDetails;
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.LineItemGroupUpdateRequest;
+import ca.bc.gov.nrs.csp.backend.exception.BadRequestException;
 import ca.bc.gov.nrs.csp.backend.exception.ConflictException;
 import ca.bc.gov.nrs.csp.backend.exception.ValidationException;
 import ca.bc.gov.nrs.csp.backend.invoice.manual.InvoiceValidator;
@@ -93,11 +94,12 @@ class InvoiceLineGroupIT {
                     client_total_invoice_amt, update_userid, update_timestamp
                 ) VALUES (
                     920, 77, 'TEST-920', DATE '2026-11-01', 'DFT', 'SAL', 4,
-                    35, 35, 13.75, 1140, 'IDIR\\EDITOR', DATE '2026-11-03'
+                    35, 35, 13.75, 1285, 'IDIR\\EDITOR', DATE '2026-11-03'
                 )
                 """);
+        // 9201 and 9202 share species, sort and price, so they are one group; 9203 is another.
         insertLine(9201, 10, "5.5", "100", "01", 1);
-        insertLine(9202, 20, "7.25", "80", "01", 1);
+        insertLine(9202, 20, "7.25", "100", "01", 1);
         insertLine(9203, 5, "1", "10", "02", 2);
 
         InvoiceRepository invoiceRepo = spy(new InvoiceRepository(jdbc));
@@ -151,6 +153,20 @@ class InvoiceLineGroupIT {
         assertThatThrownBy(() -> transaction.executeWithoutResult(status ->
                 service.deleteLineItemGroup(INVOICE_ID, "stale", List.of(9201L, 9202L))))
                 .isInstanceOf(ConflictException.class);
+
+        assertThat(invoiceState()).isEqualTo(before);
+    }
+
+    @Test
+    void groupEditAndDelete_forPartOfAGroup_changeNothing() {
+        Map<String, Object> before = invoiceState();
+
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> service.updateLineItemGroup(
+                INVOICE_ID, currentVersion(), new LineItemGroupUpdateRequest(List.of(9201L), "03", "BAL"))))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status ->
+                service.deleteLineItemGroup(INVOICE_ID, currentVersion(), List.of(9202L))))
+                .isInstanceOf(BadRequestException.class);
 
         assertThat(invoiceState()).isEqualTo(before);
     }
@@ -212,7 +228,7 @@ class InvoiceLineGroupIT {
     private static LoadedInvoice loadedManualDraft() {
         InvoiceDetails details = new InvoiceDetails(
                 INVOICE_ID, "TEST-920", LocalDate.of(2026, 11, 1), "DFT", "SAL", "O", "V", null, null,
-                new BigDecimal("1140"), 35, new BigDecimal("13.75"),
+                new BigDecimal("1285"), 35, new BigDecimal("13.75"),
                 "00001234", "00", "Seller", "00001234", "00", "00005678", "00", null, null, null,
                 List.of("B1"), List.of(), List.of(), null, null, null, null, "IDIR\\CREATOR");
         return new LoadedInvoice(details, 77L, null, null, null, null);
