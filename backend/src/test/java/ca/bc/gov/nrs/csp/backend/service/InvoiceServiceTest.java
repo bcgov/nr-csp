@@ -193,6 +193,12 @@ class InvoiceServiceTest {
                 10, new BigDecimal("10.00"), new BigDecimal("5.0"), converted, new BigDecimal("100.00"));
     }
 
+    // Same sort and species as line(), so the price alone decides whether it shares that group.
+    private LineItem lineAtPrice(Long id, String price) {
+        return new LineItem(id, 100L, "SORT01", "CS01", "FIR", "Fir", "G1",
+                10, new BigDecimal(price), new BigDecimal("5.0"), null, new BigDecimal("100.00"));
+    }
+
     // ===============================================================
     // getById
     // ===============================================================
@@ -1168,7 +1174,7 @@ class InvoiceServiceTest {
     @Test
     void updateLineItemGroup_validatesEveryMovedLineThenUpdatesThemAll() {
         given(invoiceRepo.findById(1L)).willReturn(Optional.of(loadedManual(draftDetails(1L), 10L)));
-        given(lineItemRepo.findByInvoiceId(1L)).willReturn(List.of(line(1L, null), line(2L, null), line(3L, null)));
+        given(lineItemRepo.findByInvoiceId(1L)).willReturn(List.of(line(1L, null), line(2L, null), lineAtPrice(3L, "12.00")));
 
         service.updateLineItemGroup(1L, CURRENT_VERSION, MOVE_GROUP);
 
@@ -1215,7 +1221,6 @@ class InvoiceServiceTest {
     void lineItemGroupChanges_withALineFromAnotherInvoice_writeNothing() {
         given(invoiceRepo.findById(1L)).willReturn(Optional.of(loadedManual(draftDetails(1L), 10L)));
         given(lineItemRepo.findByInvoiceId(1L)).willReturn(List.of(line(1L, null)));
-        given(lineItemRepo.findIdsByInvoiceId(1L)).willReturn(List.of(1L));
 
         assertThatThrownBy(() -> service.updateLineItemGroup(1L, CURRENT_VERSION, MOVE_GROUP))
                 .isInstanceOf(ResourceNotFoundException.class);
@@ -1228,7 +1233,7 @@ class InvoiceServiceTest {
     @Test
     void deleteLineItemGroup_auditsAndDeletesEveryLineThenRecalculatesTotals() {
         given(invoiceRepo.findById(1L)).willReturn(Optional.of(loadedManual(draftDetails(1L), 10L)));
-        given(lineItemRepo.findIdsByInvoiceId(1L)).willReturn(List.of(1L, 2L, 3L));
+        given(lineItemRepo.findByInvoiceId(1L)).willReturn(List.of(line(1L, null), line(2L, null), lineAtPrice(3L, "12.00")));
 
         service.deleteLineItemGroup(1L, CURRENT_VERSION, List.of(1L, 2L));
 
@@ -1236,6 +1241,52 @@ class InvoiceServiceTest {
         order.verify(lineItemRepo).auditAndDeleteLineItem(1L, USER);
         order.verify(lineItemRepo).auditAndDeleteLineItem(2L, USER);
         order.verify(invoiceRepo).incrementRevisionCount(1L, USER);
+        verify(lineItemRepo, never()).auditAndDeleteLineItem(eq(3L), any());
+    }
+
+    @Test
+    void lineItemGroupChanges_forPartOfAGroup_areRefusedAndWriteNothing() {
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loadedManual(draftDetails(1L), 10L)));
+        given(lineItemRepo.findByInvoiceId(1L)).willReturn(List.of(line(1L, null), line(2L, null), line(3L, null)));
+
+        assertThatThrownBy(() -> service.updateLineItemGroup(1L, CURRENT_VERSION, MOVE_GROUP))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.deleteLineItemGroup(1L, CURRENT_VERSION, List.of(1L, 2L)))
+                .isInstanceOf(BadRequestException.class);
+        verify(lineItemRepo, never()).updateLineItem(any(), any(), any());
+        verify(lineItemRepo, never()).auditAndDeleteLineItem(any(), any());
+        verify(invoiceRepo, never()).incrementRevisionCount(any(), any());
+    }
+
+    @Test
+    void lineItemGroupChanges_spanningTwoGroups_areRefusedAndWriteNothing() {
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loadedManual(draftDetails(1L), 10L)));
+        given(lineItemRepo.findByInvoiceId(1L)).willReturn(List.of(line(1L, null), lineAtPrice(2L, "12.00")));
+
+        assertThatThrownBy(() -> service.updateLineItemGroup(1L, CURRENT_VERSION, MOVE_GROUP))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.deleteLineItemGroup(1L, CURRENT_VERSION, List.of(1L, 2L)))
+                .isInstanceOf(BadRequestException.class);
+        verify(lineItemRepo, never()).updateLineItem(any(), any(), any());
+        verify(lineItemRepo, never()).auditAndDeleteLineItem(any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"APP", "REJ", "CAN"})
+    void lineItemGroupChanges_forAWholeGroupOnADecidedInvoice_areAllowed(String status) {
+        // The user kept legacy as coded: groups have no status guard, only the membership check.
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loadedManual(details(1L, status, "5678", null, "Seller"), 10L)));
+        // 10.0 and 10.00 are the same price, so lines 1 and 2 form one group.
+        given(lineItemRepo.findByInvoiceId(1L)).willReturn(List.of(line(1L, null), lineAtPrice(2L, "10.0"), lineAtPrice(3L, "12.00")));
+
+        service.updateLineItemGroup(1L, CURRENT_VERSION, MOVE_GROUP);
+        service.deleteLineItemGroup(1L, CURRENT_VERSION, List.of(2L, 1L));
+
+        verify(lineItemRepo).updateLineItem(eq(1L), any(), eq(USER));
+        verify(lineItemRepo).updateLineItem(eq(2L), any(), eq(USER));
+        verify(lineItemRepo).auditAndDeleteLineItem(1L, USER);
+        verify(lineItemRepo).auditAndDeleteLineItem(2L, USER);
+        verify(lineItemRepo, never()).updateLineItem(eq(3L), any(), any());
         verify(lineItemRepo, never()).auditAndDeleteLineItem(eq(3L), any());
     }
 

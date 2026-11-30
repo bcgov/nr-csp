@@ -57,6 +57,7 @@ import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -766,8 +767,7 @@ public class InvoiceService {
         requireCurrentVersion(invoiceId, expectedVersion);
         LoadedInvoice existing = loadInvoiceForEntryAction(invoiceId);
         List<LineItem> existingLines = lineItemRepo.findByInvoiceId(invoiceId);
-        Set<Long> groupIds = requireGroupOnInvoice(invoiceId,
-                existingLines.stream().map(LineItem::lineItemID).toList(), request.lineItemIds());
+        Set<Long> groupIds = requireGroupOnInvoice(invoiceId, existingLines, request.lineItemIds());
 
         List<LineItem> candidate = existingLines.stream()
                 .map(line -> groupIds.contains(line.lineItemID())
@@ -793,7 +793,7 @@ public class InvoiceService {
         String user = SecurityContextUtils.requireUsername();
         requireCurrentVersion(invoiceId, expectedVersion);
         LoadedInvoice existing = loadInvoiceForEntryAction(invoiceId);
-        Set<Long> groupIds = requireGroupOnInvoice(invoiceId, lineItemRepo.findIdsByInvoiceId(invoiceId), lineItemIds);
+        Set<Long> groupIds = requireGroupOnInvoice(invoiceId, lineItemRepo.findByInvoiceId(invoiceId), lineItemIds);
 
         for (Long lineId : groupIds) {
             lineItemRepo.auditAndDeleteLineItem(lineId, user);
@@ -802,15 +802,34 @@ public class InvoiceService {
         return revertToDraftAndRespond(existing, user);
     }
 
-    private static Set<Long> requireGroupOnInvoice(Long invoiceId, List<Long> invoiceLineIds, List<Long> groupLineIds) {
+    // Legacy groups lines by species, second sort and price (LineItemDTO.equals) and changes a group by that key
+    // (LineItemDAO.deleteGroupOfLineItem), so a request must name every line of exactly one group.
+    private static Set<Long> requireGroupOnInvoice(Long invoiceId, List<LineItem> invoiceLines, List<Long> groupLineIds) {
         if (groupLineIds == null || groupLineIds.isEmpty()) {
             throw new BadRequestException("A line item group needs at least one line item.");
         }
         Set<Long> groupIds = new LinkedHashSet<>(groupLineIds);
-        if (!invoiceLineIds.containsAll(groupIds)) {
+        Map<Long, LineGroupKey> keyByLineId = new HashMap<>();
+        invoiceLines.forEach(line -> keyByLineId.put(line.lineItemID(), LineGroupKey.of(line)));
+        if (!keyByLineId.keySet().containsAll(groupIds)) {
             throw new ResourceNotFoundException("A line item in the group was not found on invoice " + invoiceId + ".");
         }
+        LineGroupKey groupKey = keyByLineId.get(groupIds.iterator().next());
+        Set<Long> wholeGroup = new HashSet<>();
+        keyByLineId.forEach((lineId, key) -> {
+            if (key.equals(groupKey)) wholeGroup.add(lineId);
+        });
+        if (!wholeGroup.equals(groupIds)) {
+            throw new BadRequestException("A line item group change must include every line item of one group.");
+        }
         return groupIds;
+    }
+
+    private record LineGroupKey(String species, String secondSort, BigDecimal price) {
+        static LineGroupKey of(LineItem line) {
+            BigDecimal price = line.price() == null ? BigDecimal.ZERO : line.price();
+            return new LineGroupKey(line.species(), line.secondSort(), price.stripTrailingZeros());
+        }
     }
 
     private static LineItem withSortAndSpecies(LineItem line, String secondSort, String species) {
