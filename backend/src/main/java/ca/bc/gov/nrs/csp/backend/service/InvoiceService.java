@@ -643,12 +643,14 @@ public class InvoiceService {
                 .forEach(submissionId -> closeSubmissionIfAllDecided(submissionId, user));
     }
 
-    // Locks and cancels every original before any submission is locked, so a concurrent decision on an
-    // original can't deadlock with this. Returns the submissions to recheck, in id order.
+    // Locks originals in id order, all before any submission, so two replacements sharing originals can't
+    // deadlock. Returns the submissions to recheck, in id order.
     private SortedSet<Long> cancelReplacedOriginals(Long replacementId, List<Long> replacedIds, String user) {
         SortedSet<Long> submissionsToClose = new TreeSet<>();
         if (replacedIds == null) return submissionsToClose;
-        for (Long replacedId : replacedIds) {
+        SortedSet<Long> originalsInLockOrder = new TreeSet<>();
+        replacedIds.stream().filter(Objects::nonNull).forEach(originalsInLockOrder::add);
+        for (Long replacedId : originalsInLockOrder) {
             Long submissionId = cancelReplacedInvoice(replacementId, replacedId, user);
             if (submissionId != null) {
                 submissionsToClose.add(submissionId);

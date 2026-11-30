@@ -66,6 +66,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -1633,6 +1634,25 @@ class InvoiceServiceTest {
         order.verify(submissionRepo).lockForUpdate(20L);
         order.verify(submissionRepo).lockForUpdate(30L);
         verify(submissionRepo, times(1)).lockForUpdate(20L);
+    }
+
+    @Test
+    void changeStatus_twoApprovalsWithOverlappingOriginals_lockTheOriginalsInTheSameOrder() {
+        // Replacement 1 names 901 then 900; replacement 2 names 900 then 901.
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(details(1L, "PRO", "5678", null, "Seller"), 30L, null, null)));
+        given(invoiceRepo.findById(2L)).willReturn(Optional.of(loaded(details(2L, "PRO", "5678", null, "Seller"), 40L, null, null)));
+        given(invoiceRepo.findRelatedInvoiceIds(1L, "REP")).willReturn(List.of(901L, 900L));
+        given(invoiceRepo.findRelatedInvoiceIds(2L, "REP")).willReturn(List.of(900L, 901L));
+        given(invoiceRepo.findById(900L)).willReturn(Optional.of(loaded(details(900L, "APP", "5678", null, "Seller"), 20L, null, null)));
+        given(invoiceRepo.findById(901L)).willReturn(Optional.of(loaded(details(901L, "APP", "5678", null, "Seller"), 20L, null, null)));
+
+        service.changeStatus(1L, CURRENT_VERSION, new ChangeStatusRequest("APP", null));
+        service.changeStatus(2L, CURRENT_VERSION, new ChangeStatusRequest("APP", null));
+
+        ArgumentCaptor<Long> locked = ArgumentCaptor.forClass(Long.class);
+        verify(invoiceRepo, atLeastOnce()).lockVersion(locked.capture());
+        // Each approval locks itself, then the originals in ascending id order.
+        assertThat(locked.getAllValues()).containsExactly(1L, 900L, 901L, 2L, 900L, 901L);
     }
 
     @Test
