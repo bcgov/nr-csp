@@ -1,5 +1,14 @@
 import { Download } from '@carbon/icons-react';
-import { Button, Column, Grid, InlineLoading, InlineNotification, Link, TextInput } from '@carbon/react';
+import {
+  ActionableNotification,
+  Button,
+  Column,
+  Grid,
+  InlineLoading,
+  InlineNotification,
+  Link,
+  TextInput,
+} from '@carbon/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -22,7 +31,7 @@ import {
   type SubmissionSubmitResponse,
   type SubmissionValidationResponse,
 } from '@/services/cspSubmission.service';
-import { type ValidationMessageResponse } from '@/services/invoice.service';
+import { extractApiErrorMessage, type ValidationMessageResponse } from '@/services/invoice.service';
 import { formatCurrency, formatNumber } from '@/utils/format';
 import { downloadBlob } from '@/utils/report';
 import { SUBMISSION_METADATA_KEY_TO_FIELD, validateSubmissionMetadata } from '@/validations/submission';
@@ -51,7 +60,18 @@ type InvoiceRow = ParsedInvoice & { id: string };
 type LineItemRow = ParsedLineItem & { id: string };
 
 /** Where we are in the upload → parse → validate → submit pipeline. */
-type Status = 'idle' | 'parsing' | 'structural-error' | 'validating' | 'done' | 'submitting' | 'network-error';
+type Status =
+  | 'idle'
+  | 'parsing'
+  | 'structural-error'
+  | 'validating'
+  | 'done'
+  | 'submitting'
+  | 'network-error'
+  // Submit got no reply or a server error, so the save may have committed.
+  | 'submit-unconfirmed'
+  // Submit was refused with a 4xx, so nothing was saved.
+  | 'submit-refused';
 
 /**
  * The submission metadata fields the user can edit after a file is parsed.
@@ -140,9 +160,13 @@ const STATUS_BANNER: Record<InvoiceSeverity, { kind: 'success' | 'warning' | 'er
   },
   error: {
     kind: 'error',
-    subtitle: 'Submission is blocked. Correct the errors in your source file, then replace the file to continue.',
+    subtitle:
+      'Submission is blocked and no invoices from this file are saved. Correct the errors in your source file, then upload the whole corrected file.',
   },
 };
+
+// Submit refuses the whole file when any invoice has an error; the server's verdict says how many.
+const INVOICES_REJECTED = 'INVOICES_REJECTED';
 
 export function UploadSubmissionPage() {
   const navigate = useNavigate();
@@ -153,6 +177,7 @@ export function UploadSubmissionPage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>('idle');
+  const [submitRefusalMessage, setSubmitRefusalMessage] = useState('');
   const [submission, setSubmission] = useState<ParsedSubmission | null>(null);
   const [fields, setFields] = useState<EditableFields>(EMPTY_FIELDS);
   const [structuralErrors, setStructuralErrors] = useState<ValidationMessageResponse[]>([]);
@@ -258,11 +283,15 @@ export function UploadSubmissionPage() {
       setStatus('done');
     } catch (error) {
       const body = submissionErrorBody<SubmissionSubmitResponse>(error);
+      const httpStatus = (error as { response?: { status?: number } })?.response?.status;
       if (body) {
         applyBusinessResult(body);
         setStatus('done');
+      } else if (httpStatus !== undefined && httpStatus < 500) {
+        setSubmitRefusalMessage(extractApiErrorMessage(error));
+        setStatus('submit-refused');
       } else {
-        setStatus('network-error');
+        setStatus('submit-unconfirmed');
       }
     }
   };
@@ -322,6 +351,8 @@ export function UploadSubmissionPage() {
 
   const isBusy = status === 'parsing' || status === 'validating' || status === 'submitting';
   const hasSubmission = submission != null;
+  // The last Submit may have saved; only Clear or a new upload allows another attempt.
+  const submitUnconfirmed = status === 'submit-unconfirmed';
   // Any ERROR-severity ("hard") validation issue disables Submit — the user must
   // resolve it before the submission can be sent. Errors on the editable metadata
   // fields lift as the user corrects them (setField clears the stale ones, and the
@@ -348,7 +379,12 @@ export function UploadSubmissionPage() {
   const revalidationPending = hasStaleValidation && !hasClientFieldErrors;
 
   const canSubmit =
-    hasSubmission && !isBusy && !hasStaleValidation && !hasClientFieldErrors && !hasHardValidationErrors;
+    hasSubmission &&
+    !isBusy &&
+    !submitUnconfirmed &&
+    !hasStaleValidation &&
+    !hasClientFieldErrors &&
+    !hasHardValidationErrors;
 
   /**
    * Re-runs business validation when a rule-bearing metadata field settles on a
@@ -369,6 +405,8 @@ export function UploadSubmissionPage() {
     // Parse or submit is in flight and owns the result; that request re-validates
     // with the current values anyway.
     if (isBusy) return;
+    // Re-validating would replace the unconfirmed-submit warning with a fresh verdict.
+    if (submitUnconfirmed) return;
     if (hasClientFieldErrors) return;
     const key = revalidationKeyOf(editsSettled);
     // The debounce still trails the form (it also trails a freshly parsed file):
@@ -415,6 +453,7 @@ export function UploadSubmissionPage() {
     selectedFile,
     submission,
     isBusy,
+    submitUnconfirmed,
     hasClientFieldErrors,
     applyBusinessResult,
   ]);
@@ -564,6 +603,33 @@ export function UploadSubmissionPage() {
     />
   );
 
+  // The save may have committed without a confirmation, so point to History rather than a retry.
+  const renderSubmitUnconfirmed = () => (
+    <ActionableNotification
+      inline
+      kind="warning"
+      lowContrast
+      hideCloseButton
+      title="We could not confirm your submission."
+      subtitle="The server did not confirm the save, so it may have been saved. Check Submission History before you upload this file again."
+      actionButtonLabel="Open Submission History"
+      onActionButtonClick={() => void navigate(ROUTES.SUBMISSION_HISTORY)}
+      className="upload-submission-page__notification"
+    />
+  );
+
+  // The server refused the save, so nothing was stored; its message says what to correct.
+  const renderSubmitRefused = () => (
+    <InlineNotification
+      kind="error"
+      lowContrast
+      title="Submission was not saved."
+      subtitle={submitRefusalMessage}
+      onClose={() => setNotificationVisible(false)}
+      className="upload-submission-page__notification"
+    />
+  );
+
   const renderStructuralError = () => {
     const issueRows = toStructuralIssueRows(structuralErrors);
     const issueColumns: DataPreviewColumn<StructuralIssueRow>[] = [
@@ -635,15 +701,11 @@ export function UploadSubmissionPage() {
     if (severity === 'warning') title = `${warnings} warning${warnings === 1 ? '' : 's'} found.`;
     else if (severity === 'error') title = `${errors} error${errors === 1 ? '' : 's'} found.`;
     else title = `${fileName ?? 'The file'} was uploaded with no issues found.`;
+    let subtitle: string | undefined = severity === 'none' ? undefined : banner.subtitle;
+    if (severity === 'error' && businessResult?.code === INVOICES_REJECTED) subtitle = businessResult.message;
     return (
       <div className="upload-submission-page__notification">
-        <InlineNotification
-          kind={banner.kind}
-          lowContrast
-          title={title}
-          subtitle={severity === 'none' ? undefined : banner.subtitle}
-          hideCloseButton
-        />
+        <InlineNotification kind={banner.kind} lowContrast title={title} subtitle={subtitle} hideCloseButton />
         {issues?.formIssues.map((issue) => (
           <InlineNotification
             key={`form-${issue.type}-${issue.message}`}
@@ -671,6 +733,8 @@ export function UploadSubmissionPage() {
 
   const renderStatus = () => {
     if (status === 'network-error') return renderNetworkError();
+    if (status === 'submit-unconfirmed') return renderSubmitUnconfirmed();
+    if (status === 'submit-refused') return renderSubmitRefused();
     if (status === 'structural-error') return renderStructuralError();
     if (status === 'done' && businessResult) return renderBusinessResult();
     if (status === 'idle' && notificationVisible) return renderIdle();

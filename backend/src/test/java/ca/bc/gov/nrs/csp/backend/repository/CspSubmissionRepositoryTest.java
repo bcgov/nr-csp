@@ -322,6 +322,19 @@ class CspSubmissionRepositoryTest {
     }
 
     @Test
+    void lockForUpdate_locksTheSubmissionRow() {
+        repo.lockForUpdate(42L);
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<MapSqlParameterSource> params = ArgumentCaptor.forClass(MapSqlParameterSource.class);
+        verify(jdbc).queryForList(sql.capture(), params.capture(), eq(Long.class));
+        assertThat(sql.getValue())
+                .contains("FROM THE.csp_submission WHERE csp_submission_id = :id")
+                .endsWith("FOR UPDATE");
+        assertThat(params.getValue().getValue("id")).isEqualTo(42L);
+    }
+
+    @Test
     void updateClient_movesTheSubmissionToTheGivenClientAndLocation() {
         repo.updateClient(42L, "00001234", "01", "USER1");
 
