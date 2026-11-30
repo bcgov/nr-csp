@@ -900,6 +900,44 @@ describe('UploadSubmissionPage', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/submission-history');
   });
 
+  it('a server error on submit is unconfirmed too, so Submit stays off and History is offered', async () => {
+    mockParse.mockResolvedValue(makeParse());
+    mockValidate.mockResolvedValue(makeValidation());
+    mockSubmit.mockRejectedValue({
+      response: { status: 500, data: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred.' } },
+    });
+
+    await uploadAndSettle();
+    await screen.findByText('sub.xml was uploaded with no issues found.');
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(await screen.findByText('We could not confirm your submission.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open Submission History' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
+  });
+
+  it('a 4xx refusal on submit shows the server message and lets the user correct and retry', async () => {
+    mockParse.mockResolvedValue(makeParse());
+    mockValidate.mockResolvedValue(makeValidation());
+    const refusal =
+      'The request references data that does not exist or violates a database constraint. ' +
+      'Please verify the client numbers, locations, and codes.';
+    mockSubmit.mockRejectedValue({
+      response: { status: 400, data: { code: 'DATA_INTEGRITY_ERROR', message: refusal } },
+    });
+
+    await uploadAndSettle();
+    await screen.findByText('sub.xml was uploaded with no issues found.');
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(await screen.findByText('Submission was not saved.')).toBeInTheDocument();
+    expect(screen.getByText(refusal)).toBeInTheDocument();
+    expect(screen.queryByText('We could not confirm your submission.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open Submission History' })).not.toBeInTheDocument();
+    // Nothing was saved, so a retry can't duplicate it.
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled();
+  });
+
   it('keeps the unconfirmed-submit warning and Submit disabled when a field is edited', async () => {
     mockParse.mockResolvedValue(makeParse());
     mockValidate.mockResolvedValue(makeValidation());

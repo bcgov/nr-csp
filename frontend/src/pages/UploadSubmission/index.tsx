@@ -31,7 +31,7 @@ import {
   type SubmissionSubmitResponse,
   type SubmissionValidationResponse,
 } from '@/services/cspSubmission.service';
-import { type ValidationMessageResponse } from '@/services/invoice.service';
+import { extractApiErrorMessage, type ValidationMessageResponse } from '@/services/invoice.service';
 import { formatCurrency, formatNumber } from '@/utils/format';
 import { downloadBlob } from '@/utils/report';
 import { SUBMISSION_METADATA_KEY_TO_FIELD, validateSubmissionMetadata } from '@/validations/submission';
@@ -68,8 +68,10 @@ type Status =
   | 'done'
   | 'submitting'
   | 'network-error'
-  // Submit got no response, so the save may have committed.
-  | 'submit-unconfirmed';
+  // Submit got no reply or a server error, so the save may have committed.
+  | 'submit-unconfirmed'
+  // Submit was refused with a 4xx, so nothing was saved.
+  | 'submit-refused';
 
 /**
  * The submission metadata fields the user can edit after a file is parsed.
@@ -175,6 +177,7 @@ export function UploadSubmissionPage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>('idle');
+  const [submitRefusalMessage, setSubmitRefusalMessage] = useState('');
   const [submission, setSubmission] = useState<ParsedSubmission | null>(null);
   const [fields, setFields] = useState<EditableFields>(EMPTY_FIELDS);
   const [structuralErrors, setStructuralErrors] = useState<ValidationMessageResponse[]>([]);
@@ -280,9 +283,13 @@ export function UploadSubmissionPage() {
       setStatus('done');
     } catch (error) {
       const body = submissionErrorBody<SubmissionSubmitResponse>(error);
+      const httpStatus = (error as { response?: { status?: number } })?.response?.status;
       if (body) {
         applyBusinessResult(body);
         setStatus('done');
+      } else if (httpStatus !== undefined && httpStatus < 500) {
+        setSubmitRefusalMessage(extractApiErrorMessage(error));
+        setStatus('submit-refused');
       } else {
         setStatus('submit-unconfirmed');
       }
@@ -596,7 +603,7 @@ export function UploadSubmissionPage() {
     />
   );
 
-  // The save may have committed before the response was lost, so point to History rather than a retry.
+  // The save may have committed without a confirmation, so point to History rather than a retry.
   const renderSubmitUnconfirmed = () => (
     <ActionableNotification
       inline
@@ -604,9 +611,21 @@ export function UploadSubmissionPage() {
       lowContrast
       hideCloseButton
       title="We could not confirm your submission."
-      subtitle="The connection dropped before the server replied, so it may have been saved. Check Submission History before you upload this file again."
+      subtitle="The server did not confirm the save, so it may have been saved. Check Submission History before you upload this file again."
       actionButtonLabel="Open Submission History"
       onActionButtonClick={() => void navigate(ROUTES.SUBMISSION_HISTORY)}
+      className="upload-submission-page__notification"
+    />
+  );
+
+  // The server refused the save, so nothing was stored; its message says what to correct.
+  const renderSubmitRefused = () => (
+    <InlineNotification
+      kind="error"
+      lowContrast
+      title="Submission was not saved."
+      subtitle={submitRefusalMessage}
+      onClose={() => setNotificationVisible(false)}
       className="upload-submission-page__notification"
     />
   );
@@ -715,6 +734,7 @@ export function UploadSubmissionPage() {
   const renderStatus = () => {
     if (status === 'network-error') return renderNetworkError();
     if (status === 'submit-unconfirmed') return renderSubmitUnconfirmed();
+    if (status === 'submit-refused') return renderSubmitRefused();
     if (status === 'structural-error') return renderStructuralError();
     if (status === 'done' && businessResult) return renderBusinessResult();
     if (status === 'idle' && notificationVisible) return renderIdle();
