@@ -23,9 +23,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** Runs the approve/unapprove columns and the submission-close SQL against real Oracle, in the order InvoiceService uses them. */
 class InvoiceDecisionHistoryIT {
 
-    private static final long SUBMISSION_ID = 920L;
-    private static final long FIRST = 921L;
-    private static final long SECOND = 922L;
+    private static final long SUBMISSION_ID = 950L;
+    private static final long FIRST = 951L;
+    private static final long SECOND = 952L;
 
     private static NamedParameterJdbcTemplate jdbc;
     private static InvoiceRepository invoiceRepo;
@@ -47,10 +47,10 @@ class InvoiceDecisionHistoryIT {
 
     @BeforeEach
     void seedUploadWithTwoProcessingInvoices() {
-        execute("DELETE FROM THE.coastal_log_sale WHERE csp_submission_id = 920");
-        execute("DELETE FROM THE.csp_submission WHERE csp_submission_id = 920");
+        execute("DELETE FROM THE.coastal_log_sale WHERE csp_submission_id = 950");
+        execute("DELETE FROM THE.csp_submission WHERE csp_submission_id = 950");
         execute("INSERT INTO THE.csp_submission (csp_submission_id, csp_submission_status_code, revision_count, update_timestamp)"
-                + " VALUES (920, 'INB', 0, SYSDATE)");
+                + " VALUES (950, 'INB', 0, SYSDATE)");
         seedInvoice(FIRST, "PRO");
         seedInvoice(SECOND, "PRO");
     }
@@ -82,11 +82,11 @@ class InvoiceDecisionHistoryIT {
 
     @Test
     void decisionCounts_treatDraftProcessingAndUnapprovedAsUndecided() {
-        seedInvoice(923L, "DFT");
-        seedInvoice(924L, "UNA");
-        seedInvoice(925L, "APP");
-        seedInvoice(926L, "CAN");
-        seedInvoice(927L, "REJ");
+        seedInvoice(953L, "DFT");
+        seedInvoice(954L, "UNA");
+        seedInvoice(955L, "APP");
+        seedInvoice(956L, "CAN");
+        seedInvoice(957L, "REJ");
 
         assertThat(invoiceRepo.countDecisionsByCspSubmissionId(SUBMISSION_ID))
                 .isEqualTo(new InvoiceRepository.SubmissionDecisions(4, 1));
@@ -124,7 +124,7 @@ class InvoiceDecisionHistoryIT {
 
     private static void seedInvoice(long id, String status) {
         jdbc.update("INSERT INTO THE.coastal_log_sale (coastal_log_sale_id, csp_submission_id, log_sale_entry_status_code,"
-                        + " revision_count, update_timestamp) VALUES (:id, 920, :status, 0, SYSDATE)",
+                        + " revision_count, update_timestamp) VALUES (:id, 950, :status, 0, SYSDATE)",
                 new MapSqlParameterSource().addValue("id", id).addValue("status", status));
     }
 
