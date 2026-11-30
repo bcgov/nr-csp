@@ -655,9 +655,10 @@ class InvoiceServiceTest {
 
         service.update(1L, CURRENT_VERSION, req);
 
+        // Sibling rows lock before the submission row, as in Save and Submit, so a concurrent one can't deadlock.
         InOrder order = inOrder(submissionRepo, invoiceRepo);
-        order.verify(submissionRepo).updateClient(10L, "4321", "01", USER);
         order.verify(invoiceRepo).incrementRevisionCountOfOtherInvoicesInSubmission(10L, 1L, USER);
+        order.verify(submissionRepo).updateClient(10L, "4321", "01", USER);
         order.verify(invoiceRepo).updateInvoice(eq(1L), any(), eq("DFT"), any(), any(), eq(USER));
         verify(invoiceRepo, never()).countByCspSubmissionId(any());
     }

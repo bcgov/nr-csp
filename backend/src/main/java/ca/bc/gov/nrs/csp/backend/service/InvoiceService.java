@@ -287,10 +287,11 @@ public class InvoiceService {
                     existing.details().invID());
             return;
         }
-        submissionRepo.updateClient(existing.submissionId(), details.submitterClientNum(), details.submitterLocation(),
-                user);
         // Open copies of the other invoices still hold the old submitter, so a stale save gets a 409, not a move back.
+        // Their rows lock before the submission's, the same order Save and Submit take, so the two can't deadlock.
         invoiceRepo.incrementRevisionCountOfOtherInvoicesInSubmission(existing.submissionId(), existing.details().invID(),
+                user);
+        submissionRepo.updateClient(existing.submissionId(), details.submitterClientNum(), details.submitterLocation(),
                 user);
         log.info("Moved submission submissionId={} to the corrected submitter of invoice id={}",
                 existing.submissionId(), existing.details().invID());
