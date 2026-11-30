@@ -517,10 +517,9 @@ public class InvoiceService {
         invoiceRepo.replaceLogSources(newInvoiceId, ConstantsCode.LOGSOURCECODE_BOOMNUMBER, cloned.boomNumbers(), user);
         invoiceRepo.replaceLogSources(newInvoiceId, ConstantsCode.LOGSOURCECODE_TIMERMARK, cloned.timberMarks(), user);
         invoiceRepo.replaceLogSources(newInvoiceId, ConstantsCode.LOGSOURCECODE_WEIGHSLIP, cloned.weightSlips(), user);
-        invoiceRepo.replaceRelatedInvoices(newInvoiceId, ConstantsCode.INVRELATETYPE_REPLACE,
-                cloned.replaceInvNum(), cloned.submitterClientNum(), cloned.submitterLocation(), user);
-        invoiceRepo.replaceRelatedInvoices(newInvoiceId, ConstantsCode.INVRELATETYPE_ADJUST,
-                cloned.adjustInvNum(), cloned.submitterClientNum(), cloned.submitterLocation(), user);
+        // Legacy re-resolves the numbers (SubmissionTransferRules.dealWithOneTypeRltdInvoices); the stored ids
+        // keep a later invoice with the same number from becoming the original an approved copy cancels.
+        invoiceRepo.copyRelatedInvoices(id, newInvoiceId, user);
         log.info("Duplicated invoice id={} newId={}", id, newInvoiceId);
 
         InvoiceDetails saved = withId(cloned, newInvoiceId, copyStatus);

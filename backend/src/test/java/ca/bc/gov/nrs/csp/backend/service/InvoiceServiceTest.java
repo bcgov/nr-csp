@@ -1329,6 +1329,33 @@ class InvoiceServiceTest {
     }
 
     @Test
+    void duplicate_copiesTheSourcesStoredLinksInsteadOfResolvingItsNumbersAgain() {
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(details(1L, "PRO", "5678", null, "Seller"), 10L, null, null)));
+        given(invoiceRepo.insertInvoice(any(), eq(10L), eq("PRO"), any(), any(), any())).willReturn(600L);
+
+        service.duplicate(1L);
+
+        verify(invoiceRepo).copyRelatedInvoices(1L, 600L, USER);
+        verify(invoiceRepo, never()).replaceRelatedInvoices(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void changeStatus_approveACopy_cancelsOnlyItsStoredReplacedOriginalAndLeavesAdjustedOnesActive() {
+        // Copy 600 holds the source's links: replaces 900, adjusts 950.
+        given(invoiceRepo.findById(600L)).willReturn(Optional.of(loaded(details(600L, "PRO", "5678", null, "Seller"), 10L, null, null)));
+        given(invoiceRepo.findRelatedInvoiceIds(600L, "REP")).willReturn(List.of(900L));
+        given(invoiceRepo.findById(900L)).willReturn(Optional.of(loaded(details(900L, "APP", "5678", null, "Seller"), 20L, null, null)));
+
+        service.changeStatus(600L, CURRENT_VERSION, new ChangeStatusRequest("APP", null));
+
+        verify(invoiceRepo).updateStatus(600L, "APP", USER);
+        verify(invoiceRepo).updateStatus(900L, "CAN", USER);
+        verify(invoiceRepo, never()).updateStatus(eq(950L), any(), any());
+        verify(invoiceRepo, never()).findRelatedInvoiceIds(600L, "ADJ");
+        verify(invoiceRepo, never()).replaceRelatedInvoices(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
     void duplicate_withManualOtherParty_clonesParticipantRow() {
         given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(details(1L, "DFT", null, "ABC Logging", "Seller"), 10L, 50L, null)));
         given(lineItemRepo.findByInvoiceId(1L)).willReturn(List.of());

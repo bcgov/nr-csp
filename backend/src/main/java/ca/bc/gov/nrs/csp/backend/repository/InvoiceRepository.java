@@ -400,6 +400,27 @@ public class InvoiceRepository {
                 Long.class);
     }
 
+    // A copy links to the same originals as its source, not to whatever its invoice numbers resolve to now.
+    public void copyRelatedInvoices(Long sourceId, Long copyId, String userId) {
+        jdbc.update("""
+                        INSERT INTO THE.coastal_log_sale_rltd_invc (
+                            coastal_log_sale_rltd_invc_id, coastal_log_sale_id,
+                            related_coastal_log_sale_id, csp_invoice_ref_type_code,
+                            revision_count,
+                            entry_userid, entry_timestamp, update_userid, update_timestamp
+                        )
+                        SELECT THE.COASTAL_LOG_SALE_RTLD_INVC_SEQ.NEXTVAL, :copyId,
+                               related_coastal_log_sale_id, csp_invoice_ref_type_code,
+                               0, :userId, SYSDATE, :userId, SYSDATE
+                        FROM THE.coastal_log_sale_rltd_invc
+                        WHERE coastal_log_sale_id = :sourceId
+                        """,
+                new MapSqlParameterSource()
+                        .addValue("sourceId", sourceId)
+                        .addValue("copyId", copyId)
+                        .addValue("userId", userId));
+    }
+
     public List<String> findLogSources(Long coastalLogSaleId, String logSourceCode) {
         String sql = """
                 SELECT source_document_reference

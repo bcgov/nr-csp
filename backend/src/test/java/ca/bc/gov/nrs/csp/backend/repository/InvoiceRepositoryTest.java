@@ -661,6 +661,24 @@ class InvoiceRepositoryTest {
     }
 
     @Test
+    void copyRelatedInvoices_insertsTheSourcesStoredLinksUnderTheCopy() {
+        repo.copyRelatedInvoices(1L, 600L, "IDIR\\COPIER");
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<MapSqlParameterSource> params = ArgumentCaptor.forClass(MapSqlParameterSource.class);
+        verify(jdbc).update(sql.capture(), params.capture());
+        assertThat(sql.getValue())
+                .contains("INSERT INTO THE.coastal_log_sale_rltd_invc")
+                .contains("SELECT THE.COASTAL_LOG_SALE_RTLD_INVC_SEQ.NEXTVAL, :copyId")
+                .contains("related_coastal_log_sale_id, csp_invoice_ref_type_code")
+                .contains("WHERE coastal_log_sale_id = :sourceId")
+                .doesNotContain("client_invoice_no");
+        assertThat(params.getValue().getValue("sourceId")).isEqualTo(1L);
+        assertThat(params.getValue().getValue("copyId")).isEqualTo(600L);
+        assertThat(params.getValue().getValue("userId")).isEqualTo("IDIR\\COPIER");
+    }
+
+    @Test
     void findRelatedInvoiceNumbers_joinsNumbersWithCommaAndBindsParams() {
         given(jdbc.queryForList(anyString(), any(MapSqlParameterSource.class), eq(String.class)))
                 .willReturn(List.of("INV-A", "INV-B"));
