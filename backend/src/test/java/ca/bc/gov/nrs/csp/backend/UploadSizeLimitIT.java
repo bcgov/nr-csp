@@ -10,7 +10,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -24,6 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Uploads through embedded Tomcat, whose multipart parsing MockMvc skips. Needs a local port, so it runs
  * with the integration tests. The datasource is stubbed as in CspApplicationContextSmokeTest.
+ * No over-limit file here: over a real connection the still-sending client gets a broken pipe, not the 413.
+ * The page refuses those files before sending; GlobalApiExceptionHandlerTest covers the 413 body.
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -45,27 +46,17 @@ class UploadSizeLimitIT {
     @Autowired
     private TestRestTemplate rest;
 
-    @Test
-    void aFileOverElevenMegabytesGetsA413NamingTheLimit() {
-        ResponseEntity<String> response = upload(ELEVEN_MEGABYTES + 1, false);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
-        assertThat(response.getBody())
-                .contains("\"code\":\"FILE_TOO_LARGE\"")
-                .contains("File too large (max 11 MB).");
-    }
-
     // The request cap leaves room for the boundaries and the six metadata fields submit adds.
     @Test
     void aFileOfExactlyElevenMegabytesWithTheMetadataFieldsIsRead() {
-        ResponseEntity<String> response = upload(ELEVEN_MEGABYTES, true);
+        ResponseEntity<String> response = upload(ELEVEN_MEGABYTES);
 
         // Not XML, so structural validation refuses it, but only after the whole file was read.
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(response.getStatusCode().value()).isEqualTo(422);
         assertThat(response.getBody()).doesNotContain("FILE_TOO_LARGE");
     }
 
-    private ResponseEntity<String> upload(int fileBytes, boolean withMetadataFields) {
+    private ResponseEntity<String> upload(int fileBytes) {
         byte[] content = new byte[fileBytes];
         Arrays.fill(content, (byte) 'x');
         MultiValueMap<String, Object> parts = new LinkedMultiValueMap<>();
@@ -75,14 +66,12 @@ class UploadSizeLimitIT {
                 return "submission.xml";
             }
         });
-        if (withMetadataFields) {
-            parts.add("submissionClientNumber", "00012345");
-            parts.add("submissionClientLocnCode", "00");
-            parts.add("monthComplete", "Y");
-            parts.add("sellerSubmission", "Y");
-            parts.add("email", "submitter@example.com");
-            parts.add("telephone", "2505550100");
-        }
+        parts.add("submissionClientNumber", "00012345");
+        parts.add("submissionClientLocnCode", "00");
+        parts.add("monthComplete", "Y");
+        parts.add("sellerSubmission", "Y");
+        parts.add("email", "submitter@example.com");
+        parts.add("telephone", "2505550100");
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.MULTIPART_FORM_DATA);
         return rest.postForEntity("/api/submissions/parse", new HttpEntity<>(parts, headers), String.class);
