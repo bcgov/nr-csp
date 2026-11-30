@@ -231,7 +231,7 @@ class InvoiceLineGroupIT {
                 new BigDecimal("1285"), 35, new BigDecimal("13.75"),
                 "00001234", "00", "Seller", "00001234", "00", "00005678", "00", null, null, null,
                 List.of("B1"), List.of(), List.of(), null, null, null, null, "IDIR\\CREATOR");
-        return new LoadedInvoice(details, 77L, null, null, null, null);
+        return new LoadedInvoice(details, 77L, null, null, null, null, "00001234", "00");
     }
 
     private static void insertLine(long id, int pieces, String volume, String price, String sort, int xrefId) {

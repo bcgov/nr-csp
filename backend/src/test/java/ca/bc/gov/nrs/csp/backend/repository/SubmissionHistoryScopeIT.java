@@ -1,0 +1,146 @@
+package ca.bc.gov.nrs.csp.backend.repository;
+
+import ca.bc.gov.nrs.csp.backend.controller.dto.submissionhistory.SubmissionDetailResponse;
+import ca.bc.gov.nrs.csp.backend.controller.dto.submissionhistory.SubmissionHistoryRowResponse;
+import ca.bc.gov.nrs.csp.backend.controller.dto.submissionhistory.SubmissionInvoiceCommentResponse;
+import ca.bc.gov.nrs.csp.backend.controller.dto.submissionhistory.SubmissionInvoiceResponse;
+import ca.bc.gov.nrs.csp.backend.controller.dto.submissionhistory.SubmissionLineItemResponse;
+import ca.bc.gov.nrs.csp.backend.security.ClientScope;
+import ca.bc.gov.nrs.csp.backend.testsupport.OracleTestContainer;
+import ca.bc.gov.nrs.csp.backend.testsupport.RequiresOracle;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+
+import java.sql.Types;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+// Business BCeID History and Detail after a submitter move, run against real Oracle. The submission now belongs to
+// NEW_CLIENT: invoice 7711 is NEW_CLIENT's sale to BUYER, and sibling 7712 is OLD_CLIENT's sale to BUYER.
+class SubmissionHistoryScopeIT {
+
+    private static final String OLD_CLIENT = "00001001";
+    private static final String NEW_CLIENT = "00002002";
+    private static final String BUYER = "00003003";
+    private static final String UNRELATED = "00009009";
+    private static final long CSP_SUBMISSION_ID = 7701L;
+    private static final long SUBMISSION_NUMBER = 88001L;
+    private static final long MOVED_INVOICE = 7711L;
+    private static final long SIBLING = 7712L;
+
+    private static NamedParameterJdbcTemplate jdbc;
+    private static SubmissionHistoryRepository repo;
+
+    @BeforeAll
+    static void startOracle() {
+        RequiresOracle.assumeDockerAvailable();
+        OracleTestContainer.start();
+        OracleTestContainer.bootstrap();
+        DriverManagerDataSource dataSource = new DriverManagerDataSource(
+                OracleTestContainer.getJdbcUrl(), OracleTestContainer.getUsername(), OracleTestContainer.getPassword());
+        jdbc = new NamedParameterJdbcTemplate(dataSource);
+        repo = new SubmissionHistoryRepository(jdbc);
+    }
+
+    @BeforeEach
+    void seedAMovedSubmission() {
+        execute("DELETE FROM THE.coastal_log_sale_detail WHERE coastal_log_sale_id IN (7711, 7712)");
+        execute("DELETE FROM THE.coastal_log_sale WHERE coastal_log_sale_id IN (7711, 7712)");
+        execute("DELETE FROM THE.csp_submission WHERE csp_submission_id = 7701");
+        execute("INSERT INTO THE.csp_submission (csp_submission_id, submission_id, csp_submission_status_code, "
+                + "client_number, client_locn_code, month_complete_ind, entry_userid, entry_timestamp) "
+                + "VALUES (7701, 88001, 'INB', '" + NEW_CLIENT + "', '00', 'N', 'it-user', SYSDATE)");
+        insertInvoice(MOVED_INVOICE, "IT-MOVED", NEW_CLIENT, null);
+        insertInvoice(SIBLING, "IT-SIBLING", OLD_CLIENT, "sibling reviewer note");
+    }
+
+    @Test
+    void newClient_seesTheInvoiceItSold_butNotTheSiblingItIsNoPartyTo() {
+        ClientScope scope = ClientScope.of(List.of(NEW_CLIENT));
+
+        assertThat(listedRow(scope)).hasValueSatisfying(row -> {
+            assertThat(row.invoiceCount()).isEqualTo(1);
+            assertThat(row.commentedInvoiceCount()).isZero();
+        });
+        SubmissionDetailResponse detail = repo.findDetail(SUBMISSION_NUMBER, scope).orElseThrow();
+        assertThat(detail.invoices()).extracting(SubmissionInvoiceResponse::coastalLogSaleId).containsExactly(MOVED_INVOICE);
+        assertThat(detail.lineItems()).extracting(SubmissionLineItemResponse::coastalLogSaleId).containsExactly(MOVED_INVOICE);
+        assertThat(detail.adminComment()).isNull();
+        assertThat(repo.findInvoiceComments(CSP_SUBMISSION_ID, scope))
+                .extracting(SubmissionInvoiceCommentResponse::invoiceNumber).containsExactly("IT-MOVED");
+    }
+
+    @Test
+    void oldClient_stillSeesTheSiblingItSold_butNotTheMovedInvoice() {
+        ClientScope scope = ClientScope.of(List.of(OLD_CLIENT));
+
+        assertThat(listedRow(scope)).hasValueSatisfying(row -> {
+            assertThat(row.invoiceCount()).isEqualTo(1);
+            assertThat(row.commentedInvoiceCount()).isEqualTo(1);
+        });
+        SubmissionDetailResponse detail = repo.findDetail(SUBMISSION_NUMBER, scope).orElseThrow();
+        assertThat(detail.invoices()).extracting(SubmissionInvoiceResponse::coastalLogSaleId).containsExactly(SIBLING);
+        assertThat(detail.lineItems()).extracting(SubmissionLineItemResponse::coastalLogSaleId).containsExactly(SIBLING);
+        assertThat(detail.adminComment()).isEqualTo("sibling reviewer note");
+        assertThat(repo.findInvoiceComments(CSP_SUBMISSION_ID, scope))
+                .extracting(SubmissionInvoiceCommentResponse::invoiceNumber).containsExactly("IT-SIBLING");
+    }
+
+    @Test
+    void unrelatedClient_seesNothing() {
+        ClientScope scope = ClientScope.of(List.of(UNRELATED));
+
+        assertThat(listedRow(scope)).isEmpty();
+        assertThat(repo.findDetail(SUBMISSION_NUMBER, scope)).isEmpty();
+        assertThat(repo.findInvoiceComments(CSP_SUBMISSION_ID, scope)).isEmpty();
+    }
+
+    @Test
+    void buyerOfBothInvoices_seesBoth() {
+        ClientScope scope = ClientScope.of(List.of(BUYER));
+
+        assertThat(listedRow(scope)).hasValueSatisfying(row -> assertThat(row.invoiceCount()).isEqualTo(2));
+        assertThat(repo.findDetail(SUBMISSION_NUMBER, scope).orElseThrow().invoices()).hasSize(2);
+    }
+
+    @Test
+    void staff_seeEveryInvoice() {
+        ClientScope scope = ClientScope.allClients();
+
+        assertThat(listedRow(scope)).hasValueSatisfying(row -> assertThat(row.invoiceCount()).isEqualTo(2));
+        SubmissionDetailResponse detail = repo.findDetail(SUBMISSION_NUMBER, scope).orElseThrow();
+        assertThat(detail.invoices()).hasSize(2);
+        assertThat(detail.lineItems()).hasSize(2);
+    }
+
+    private static Optional<SubmissionHistoryRowResponse> listedRow(ClientScope scope) {
+        return repo.search(PageRequest.of(0, 100), scope).getContent().stream()
+                .filter(row -> Long.valueOf(CSP_SUBMISSION_ID).equals(row.cspSubmissionId()))
+                .findFirst();
+    }
+
+    private static void insertInvoice(long id, String invoiceNumber, String seller, String reviewerNotes) {
+        jdbc.update("INSERT INTO THE.coastal_log_sale (coastal_log_sale_id, revision_count, update_timestamp, "
+                        + "csp_submission_id, client_invoice_no, csp_invoice_type_code, log_sale_entry_status_code, "
+                        + "seller_client_number, seller_client_locn_code, buyer_client_number, buyer_client_locn_code, "
+                        + "reviewer_notes) VALUES (:id, 0, SYSDATE, 7701, :num, 'SAL', 'PRO', :seller, '00', :buyer, '00', "
+                        + ":notes)",
+                new MapSqlParameterSource("id", id).addValue("num", invoiceNumber).addValue("seller", seller)
+                        .addValue("buyer", BUYER).addValue("notes", reviewerNotes, Types.VARCHAR));
+        jdbc.update("INSERT INTO THE.coastal_log_sale_detail (coastal_log_sale_detail_id, coastal_log_sale_id, "
+                        + "revision_count, csp_species_grade_xref_id, pieces, volume, price) "
+                        + "VALUES (:detailId, :id, 0, 1, 1, 1, 10)",
+                new MapSqlParameterSource("detailId", id * 10 + 1).addValue("id", id));
+    }
+
+    private static void execute(String sql) {
+        jdbc.update(sql, new MapSqlParameterSource());
+    }
+}

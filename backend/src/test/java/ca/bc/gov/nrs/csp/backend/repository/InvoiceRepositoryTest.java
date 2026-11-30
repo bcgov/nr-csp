@@ -5,6 +5,8 @@ import ca.bc.gov.nrs.csp.backend.exception.ConflictException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -455,8 +457,10 @@ class InvoiceRepositoryTest {
                         InvoiceRepository.LoadedInvoice::submissionNumber,
                         InvoiceRepository.LoadedInvoice::buyerParticipantId,
                         InvoiceRepository.LoadedInvoice::sellerParticipantId,
-                        InvoiceRepository.LoadedInvoice::version)
-                .containsExactly(500L, 9001L, 61L, 62L, "6.20261117141623.1.1");
+                        InvoiceRepository.LoadedInvoice::version,
+                        InvoiceRepository.LoadedInvoice::submissionClientNumber,
+                        InvoiceRepository.LoadedInvoice::submissionClientLocnCode)
+                .containsExactly(500L, 9001L, 61L, 62L, "6.20261117141623.1.1", "00001111", "01");
         assertThat(captureQuerySql()).contains(InvoiceRepository.INVOICE_VERSION_SQL + " AS invoice_version");
 
         InvoiceDetails d = loaded.details();
@@ -523,6 +527,40 @@ class InvoiceRepositoryTest {
         assertThat(captureQueryParams().getValue("id")).isEqualTo(10L);
     }
 
+    // Legacy SubmissionTransferRules: the submitter shown is one of the invoice's own parties, so an invoice whose
+    // submission another invoice moved still reads coherently.
+    @ParameterizedTest(name = "submission {0}, seller {1}, buyer {2}, {3} -> {4} {5}")
+    @CsvSource({
+            "00009999, 00001111, 00002222, SAL, Seller, 00001111, 00002222",
+            "00009999, 00001111, 00002222, PUR, Buyer,  00002222, 00001111",
+            "00002222, 00001111, 00002222, SAL, Buyer,  00002222, 00001111",
+            "00009999,         , 00002222, SAL, Buyer,  00002222,         ",
+            "00009999, 00001111,         , PUR, Seller, 00001111,         ",
+            "00009999,         ,         , SAL, Seller, 00009999,         ",
+    })
+    void findById_derivesSubmitterFromTheInvoicePartiesLikeLegacy(String submissionClient, String seller, String buyer,
+            String invoiceType, String expectedSubmittedBy, String expectedSubmitter, String expectedOther)
+            throws Exception {
+        ResultSet rs = mock(ResultSet.class);
+        given(rs.getString("inv_type")).willReturn(invoiceType);
+        given(rs.getString("submitter_client_num")).willReturn(submissionClient);
+        given(rs.getString("submitter_location")).willReturn("00");
+        given(rs.getString("seller_client_number")).willReturn(seller);
+        given(rs.getString("seller_client_locn_code")).willReturn(seller == null ? null : "00");
+        given(rs.getString("buyer_client_number")).willReturn(buyer);
+        given(rs.getString("buyer_client_locn_code")).willReturn(buyer == null ? null : "00");
+        given(jdbc.queryForList(anyString(), any(MapSqlParameterSource.class), eq(String.class)))
+                .willReturn(List.of());
+        stubQueryWithResultSet(rs);
+
+        InvoiceRepository.LoadedInvoice loaded = repo.findById(12L).orElseThrow();
+
+        assertThat(loaded.details())
+                .extracting(InvoiceDetails::submittedBy, InvoiceDetails::submitterClientNum, InvoiceDetails::otherClientNum)
+                .containsExactly(expectedSubmittedBy, expectedSubmitter, expectedOther);
+        assertThat(loaded.submissionClientNumber()).isEqualTo(submissionClient);
+    }
+
     @Test
     void findById_buyerSubmitted_nullableColumnsNull_mapsSellerAsOtherParty() throws Exception {
         ResultSet rs = mock(ResultSet.class);
@@ -530,11 +568,13 @@ class InvoiceRepositoryTest {
         given(rs.getObject("submission_number", Long.class)).willReturn(null);
         given(rs.getObject("buyer_participant_id", Long.class)).willReturn(null);
         given(rs.getObject("seller_participant_id", Long.class)).willReturn(null);
-        // Submitter matches the buyer side, not the seller side
+        // The submission's client is the registered buyer, not the seller
         given(rs.getString("submitter_client_num")).willReturn("00002222");
         given(rs.getString("submitter_location")).willReturn("02");
         given(rs.getString("seller_client_number")).willReturn("00001111");
         given(rs.getString("seller_client_locn_code")).willReturn("01");
+        given(rs.getString("buyer_client_number")).willReturn("00002222");
+        given(rs.getString("buyer_client_locn_code")).willReturn("02");
         given(rs.getString("seller_participant_name")).willReturn("Seller Co");
         given(rs.getString("seller_participant_city")).willReturn("Nanaimo");
         given(rs.getString("seller_participant_province")).willReturn("BC");
@@ -911,6 +951,34 @@ class InvoiceRepositoryTest {
     }
 
     @Test
+    void lockVersionWithSubmissionInvoices_locksTheWholeSubmissionInOneStatement() {
+        given(jdbc.queryForList(anyString(), any(MapSqlParameterSource.class), eq(Long.class)))
+                .willReturn(List.of(9L, 10L, 11L));
+        given(jdbc.queryForList(anyString(), any(MapSqlParameterSource.class), eq(String.class)))
+                .willReturn(List.of("4.20261117141623.2.3"));
+
+        assertThat(repo.lockVersionWithSubmissionInvoices(10L)).contains("4.20261117141623.2.3");
+
+        ArgumentCaptor<String> lockSql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).queryForList(lockSql.capture(), any(MapSqlParameterSource.class), eq(Long.class));
+        assertThat(lockSql.getValue())
+                .contains("WHERE csp_submission_id = (SELECT csp_submission_id FROM THE.coastal_log_sale")
+                .endsWith("FOR UPDATE\n");
+    }
+
+    // No submission, or no invoice: the subquery matches nothing, so lock the invoice alone (empty if it's missing).
+    @Test
+    void lockVersionWithSubmissionInvoices_withoutASubmission_fallsBackToTheInvoiceAlone() {
+        given(jdbc.queryForList(anyString(), any(MapSqlParameterSource.class), eq(Long.class)))
+                .willReturn(List.of())
+                .willReturn(List.of());
+
+        assertThat(repo.lockVersionWithSubmissionInvoices(99L)).isEmpty();
+        verify(jdbc, times(2)).queryForList(anyString(), any(MapSqlParameterSource.class), eq(Long.class));
+        verify(jdbc, never()).queryForList(anyString(), any(MapSqlParameterSource.class), eq(String.class));
+    }
+
+    @Test
     void invoiceVersion_coversHeaderRevisionTimestampAndLines() {
         assertThat(InvoiceRepository.INVOICE_VERSION_SQL)
                 .contains("cls.revision_count")
@@ -930,6 +998,20 @@ class InvoiceRepositoryTest {
                 .contains("WHERE coastal_log_sale_id = :id");
         MapSqlParameterSource params = captureUpdateParams();
         assertThat(params.getValue("id")).isEqualTo(10L);
+        assertThat(params.getValue("userId")).isEqualTo("user123");
+    }
+
+    @Test
+    void incrementRevisionCountOfOtherInvoicesInSubmission_bumpsSiblingsButNotTheSavedInvoice() {
+        repo.incrementRevisionCountOfOtherInvoicesInSubmission(500L, 10L, "user123");
+
+        assertThat(captureUpdateSql())
+                .contains("revision_count = revision_count + 1")
+                .contains("WHERE csp_submission_id = :submissionId")
+                .contains("AND coastal_log_sale_id <> :exceptInvoiceId");
+        MapSqlParameterSource params = captureUpdateParams();
+        assertThat(params.getValue("submissionId")).isEqualTo(500L);
+        assertThat(params.getValue("exceptInvoiceId")).isEqualTo(10L);
         assertThat(params.getValue("userId")).isEqualTo("user123");
     }
 
