@@ -56,12 +56,12 @@ class CspApplicationContextSmokeTest {
     }
 
     @Test
-    void uploadsAreCappedAtElevenMegabytes() {
+    void uploadsAreCappedAtElevenMegabytesWithRoomForTheFormFields() {
         // Spring Boot's default is 1 MB, below legacy's 999-invoice maximum. Tomcat reads it from here.
         MultipartConfigElement multipartConfig =
                 context.getBean(DispatcherServletRegistrationBean.class).getMultipartConfig();
         assertThat(multipartConfig.getMaxFileSize()).isEqualTo(11L * 1024 * 1024);
-        assertThat(multipartConfig.getMaxRequestSize()).isEqualTo(11L * 1024 * 1024);
+        assertThat(multipartConfig.getMaxRequestSize()).isEqualTo(12L * 1024 * 1024);
     }
 
     @Test
