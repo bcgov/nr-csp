@@ -117,13 +117,14 @@ const REVALIDATE_DEBOUNCE_MS = 600;
 /**
  * The editable metadata sent with a re-validation, trimmed. Mirrors exactly what
  * Submit applies, so the verdict on screen is the verdict Submit will get.
- * Email/telephone are excluded: they are persisted, never validated.
+ * Email is excluded: it is persisted, never validated.
  */
 const businessEdits = (f: EditableFields): SubmissionMetadataEdits => ({
   submissionClientNumber: f.submissionClientNumber.trim(),
   submissionClientLocnCode: f.submissionClientLocnCode.trim(),
   monthComplete: f.monthComplete.trim(),
   sellerSubmission: f.sellerSubmission.trim(),
+  telephone: f.telephone.trim(),
 });
 
 /**
@@ -140,7 +141,7 @@ const businessEdits = (f: EditableFields): SubmissionMetadataEdits => ({
  * it into this key if that ever happens.
  */
 const revalidationKeyOf = (e: SubmissionMetadataEdits): string =>
-  JSON.stringify([e.submissionClientNumber, e.submissionClientLocnCode, e.sellerSubmission]);
+  JSON.stringify([e.submissionClientNumber, e.submissionClientLocnCode, e.sellerSubmission, e.telephone]);
 
 /**
  * The top status banner, keyed by the submission's worst severity: green when
@@ -244,6 +245,7 @@ export function UploadSubmissionPage() {
         submissionClientLocnCode: fields.submissionClientLocnCode,
         monthComplete: fields.monthComplete,
         sellerSubmission: fields.sellerSubmission,
+        telephone: fields.telephone,
       },
       allowedClientNumbers,
     );
@@ -390,12 +392,13 @@ export function UploadSubmissionPage() {
    * Re-runs business validation when a rule-bearing metadata field settles on a
    * new value, so a corrected Submission Client Number / Location Code — or a
    * flipped Seller Submission, which decides whether the submitter is read as the
-   * seller or the buyer — is re-checked without re-uploading the file.
+   * seller or the buyer — or a corrected Telephone Number is re-checked without
+   * re-uploading the file.
    *
    * Three guards keep the request count down: the values are debounced, so typing
    * one out costs a single call; a settled value identical to the last validated
    * one is skipped, so returning a field to its original value — or editing one
-   * no rule reads (email, telephone, month complete) — makes no request at all;
+   * no rule reads (email, month complete) — makes no request at all;
    * and a field already showing a client-side format error is not worth asking
    * the server about (`setField` re-checks those on every keystroke, and clearing
    * the error re-runs this effect).
@@ -491,7 +494,7 @@ export function UploadSubmissionPage() {
 
     // Re-run the client-side (required/pattern) check for the field being edited,
     // so its inline error appears or lifts as the user types — matching the report
-    // pages. Only this field's error is read, so the other three values in `next`
+    // pages. Only this field's error is read, so the other values in `next`
     // do not affect the outcome. The others keep whatever Submit last reported;
     // scoping it this way also means the effect above can treat a standing client
     // error as "don't bother the server yet".
@@ -783,7 +786,7 @@ export function UploadSubmissionPage() {
                 <h2 className="upload-submission-page__card-title">Submission Metadata</h2>
                 <div className="upload-submission-page__field-grid">
                   {editableField('field-email', 'Email Address', 'email')}
-                  {editableField('field-telephone', 'Telephone Number', 'telephone')}
+                  {editableField('field-telephone', 'Telephone Number', 'telephone', 'telephone')}
                 </div>
               </section>
             </Column>

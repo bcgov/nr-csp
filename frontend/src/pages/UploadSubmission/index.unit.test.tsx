@@ -505,11 +505,10 @@ describe('UploadSubmissionPage', () => {
     await screen.findByText('sub.xml was uploaded with no issues found.');
     expect(mockValidate).toHaveBeenCalledTimes(1);
 
-    // Email/telephone are persisted but no rule reads them; nor is the
-    // submission-level Month Complete flag (the month-completed warning keys off
-    // the invoice date and the submitting party, not this field).
+    // Email is persisted but no rule reads it; nor is the submission-level Month
+    // Complete flag (the month-completed warning keys off the invoice date and the
+    // submitting party, not this field).
     fireEvent.change(screen.getByLabelText('Email Address'), { target: { value: 'new@example.com' } });
-    fireEvent.change(screen.getByLabelText('Telephone Number'), { target: { value: '5559998888' } });
     fireEvent.change(screen.getByLabelText('Month Complete'), { target: { value: 'N' } });
     // A rule-bearing field edited back to the value already validated.
     const clientInput = screen.getByLabelText('Submission Client Number');
@@ -536,6 +535,64 @@ describe('UploadSubmissionPage', () => {
 
     await new Promise((resolve) => setTimeout(resolve, DEBOUNCE_SETTLE_MS));
     expect(mockValidate).toHaveBeenCalledTimes(1);
+  });
+
+  describe('Telephone Number (legacy rule: blank or 10 digits)', () => {
+    const TELEPHONE_MESSAGE =
+      'Telephone Number must be 10 digits, starting with the area code, with no spaces or dashes. For example: 6045542233.';
+
+    it("shows the server's telephone error on the field, blocks Submit, and re-checks the correction", async () => {
+      mockParse.mockResolvedValue(makeParse({ submission: makeSubmission({ telephone: '250-555-1234' }) }));
+      mockValidate.mockResolvedValueOnce(
+        makeValidation({
+          valid: false,
+          code: 'VALIDATION_ERROR',
+          errors: [msg('submission.telephone.pattern.error', `submission: ${TELEPHONE_MESSAGE}`)],
+        }),
+      );
+      mockValidate.mockResolvedValue(makeValidation());
+
+      await uploadAndSettle();
+      await screen.findByText('1 error found.');
+
+      // On the field itself, not as a page-level banner.
+      const telephoneInput = screen.getByLabelText('Telephone Number');
+      expect(telephoneInput).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getAllByText(TELEPHONE_MESSAGE)).toHaveLength(1);
+      expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
+
+      fireEvent.change(telephoneInput, { target: { value: '2505551234' } });
+
+      await waitFor(() => expect(mockValidate).toHaveBeenCalledTimes(2), { timeout: TIMEOUT });
+      expect(mockValidate).toHaveBeenLastCalledWith(
+        expect.any(File),
+        expect.objectContaining({ telephone: '2505551234' }),
+      );
+      expect(await screen.findByText('sub.xml was uploaded with no issues found.')).toBeInTheDocument();
+      expect(screen.queryByText(TELEPHONE_MESSAGE)).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled(), { timeout: TIMEOUT });
+    });
+
+    it('flags a malformed edit inline without asking the server, and allows a blank one', async () => {
+      mockParse.mockResolvedValue(makeParse());
+      mockValidate.mockResolvedValue(makeValidation());
+
+      await uploadAndSettle();
+      await screen.findByText('sub.xml was uploaded with no issues found.');
+
+      const telephoneInput = screen.getByLabelText('Telephone Number');
+      fireEvent.change(telephoneInput, { target: { value: '250-555-1234' } });
+
+      expect(await screen.findByText(TELEPHONE_MESSAGE)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
+      await new Promise((resolve) => setTimeout(resolve, DEBOUNCE_SETTLE_MS));
+      expect(mockValidate).toHaveBeenCalledTimes(1);
+
+      // The field is optional: clearing it lifts the error.
+      fireEvent.change(telephoneInput, { target: { value: '' } });
+      await waitFor(() => expect(screen.queryByText(TELEPHONE_MESSAGE)).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled(), { timeout: TIMEOUT });
+    });
   });
 
   it('renders plural invoice/line-item counts for multiple rows', async () => {

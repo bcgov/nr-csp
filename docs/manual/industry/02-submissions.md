@@ -43,6 +43,8 @@ The rules that most often stop a file:
 - An invoice date can't be in the future.
 - Pieces must be more than zero, and volume and price can't be negative,
   except on an adjustment.
+- A telephone number is optional. If there is one, it is 10 digits starting
+  with the area code, with no spaces or dashes, for example `6045542233`.
 
 Totals that don't match the line items are warnings, not errors.
 
@@ -111,8 +113,9 @@ gives the problem and where it is in the file (line and column).
    them. The **Issues for** list names each problem, and a line item's problem
    starts with its line number. The fields involved are marked too; point at
    the mark to read the message.
-2. If the error is on **Submission Client Number** or **Submission Client
-   Location Code**, correct the field on screen.
+2. If the error is on **Telephone Number**, **Submission Client Number** or
+   **Submission Client Location Code**, correct the field on screen. You can
+   also clear **Telephone Number**.
 3. Otherwise, correct the invoice in your file and choose the file again.
 
 If you see **Submission client number must be one of your forest clients**

@@ -1,15 +1,15 @@
 import { MessageCollector, type ValidationResult } from '@/validations/validationResult';
 
 /**
- * The editable submission-metadata values validated before submit. Mirrors the
- * subset of {@link EditableFields} that is persisted; email/telephone are not
- * validated here (they are display-only until the schema stores them).
+ * The editable submission-metadata values validated before submit. Email is not
+ * validated: legacy had no format rule for it.
  */
 export interface SubmissionMetadataValues {
   submissionClientNumber: string;
   submissionClientLocnCode: string;
   monthComplete: string;
   sellerSubmission: string;
+  telephone: string;
 }
 
 /** Maps each client-side message key to the metadata field it highlights. */
@@ -23,6 +23,7 @@ export const SUBMISSION_METADATA_KEY_TO_FIELD: Record<string, string> = {
   'submission.client.monthcomplete.pattern.error': 'monthComplete',
   'submission.client.sellersubmission.required.error': 'sellerSubmission',
   'submission.client.sellersubmission.pattern.error': 'sellerSubmission',
+  'submission.client.telephone.pattern.error': 'telephone',
 };
 
 /**
@@ -66,6 +67,12 @@ export function validateSubmissionMetadata(
     messages.addError('submission.client.sellersubmission.required.error');
   } else if (!/^[YN]$/i.test(sellerSubmission)) {
     messages.addError('submission.client.sellersubmission.pattern.error');
+  }
+
+  // Optional, but when given it must be 10 digits (legacy TelephoneNumberType).
+  const telephone = values.telephone.trim();
+  if (telephone && !/^\d{10}$/.test(telephone)) {
+    messages.addError('submission.client.telephone.pattern.error');
   }
 
   return messages.result();

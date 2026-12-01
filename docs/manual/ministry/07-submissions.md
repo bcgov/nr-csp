@@ -25,6 +25,9 @@ submission.
 4. Check the fields CSP read from the file. You can correct **Email
    Address**, **Telephone Number**, **Month Complete**, **Seller Submission**,
    **Submission Client Number** and **Submission Client Location Code**.
+   **Telephone Number** is optional, but if it has a value it must be 10
+   digits starting with the area code, with no spaces or dashes, for example
+   `6045542233`.
 5. Under **Invoice Details**, select the arrow beside an invoice to see its
    issues, details and line items.
 6. Select **Submit**. CSP opens the new submission. Its status is **Inbox**
