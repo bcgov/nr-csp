@@ -169,7 +169,7 @@ neither profile booting without a database.
 
 `spring-data-commons` is on the classpath only for `Page`, `Pageable` and `Sort`; it is not
 Spring Data JPA. Transactions are declared with `@Transactional` on service methods. The main
-tables are `COASTAL_LOG_SALE*`, `CSP_SUBMISSION`, `ELECTRONIC_SUBMISSION`, `LOG_SALE_SORT_CODE`,
+tables are `COASTAL_LOG_SALE*`, `CSP_SUBMISSION`, `LOG_SALE_SORT_CODE`,
 `LOG_SALE_FLAT_PRICE_CONVERSION` (with an `_AUD` audit table), `CSP_SPECIES_GRADE_XREF`, plus
 client views and code tables.
 
