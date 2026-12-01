@@ -54,7 +54,8 @@ Totals that don't match the line items are warnings, not errors.
 
 1. **Submissions › Upload Submission**.
 2. Select **Browse files** and choose your `.xml` file, or drag it onto the
-   box.
+   box. The file can be up to 11 MB; a larger one shows **Upload failed.**
+   and isn't read.
 3. CSP checks the file's structure, then its content against CSP's rules.
    This takes a few seconds.
 4. Read the result at the top of the page:
@@ -137,7 +138,9 @@ access doesn't cover. See [Your access](01-getting-started.md#your-access).
 The list shows every submission for your forest clients, including ones made
 by others in your organization. It also shows another organization's
 submission when one of its invoices names your forest client as buyer or
-seller. In that submission you see only those invoices.
+seller. In that submission you see only those invoices, and not who
+submitted it: **Submitted By**, **Email Address** and **Telephone Number**
+show a dash (—).
 
 ### Read a submission and staff comments
 

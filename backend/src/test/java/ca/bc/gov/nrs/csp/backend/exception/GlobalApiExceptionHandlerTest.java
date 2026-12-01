@@ -28,6 +28,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpMethod;
@@ -93,6 +94,17 @@ class GlobalApiExceptionHandlerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
                 .andExpect(jsonPath("$.message").value("Invalid input"));
+    }
+
+    @Test
+    void uploadTooLarge_returns413_namingTheLimit() throws Exception {
+        // Spring passes -1 when Tomcat rejects the body, so the message must not rely on the exception.
+        given(healthService.getHealth()).willThrow(new MaxUploadSizeExceededException(-1));
+
+        mockMvc.perform(get("/api/health"))
+                .andExpect(status().isContentTooLarge())
+                .andExpect(jsonPath("$.code").value("FILE_TOO_LARGE"))
+                .andExpect(jsonPath("$.message").value("File too large (max 11 MB)."));
     }
 
     @Test

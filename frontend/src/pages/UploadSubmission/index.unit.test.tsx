@@ -169,6 +169,13 @@ function selectFile(container: HTMLElement) {
   });
 }
 
+function selectOversizedFile(container: HTMLElement, name: string) {
+  const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+  const oversized = new File(['<xml/>'], name, { type: 'text/xml' });
+  Object.defineProperty(oversized, 'size', { value: 11 * 1024 * 1024 + 1 });
+  fireEvent.change(input, { target: { files: [oversized] } });
+}
+
 /** Renders, uploads a file, and waits for the pipeline to settle (submission tables rendered). */
 async function uploadAndSettle() {
   const utils = renderPage();
@@ -292,6 +299,55 @@ describe('UploadSubmissionPage', () => {
 
     expect(await screen.findByText('Upload failed.')).toBeInTheDocument();
     expect(screen.getByText('Could not reach the server. Please try again.')).toBeInTheDocument();
+  });
+
+  it('a file over 11 MB is refused without calling the server', async () => {
+    const { container } = renderPage();
+    selectOversizedFile(container, 'big.xml');
+
+    expect(await screen.findByText('Upload failed.')).toBeInTheDocument();
+    expect(screen.getByText('File too large (max 11 MB).')).toBeInTheDocument();
+    expect(mockParse).not.toHaveBeenCalled();
+  });
+
+  // Carbon keeps a closed banner closed, so each new refusal must mount a fresh one.
+  it('shows the refusal again for a second oversized file after the first banner was closed', async () => {
+    const { container } = renderPage();
+    selectOversizedFile(container, 'big.xml');
+    expect(await screen.findByText('File too large (max 11 MB).')).toBeInTheDocument();
+    fireEvent.click(container.querySelector('.cds--inline-notification__close-button') as HTMLElement);
+    expect(screen.queryByText('File too large (max 11 MB).')).not.toBeInTheDocument();
+
+    selectOversizedFile(container, 'bigger.xml');
+
+    expect(await screen.findByText('File too large (max 11 MB).')).toBeInTheDocument();
+    expect(screen.getByText('Selected file: bigger.xml')).toBeInTheDocument();
+  });
+
+  it('shows the size refusal after a closed network-error banner', async () => {
+    mockParse.mockRejectedValue(new Error('network'));
+    const { container } = renderPage();
+    selectFile(container);
+    expect(await screen.findByText('Could not reach the server. Please try again.')).toBeInTheDocument();
+    fireEvent.click(container.querySelector('.cds--inline-notification__close-button') as HTMLElement);
+
+    selectOversizedFile(container, 'big.xml');
+
+    expect(await screen.findByText('File too large (max 11 MB).')).toBeInTheDocument();
+  });
+
+  it('a 413 from parse shows the server message', async () => {
+    mockParse.mockRejectedValue({
+      response: { status: 413, data: { code: 'FILE_TOO_LARGE', message: 'File too large (max 11 MB).' } },
+    });
+
+    const { container } = renderPage();
+    selectFile(container);
+
+    expect(await screen.findByText('Upload failed.')).toBeInTheDocument();
+    expect(screen.getByText('File too large (max 11 MB).')).toBeInTheDocument();
+    expect(screen.queryByText('Could not reach the server. Please try again.')).not.toBeInTheDocument();
+    expect(mockValidate).not.toHaveBeenCalled();
   });
 
   it('business validation failed via thrown 422 shows error summary, inline field + banners', async () => {
@@ -1007,6 +1063,12 @@ describe('UploadSubmissionPage', () => {
     expect(screen.queryByRole('button', { name: 'Open Submission History' })).not.toBeInTheDocument();
     // Nothing was saved, so a retry can't duplicate it.
     expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled();
+
+    // A closed refusal comes back when the retry is refused too.
+    fireEvent.click(document.querySelector('.cds--inline-notification__close-button') as HTMLElement);
+    expect(screen.queryByText('Submission was not saved.')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(await screen.findByText('Submission was not saved.')).toBeInTheDocument();
   });
 
   it('keeps the unconfirmed-submit warning and Submit disabled when a field is edited', async () => {

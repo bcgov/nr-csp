@@ -18,7 +18,8 @@ submission.
 
 1. **Submissions › Upload Submission**.
 2. Select **Browse files** and choose the `.xml` file, or drag it onto the
-   box.
+   box. The file can be up to 11 MB; a larger one shows **Upload failed.**
+   and isn't read.
 3. CSP checks the file's structure, then its content against CSP's rules,
    and shows the result: no issues, warnings (you can submit) or errors
    (**Submit** stays off).
