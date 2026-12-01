@@ -258,14 +258,8 @@ export function UploadSubmissionPage() {
     revalidateSeq.current += 1;
     setStatus('submitting');
     try {
-      const result = await submitSubmission(selectedFile, {
-        submissionClientNumber: fields.submissionClientNumber,
-        submissionClientLocnCode: fields.submissionClientLocnCode,
-        monthComplete: fields.monthComplete,
-        sellerSubmission: fields.sellerSubmission,
-        email: fields.email,
-        telephone: fields.telephone,
-      });
+      // The same trimmed edits the preview validated, so Submit can't refuse what the preview passed.
+      const result = await submitSubmission(selectedFile, { ...businessEdits(fields), email: fields.email });
       // A valid result means the submission is already persisted, so always leave
       // the form — staying here would show a clean "no issues" banner with Submit
       // still enabled, inviting a duplicate save. Without a submission number

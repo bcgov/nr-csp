@@ -866,6 +866,20 @@ describe('UploadSubmissionPage', () => {
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/submission-history/9001'));
   });
 
+  it('submits the trimmed telephone the preview validated', async () => {
+    // JavaScript trim() drops a non-breaking space; Java's trim() would not.
+    mockParse.mockResolvedValue(makeParse({ submission: makeSubmission({ telephone: '5551234567 ' }) }));
+    mockValidate.mockResolvedValue(makeValidation());
+    mockSubmit.mockResolvedValue(makeSubmit({ valid: true, submissionId: 42, submissionNumber: 9001 }));
+
+    await uploadAndSettle();
+    await screen.findByText('sub.xml was uploaded with no issues found.');
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledTimes(1));
+    expect(mockSubmit).toHaveBeenCalledWith(expect.any(File), expect.objectContaining({ telephone: '5551234567' }));
+  });
+
   it('still leaves the form when a saved submission comes back without a submission number', async () => {
     mockParse.mockResolvedValue(makeParse());
     mockValidate.mockResolvedValue(makeValidation());
