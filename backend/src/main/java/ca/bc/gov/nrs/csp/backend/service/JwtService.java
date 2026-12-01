@@ -13,6 +13,7 @@ import java.net.MalformedURLException;
 import java.net.URI;
 import java.security.Key;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.GrantedAuthority;
@@ -72,10 +73,12 @@ public class JwtService {
 
     public String extractUsername(String token) { return auditUsername(extractAllClaims(token)); }
 
+    /** Legacy's WebADE id, IDIR\USERNAME or BCEID\USERNAME (as in LEXIS), so audit columns and reports stay one format. */
     private String auditUsername(Claims claims) {
-        String key = CspAuthorities.BCEID_BUSINESS.equals(claims.get(IDENTITY_PROVIDER)) ? "bceid_username" : "idir_username";
-        Object value = claims.get(key);
-        return value instanceof String username ? username.trim() : "";
+        boolean business = CspAuthorities.BCEID_BUSINESS.equals(claims.get(IDENTITY_PROVIDER));
+        Object value = claims.get(business ? "bceid_username" : "idir_username");
+        String username = value instanceof String claim ? claim.trim() : "";
+        return username.isEmpty() ? "" : (business ? "BCEID\\" : "IDIR\\") + username.toUpperCase(Locale.ROOT);
     }
 
     /** Maps the token's CSP roles to authorities (see CspAuthorities). */

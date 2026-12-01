@@ -609,7 +609,7 @@ export function R13AdHocReportingPage() {
                 labelText=""
                 hideLabel
                 size="md"
-                placeholder="Name or ID"
+                placeholder="e.g. IDIR\JSAMPLE or BCEID\JSAMPLE"
                 value={filters.invoiceSubmitter}
                 onChange={(e) => set({ invoiceSubmitter: e.target.value })}
               />
@@ -650,7 +650,7 @@ export function R13AdHocReportingPage() {
                 labelText=""
                 hideLabel
                 size="md"
-                placeholder="Approver name"
+                placeholder="e.g. IDIR\JSAMPLE"
                 value={filters.approvedBy}
                 onChange={(e) => set({ approvedBy: e.target.value })}
               />
