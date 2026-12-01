@@ -542,11 +542,6 @@ CREATE TABLE the.csp_submission (
     update_timestamp           DATE
 )
 /
-CREATE TABLE the.electronic_submission (
-    submission_id NUMBER(10),
-    submitted_by  VARCHAR2(30)
-)
-/
 CREATE TABLE the.log_sale_participant (
     log_sale_participant_id NUMBER(18) PRIMARY KEY,
     name                    VARCHAR2(40),
@@ -608,8 +603,6 @@ GRANT SELECT ON the.log_sale_species_group_list TO ${APP_USER}
 GRANT SELECT ON the.v_client_public TO ${APP_USER}
 /
 GRANT SELECT ON the.client_location TO ${APP_USER}
-/
-GRANT SELECT, INSERT, DELETE ON the.electronic_submission TO ${APP_USER}
 /
 GRANT SELECT, INSERT, DELETE ON the.log_sale_participant TO ${APP_USER}
 /

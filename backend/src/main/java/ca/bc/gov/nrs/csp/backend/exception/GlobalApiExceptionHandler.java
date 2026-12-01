@@ -1,5 +1,6 @@
 package ca.bc.gov.nrs.csp.backend.exception;
 
+import ca.bc.gov.nrs.csp.backend.config.UploadSizeConfig;
 import ca.bc.gov.nrs.csp.backend.controller.dto.error.ApiError;
 import jakarta.servlet.http.HttpServletRequest;
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.ValidationErrorResponse;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.util.List;
 import java.util.Locale;
@@ -183,6 +185,16 @@ public class GlobalApiExceptionHandler {
         return ResponseEntity.badRequest().body(new ApiError("DATA_INTEGRITY_ERROR",
                 "The request references data that does not exist or violates a database constraint. "
                         + "Please verify the client numbers, locations, and codes."));
+    }
+
+    // Thrown while parsing the multipart body, before any controller runs.
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiError> handleUploadTooLarge(MaxUploadSizeExceededException ex, HttpServletRequest request) {
+        clearProducibleMediaTypes(request);
+        log.warn("Upload rejected: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
+                .body(new ApiError("FILE_TOO_LARGE",
+                        "File too large (max " + UploadSizeConfig.MAX_UPLOAD_SIZE.toMegabytes() + " MB)."));
     }
 
     @ExceptionHandler({AuthorizationDeniedException.class})

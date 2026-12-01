@@ -71,7 +71,9 @@ type Status =
   // Submit got no reply or a server error, so the save may have committed.
   | 'submit-unconfirmed'
   // Submit was refused with a 4xx, so nothing was saved.
-  | 'submit-refused';
+  | 'submit-refused'
+  // The file was refused before it was read (too large, or a 4xx from parse).
+  | 'upload-refused';
 
 /**
  * The submission metadata fields the user can edit after a file is parsed.
@@ -104,6 +106,10 @@ const fieldsFromSubmission = (s: ParsedSubmission): EditableFields => ({
   submissionClientNumber: s.submissionClientNumber ?? '',
   submissionClientLocnCode: s.submissionClientLocnCode ?? '',
 });
+
+// Matches the backend's UploadSizeConfig, so an oversized file is refused before it is sent.
+const MAX_UPLOAD_MEGABYTES = 11;
+const MAX_UPLOAD_BYTES = MAX_UPLOAD_MEGABYTES * 1024 * 1024;
 
 const EMPTY_TABLE_MESSAGE = 'No data available — upload an XML file to populate this table.';
 
@@ -178,6 +184,7 @@ export function UploadSubmissionPage() {
   const [fileName, setFileName] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>('idle');
   const [submitRefusalMessage, setSubmitRefusalMessage] = useState('');
+  const [uploadRefusalMessage, setUploadRefusalMessage] = useState('');
   const [submission, setSubmission] = useState<ParsedSubmission | null>(null);
   const [fields, setFields] = useState<EditableFields>(EMPTY_FIELDS);
   const [structuralErrors, setStructuralErrors] = useState<ValidationMessageResponse[]>([]);
@@ -254,6 +261,7 @@ export function UploadSubmissionPage() {
     // Submit owns the result from here on: drop any re-validation still in flight
     // so its (older) response can't overwrite the submit outcome.
     revalidateSeq.current += 1;
+    setNotificationVisible(true);
     setStatus('submitting');
     try {
       const result = await submitSubmission(selectedFile, {
@@ -300,6 +308,11 @@ export function UploadSubmissionPage() {
     setSelectedFile(file);
     setFileName(file.name);
     resetResults();
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setUploadRefusalMessage(`File too large (max ${MAX_UPLOAD_MEGABYTES} MB).`);
+      setStatus('upload-refused');
+      return;
+    }
     setStatus('parsing');
 
     // Phase 1 — structural validation + parse (populates the form).
@@ -308,9 +321,13 @@ export function UploadSubmissionPage() {
       parsed = await parseSubmission(file);
     } catch (error) {
       const body = submissionErrorBody<SubmissionParseResponse>(error);
+      const httpStatus = (error as { response?: { status?: number } })?.response?.status;
       if (body) {
         setStructuralErrors(body.errors);
         setStatus('structural-error');
+      } else if (httpStatus !== undefined && httpStatus < 500) {
+        setUploadRefusalMessage(extractApiErrorMessage(error));
+        setStatus('upload-refused');
       } else {
         setStatus('network-error');
       }
@@ -603,6 +620,17 @@ export function UploadSubmissionPage() {
     />
   );
 
+  const renderUploadRefused = () => (
+    <InlineNotification
+      kind="error"
+      lowContrast
+      title="Upload failed."
+      subtitle={uploadRefusalMessage}
+      onClose={() => setNotificationVisible(false)}
+      className="upload-submission-page__notification"
+    />
+  );
+
   // The save may have committed without a confirmation, so point to History rather than a retry.
   const renderSubmitUnconfirmed = () => (
     <ActionableNotification
@@ -732,9 +760,12 @@ export function UploadSubmissionPage() {
   );
 
   const renderStatus = () => {
-    if (status === 'network-error') return renderNetworkError();
+    // Carbon keeps a closed banner closed, so closing unmounts it and the next upload or submit mounts a new one.
+    const dismissed = !notificationVisible;
+    if (status === 'network-error') return dismissed ? null : renderNetworkError();
+    if (status === 'upload-refused') return dismissed ? null : renderUploadRefused();
     if (status === 'submit-unconfirmed') return renderSubmitUnconfirmed();
-    if (status === 'submit-refused') return renderSubmitRefused();
+    if (status === 'submit-refused') return dismissed ? null : renderSubmitRefused();
     if (status === 'structural-error') return renderStructuralError();
     if (status === 'done' && businessResult) return renderBusinessResult();
     if (status === 'idle' && notificationVisible) return renderIdle();
