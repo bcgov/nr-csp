@@ -96,6 +96,8 @@ class JwtServiceTest {
         assertThrows(JwtException.class, () -> service.extractAllClaims(jwt));
         String blank = tokenWith("idir_username", "  ");
         assertThrows(JwtException.class, () -> service.extractAllClaims(blank));
+        String emSpace = tokenWith("idir_username", "\u2003");
+        assertThrows(JwtException.class, () -> service.extractAllClaims(emSpace));
     }
     @Test void mapsOnlyExactCspStaffRoles() {
         assertEquals(List.of("ADMIN", "VIEW"), authorities(tokenWith("client_roles", List.of(

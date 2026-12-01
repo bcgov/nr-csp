@@ -606,7 +606,7 @@ export function R13AdHocReportingPage() {
             >
               <TextInput
                 id="invoice-submitter"
-                labelText=""
+                labelText="Invoice submitter"
                 hideLabel
                 size="md"
                 placeholder="e.g. IDIR\JSAMPLE or BCEID\JSAMPLE"
@@ -647,7 +647,7 @@ export function R13AdHocReportingPage() {
             >
               <TextInput
                 id="approved-by"
-                labelText=""
+                labelText="Approved by"
                 hideLabel
                 size="md"
                 placeholder="e.g. IDIR\JSAMPLE"

@@ -77,7 +77,8 @@ public class JwtService {
     private String auditUsername(Claims claims) {
         boolean business = CspAuthorities.BCEID_BUSINESS.equals(claims.get(IDENTITY_PROVIDER));
         Object value = claims.get(business ? "bceid_username" : "idir_username");
-        String username = value instanceof String claim ? claim.trim() : "";
+        // strip(), not trim(): a username of only Unicode spaces must stay blank, not gain a prefix.
+        String username = value instanceof String claim ? claim.strip() : "";
         return username.isEmpty() ? "" : (business ? "BCEID\\" : "IDIR\\") + username.toUpperCase(Locale.ROOT);
     }
 
