@@ -925,6 +925,128 @@ class CspSubmissionControllerTest {
         verify(persistenceService, never()).persist(any(), any(), any());
     }
 
+    // ---------- submitter telephone (legacy TelephoneNumberType: exactly 10 digits) ----------
+
+    private static byte[] esfWithTelephone(String telephone) {
+        return ("""
+                <esf:ESFSubmission xmlns:esf="http://www.for.gov.bc.ca/schema/esf">
+                  <esf:submissionMetadata>
+                    <esf:emailAddress>mailto:jane.doe@example.com</esf:emailAddress>
+                    <esf:telephoneNumber>%s</esf:telephoneNumber>
+                  </esf:submissionMetadata>
+                </esf:ESFSubmission>""").formatted(telephone).getBytes();
+    }
+
+    @Test
+    void business_envelopeTelephoneNotTenDigits_failsOnTheSubmission() throws Exception {
+        // First preview: no telephone field is sent, so the envelope's value is checked.
+        messageSource.addMessage("submission.telephone.pattern.error", Locale.getDefault(),
+                "Telephone Number must be 10 digits.");
+        givenParsedSubmission();
+        given(validationService.validateBusiness(any(CSPSubmissionType.class))).willReturn(SubmissionValidationResult.ok());
+
+        mockMvc.perform(multipart("/api/submissions/validate/business")
+                        .file(file("submission.xml", esfWithTelephone("250-555-1234"))))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.valid").value(false))
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.errors[0].messageKey").value("submission.telephone.pattern.error"))
+                .andExpect(jsonPath("$.errors[0].type").value("ERROR"))
+                .andExpect(jsonPath("$.errors[0].message").value("submission: Telephone Number must be 10 digits."));
+    }
+
+    @Test
+    void business_envelopeTelephoneOfTenDigits_passes() throws Exception {
+        givenParsedSubmission();
+        given(validationService.validateBusiness(any(CSPSubmissionType.class))).willReturn(SubmissionValidationResult.ok());
+
+        mockMvc.perform(multipart("/api/submissions/validate/business")
+                        .file(file("submission.xml", esfWithTelephone("2505551234"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(true));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2505551234", " 2505551234 ", ""})
+    void business_editedTelephone_isCheckedInsteadOfTheEnvelope(String telephone) throws Exception {
+        // A corrected (or cleared) form value wins over the envelope's bad one.
+        givenParsedSubmission();
+        given(validationService.validateBusiness(any(CSPSubmissionType.class))).willReturn(SubmissionValidationResult.ok());
+
+        mockMvc.perform(multipart("/api/submissions/validate/business")
+                        .file(file("submission.xml", esfWithTelephone("250-555-1234")))
+                        .param("telephone", telephone))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(true));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"250-555-1234", "250 555 1234", "(250)5551234", "250555123", "25055512345", "250555123x"})
+    void business_editedTelephoneNotTenDigits_fails(String telephone) throws Exception {
+        givenParsedSubmission();
+        given(validationService.validateBusiness(any(CSPSubmissionType.class))).willReturn(SubmissionValidationResult.ok());
+
+        mockMvc.perform(multipart("/api/submissions/validate/business")
+                        .file(file("submission.xml", "<csp:CSPSubmission/>".getBytes()))
+                        .param("telephone", telephone))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.errors[0].messageKey").value("submission.telephone.pattern.error"));
+    }
+
+    @Test
+    void business_badTelephone_isReportedAlongsideTheRuleErrors() throws Exception {
+        givenParsedSubmission();
+        SubmissionValidationResult failed = SubmissionValidationResult.failed(List.of(
+                SubmissionValidationError.error("invoice #1 (INV-1)", "invoice.fob.required.error", new Object[0])));
+        given(validationService.validateBusiness(any(CSPSubmissionType.class))).willReturn(failed);
+
+        mockMvc.perform(multipart("/api/submissions/validate/business")
+                        .file(file("submission.xml", "<csp:CSPSubmission/>".getBytes()))
+                        .param("telephone", "250-555-1234"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.errors.length()").value(2))
+                .andExpect(jsonPath("$.errors[0].messageKey").value("submission.telephone.pattern.error"))
+                .andExpect(jsonPath("$.errors[1].messageKey").value("invoice.fob.required.error"));
+    }
+
+    @Test
+    void submit_telephoneNotTenDigits_returns422AndDoesNotPersist() throws Exception {
+        // Would otherwise fail the SUBMITTER_PHONE VARCHAR2(10) insert with ORA-12899.
+        given(validationService.parse(any())).willReturn(
+                new StructuralValidationService.ValidationOutcome(
+                        SubmissionValidationResult.ok(), sampleSubmission()));
+        given(validationService.validateBusiness(any(CSPSubmissionType.class))).willReturn(SubmissionValidationResult.ok());
+
+        mockMvc.perform(multipart("/api/submissions/submit")
+                        .file(file("submission.xml", esfWithTelephone("2505551234")))
+                        .param("telephone", "250-555-1234"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.valid").value(false))
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.submissionId").value(nullValue()))
+                .andExpect(jsonPath("$.errors[0].messageKey").value("submission.telephone.pattern.error"));
+
+        verify(persistenceService, never()).persist(any(), any(), any());
+    }
+
+    @Test
+    void submit_envelopeTelephoneCorrectedOnTheForm_persistsTheFormValue() throws Exception {
+        given(validationService.parse(any())).willReturn(
+                new StructuralValidationService.ValidationOutcome(
+                        SubmissionValidationResult.ok(), sampleSubmission()));
+        given(validationService.validateBusiness(any(CSPSubmissionType.class))).willReturn(SubmissionValidationResult.ok());
+        given(persistenceService.persist(any(), any(), any())).willReturn(persisted(13L));
+
+        mockMvc.perform(multipart("/api/submissions/submit")
+                        .file(file("submission.xml", esfWithTelephone("250-555-1234")))
+                        .param("email", "jane.doe@example.com")
+                        .param("telephone", " 2505551234 "))
+                .andExpect(status().isOk());
+
+        verify(persistenceService).persist(any(), eq("jane.doe@example.com"), eq("2505551234"));
+    }
+
     @Test
     void submit_structuralInvalid_returns422AndDoesNotValidateOrPersist() throws Exception {
         messageSource.addMessage("FORMAT_UNRECOGNIZED", Locale.getDefault(), "could not detect format");

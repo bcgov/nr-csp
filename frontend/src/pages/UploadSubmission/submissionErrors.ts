@@ -147,6 +147,7 @@ const SUBMISSION_KEY_TO_FIELD: Record<string, string[]> = {
   'invoice.submitter.client.location.invalid.error': ['submissionClientNumber', 'submissionClientLocnCode'],
   // The API's 403 for a client the submitter does not hold.
   'submission.client.not.authorized.error': ['submissionClientNumber'],
+  'submission.telephone.pattern.error': ['telephone'],
 };
 
 /** The result of attributing every validation message to a row / field / form. */

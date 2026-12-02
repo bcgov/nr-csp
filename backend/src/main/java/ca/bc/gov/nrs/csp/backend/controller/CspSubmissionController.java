@@ -38,6 +38,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 /**
  * CSP XML submission intake endpoints. Read-only: they parse/validate the
@@ -75,6 +76,7 @@ public class CspSubmissionController implements CspSubmissionApi {
     private static final String MSG_UPLOAD_MISSING = "file part 'file' is missing or empty";
     private static final String MSG_UPLOAD_UNREADABLE = "uploaded file could not be read";
     private static final String LOG_UPLOAD_UNREADABLE = "Could not read uploaded submission file: {}";
+    private static final Pattern TELEPHONE_PATTERN = Pattern.compile("[0-9]{10}");
 
     private final SubmissionValidationService validationService;
     private final SubmissionEnvelopeStripper envelopeStripper;
@@ -103,7 +105,7 @@ public class CspSubmissionController implements CspSubmissionApi {
     @PreAuthorize("@permissionService.hasPermission(authentication, 'submissionUpload')")
     public ResponseEntity<SubmissionValidationResponse> validateBusiness(MultipartFile file,
             String submissionClientNumber, String submissionClientLocnCode,
-            String monthComplete, String sellerSubmission) {
+            String monthComplete, String sellerSubmission, String telephone) {
         // Do not log user-controlled values (e.g. the original filename) — they
         // can carry forged/injected log content. Log only safe, derived facts.
         log.info("POST /api/submissions/validate/business received file part: present={} size={}",
@@ -141,7 +143,10 @@ public class CspSubmissionController implements CspSubmissionApi {
                     false, CODE_CLIENT_NOT_AUTHORIZED, MSG_CLIENT_NOT_AUTHORIZED, List.of(), List.of(), scopeErrors));
         }
 
-        SubmissionValidationResult result = validationService.validateBusiness(submission);
+        // The first preview sends no telephone, so check the one the file carries.
+        String effectiveTelephone = telephone != null ? telephone : envelopeStripper.extractMetadata(xml).telephone();
+        SubmissionValidationResult result =
+                withTelephoneCheck(validationService.validateBusiness(submission), effectiveTelephone);
         HttpStatus status = result.valid() ? HttpStatus.OK : HttpStatus.UNPROCESSABLE_ENTITY;
         return ResponseEntity.status(status).body(toResponse(result));
     }
@@ -237,7 +242,7 @@ public class CspSubmissionController implements CspSubmissionApi {
         // Gate on business validation: only a fully accepted submission (no rejected
         // invoices) is persisted. Legacy saved the valid invoices of a mixed file; modern
         // refuses the whole file, so the verdict says nothing was saved, as the preview does.
-        SubmissionValidationResult result = validationService.validateBusiness(submission);
+        SubmissionValidationResult result = withTelephoneCheck(validationService.validateBusiness(submission), telephone);
         List<String> rejected = result.acceptance().rejected();
         if (!result.valid() || !rejected.isEmpty()) {
             List<ValidationMessageResponse> messages = result.errors().stream()
@@ -326,6 +331,21 @@ public class CspSubmissionController implements CspSubmissionApi {
         }
         log.warn("Submission refused: {} client(s) on it are not the caller's forest clients", refused.size());
         return refused.stream().map(this::toMessageResponse).toList();
+    }
+
+    /**
+     * Fails the verdict when the telephone is not blank and not 10 digits. Legacy ESF enforced
+     * this schema rule (mof-simpleTypes.xsd TelephoneNumberType), and SUBMITTER_PHONE is VARCHAR2(10).
+     */
+    private static SubmissionValidationResult withTelephoneCheck(SubmissionValidationResult result, String telephone) {
+        if (!hasText(telephone) || TELEPHONE_PATTERN.matcher(telephone.trim()).matches()) {
+            return result;
+        }
+        List<SubmissionValidationError> errors = new ArrayList<>();
+        errors.add(SubmissionValidationError.error(
+                "submission", "submission.telephone.pattern.error", new Object[0]));
+        errors.addAll(result.errors());
+        return new SubmissionValidationResult(false, List.copyOf(errors), result.acceptance());
     }
 
     private static boolean hasText(String s) {
