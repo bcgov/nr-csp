@@ -99,26 +99,24 @@ const buildFormData = (file: File): FormData => {
  * The editable submission metadata the business rules actually depend on. Sent
  * alongside the file so the backend overlays it on the parsed document before
  * validating — which is what lets the form re-validate an edited field without
- * re-uploading. A blank value leaves the parsed value in place.
+ * re-uploading. A blank value leaves the parsed value in place, except telephone,
+ * where blank means no telephone.
  */
 export interface SubmissionMetadataEdits {
   submissionClientNumber: string;
   submissionClientLocnCode: string;
   monthComplete: string;
   sellerSubmission: string;
+  telephone: string;
 }
 
 /**
- * The submission metadata the user can edit before submitting. Sent alongside the
- * file so the backend overrides the parsed values before validating and saving.
- * Email/telephone originate in the ESF envelope but are editable on the form and
- * are persisted on the submission, so they are sent too; a blank value lets the
- * backend fall back to the parsed envelope value. No business rule reads them, so
- * they are not part of {@link SubmissionMetadataEdits}.
+ * The submission metadata the user can edit before submitting. Email comes from
+ * the ESF envelope and is persisted, but nothing validates it, so only Submit
+ * sends it. A blank value is saved as no email.
  */
 export interface SubmissionEdits extends SubmissionMetadataEdits {
   email: string;
-  telephone: string;
 }
 
 /** Appends the business-relevant metadata edits as multipart form fields. */
@@ -127,6 +125,7 @@ const appendMetadataEdits = (form: FormData, edits: SubmissionMetadataEdits): vo
   form.append('submissionClientLocnCode', edits.submissionClientLocnCode);
   form.append('monthComplete', edits.monthComplete);
   form.append('sellerSubmission', edits.sellerSubmission);
+  form.append('telephone', edits.telephone);
 };
 
 /**
@@ -165,7 +164,6 @@ export const submitSubmission = (file: File, edits: SubmissionEdits): Promise<Su
   const form = buildFormData(file);
   appendMetadataEdits(form, edits);
   form.append('email', edits.email);
-  form.append('telephone', edits.telephone);
   return apiClient.post<SubmissionSubmitResponse>('/submissions/submit', form).then(({ data }) => data);
 };
 

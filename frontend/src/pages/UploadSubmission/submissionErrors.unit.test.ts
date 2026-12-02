@@ -205,6 +205,14 @@ describe('mapSubmissionIssues', () => {
     expect(result.hasErrors).toBe(true);
   });
 
+  it('routes the telephone format error to the Telephone Number field', () => {
+    const clean = 'Telephone Number must be 10 digits, starting with the area code, with no spaces or dashes.';
+    const result = mapSubmissionIssues([msg('submission.telephone.pattern.error', `submission: ${clean}`)]);
+    expect(result.submissionFields.telephone).toEqual([{ message: clean, type: 'ERROR' }]);
+    expect(result.formIssues).toEqual([]);
+    expect(result.hasErrors).toBe(true);
+  });
+
   it('routes an unmapped submission-level key to formIssues', () => {
     const result = mapSubmissionIssues([msg('some.other.submission.error', 'submission: Something went wrong.')]);
     expect(result.formIssues).toEqual([{ message: 'Something went wrong.', type: 'ERROR' }]);

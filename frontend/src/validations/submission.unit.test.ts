@@ -7,6 +7,7 @@ const valid = (): SubmissionMetadataValues => ({
   submissionClientLocnCode: '00',
   monthComplete: 'N',
   sellerSubmission: 'Y',
+  telephone: '2505551234',
 });
 
 const keys = (result: ReturnType<typeof validateSubmissionMetadata>): string[] =>
@@ -127,12 +128,30 @@ describe('validateSubmissionMetadata', () => {
     });
   });
 
+  describe('telephone (optional, ^\\d{10}$)', () => {
+    it.each(['', '   ', '2505551234', ' 2505551234 '])('accepts %j', (telephone) => {
+      expect(keys(validateSubmissionMetadata({ ...valid(), telephone }))).toEqual([]);
+    });
+
+    it.each(['250-555-1234', '250 555 1234', '(250)5551234', '250555123', '25055512345', '250555123x'])(
+      'pattern error for %j',
+      (telephone) => {
+        const result = validateSubmissionMetadata({ ...valid(), telephone });
+        expect(keys(result)).toEqual(['submission.client.telephone.pattern.error']);
+        expect(result.messages[0].message).toBe(
+          'Telephone Number must be 10 digits, starting with the area code, with no spaces or dashes. For example: 6045542233.',
+        );
+      },
+    );
+  });
+
   it('reports errors for every invalid field at once', () => {
     const result = validateSubmissionMetadata({
       submissionClientNumber: '',
       submissionClientLocnCode: 'ab',
       monthComplete: '',
       sellerSubmission: 'zz',
+      telephone: '250-555-1234',
     });
     expect(result.hasErrors()).toBe(true);
     expect(keys(result)).toEqual([
@@ -140,6 +159,7 @@ describe('validateSubmissionMetadata', () => {
       'submission.client.locationcode.pattern.error',
       'submission.client.monthcomplete.required.error',
       'submission.client.sellersubmission.pattern.error',
+      'submission.client.telephone.pattern.error',
     ]);
   });
 });

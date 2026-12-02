@@ -335,7 +335,7 @@ const PARSED_UPLOAD = {
   errors: [],
   submission: {
     email: 'jordan.sample@example.com',
-    telephone: '250-555-0100',
+    telephone: '2505550100',
     monthComplete: 'N',
     sellerSubmission: 'Y',
     submissionClientNumber: OWN_CLIENT,
@@ -414,7 +414,7 @@ const SUBMISSION_DETAIL = {
   clientName: 'EXAMPLE FORESTRY LTD.',
   clientLocnCode: '00',
   email: 'jordan.sample@example.com',
-  telephone: '250-555-0100',
+  telephone: '2505550100',
   monthComplete: 'N',
   sellerSubmission: 'Y',
   adminComment: null,

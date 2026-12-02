@@ -60,6 +60,19 @@ describe('cspSubmission endpoint fetchers', () => {
     expect(apiClient.post).toHaveBeenCalledWith('/submissions/validate/business', expect.any(FormData));
     const form = vi.mocked(apiClient.post).mock.calls[0][1] as FormData;
     expect(form.get('file')).toBe(file);
+    // The first preview sends no edits, so the backend checks the file's own values.
+    expect(form.has('telephone')).toBe(false);
+  });
+
+  it('validateSubmissionBusiness sends the edited metadata, telephone included, but not the email', async () => {
+    vi.mocked(apiClient.post).mockResolvedValue({ data: {} });
+
+    await validateSubmissionBusiness(makeFile(), EDITS);
+
+    const form = vi.mocked(apiClient.post).mock.calls[0][1] as FormData;
+    expect(form.get('submissionClientNumber')).toBe(EDITS.submissionClientNumber);
+    expect(form.get('telephone')).toBe(EDITS.telephone);
+    expect(form.has('email')).toBe(false);
   });
 
   it('submitSubmission POSTs the file plus edit fields as FormData to /submissions/submit', async () => {

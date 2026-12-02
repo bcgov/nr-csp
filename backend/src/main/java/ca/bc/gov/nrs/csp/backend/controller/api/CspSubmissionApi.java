@@ -55,11 +55,13 @@ public interface CspSubmissionApi {
     @Operation(summary = "Business-rule validation",
             description = "Accepts the same multipart file part named 'file', plus the user's editable "
                     + "submission metadata (submissionClientNumber, submissionClientLocnCode, "
-                    + "monthComplete, sellerSubmission) as optional form fields. Parses the submission "
+                    + "monthComplete, sellerSubmission, telephone) as optional form fields. Parses the submission "
                     + "(structural validation runs first because the rules operate on the parsed "
                     + "document), overlays any supplied metadata field onto the parsed tree, then "
                     + "applies the CSP business rules — so the caller can re-validate after the user "
-                    + "corrects an editable field without re-uploading the file. Returns 200 with "
+                    + "corrects an editable field without re-uploading the file. The telephone must be "
+                    + "blank or 10 digits; when the field is omitted, the ESF envelope's value is checked. "
+                    + "Returns 200 with "
                     + "valid=true when accepted (including any non-blocking warnings), or 422 with the "
                     + "rule violations. If the XML fails to parse, the structural errors are returned "
                     + "(422), since business rules cannot run on an unparseable document.")
@@ -75,7 +77,8 @@ public interface CspSubmissionApi {
             @RequestParam(value = "submissionClientNumber", required = false) String submissionClientNumber,
             @RequestParam(value = "submissionClientLocnCode", required = false) String submissionClientLocnCode,
             @RequestParam(value = "monthComplete", required = false) String monthComplete,
-            @RequestParam(value = "sellerSubmission", required = false) String sellerSubmission);
+            @RequestParam(value = "sellerSubmission", required = false) String sellerSubmission,
+            @RequestParam(value = "telephone", required = false) String telephone);
 
     @Operation(summary = "Submit: business-validate and persist the submission",
             description = "Accepts the multipart file part named 'file' plus the user's editable "
@@ -83,8 +86,9 @@ public interface CspSubmissionApi {
                     + "monthComplete, sellerSubmission, email, telephone) as optional form fields. Any "
                     + "field supplied overrides the parsed value before business validation runs, so the "
                     + "submission is validated and persisted exactly as edited. The submitter's email and "
-                    + "telephone are persisted on the csp_submission row; a blank field falls back to the "
-                    + "value parsed from the ESF envelope. Only when the submission is fully accepted (no "
+                    + "telephone are persisted on the csp_submission row; a blank field is saved as no value. "
+                    + "A telephone that is not blank or 10 digits fails validation. Only when the submission "
+                    + "is fully accepted (no "
                     + "rejected invoices) is it saved — a csp_submission row plus one invoice per parsed "
                     + "invoice with its line items — and the new submissionId returned. If any invoice is "
                     + "rejected the submission is NOT saved and the validation messages are returned (422).")
