@@ -16,7 +16,11 @@ vi.mock('@/context/auth/useAuth', () => ({ useAuth: vi.fn() }));
 // Stands in for the header's menu button.
 function MenuButton() {
   const { isSideNavExpanded, toggleSideNav } = useLayout();
-  return <button onClick={toggleSideNav}>{isSideNavExpanded ? 'Close menu' : 'Open menu'}</button>;
+  return (
+    <button id="navigation-toggle" onClick={toggleSideNav}>
+      {isSideNavExpanded ? 'Close menu' : 'Open menu'}
+    </button>
+  );
 }
 
 function CurrentPath() {
@@ -209,12 +213,39 @@ describe('LayoutSideNav', () => {
     expect(submissions).not.toHaveAttribute('aria-describedby');
   });
 
-  it('closes the expanded rail after a destination on a narrow screen', () => {
+  const arrangeNarrowScreen = () =>
     vi.spyOn(window, 'matchMedia').mockReturnValue({
       matches: true,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
     } as unknown as MediaQueryList);
+
+  it('closes the narrow-screen drawer on Escape, after an open group has closed', () => {
+    arrangeNarrowScreen();
+    arrange(ROUTES.SEARCH);
+    const sideNav = document.getElementById('side-navigation');
+    const toggle = screen.getByRole('button', { name: 'Open menu' });
+    fireEvent.click(toggle);
+    fireEvent.click(group('Reports'));
+
+    const report = screen.getByRole('link', { name: 'R07 - Reconciliation' });
+    fireEvent.keyDown(report, { key: 'Escape' });
+    expect(group('Reports')).toHaveAttribute('aria-expanded', 'false');
+    expect(sideNav).not.toHaveClass('is-collapsed');
+
+    fireEvent.keyDown(screen.getByRole('link', { name: 'Inbox' }), { key: 'Escape' });
+    expect(sideNav).toHaveClass('is-collapsed');
+    expect(toggle).toHaveFocus();
+  });
+
+  it('keeps the menu open on Escape on a wide screen', () => {
+    arrange(ROUTES.SEARCH);
+    fireEvent.keyDown(screen.getByRole('link', { name: 'Inbox' }), { key: 'Escape' });
+    expect(document.getElementById('side-navigation')).not.toHaveClass('is-collapsed');
+  });
+
+  it('closes the expanded rail after a destination on a narrow screen', () => {
+    arrangeNarrowScreen();
     arrange(ROUTES.SEARCH);
     const sideNav = document.getElementById('side-navigation');
     expect(sideNav).toHaveClass('is-collapsed');

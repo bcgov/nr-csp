@@ -13,13 +13,13 @@ import { userManualsForRoles } from '@/utils/support';
 import { SideNavigationGroup } from './SideNavigationGroup';
 import { SideNavigationTooltip } from './SideNavigationTooltip';
 
-import type { MouseEvent } from 'react';
+import type { KeyboardEvent, MouseEvent } from 'react';
 
 import './index.scss';
 
 /** The LEXIS side nav: full width, or collapsed to an icon rail by the header's menu button. */
 export function LayoutSideNav() {
-  const { isSideNavExpanded, expandSideNav, closeMobileSideNav } = useLayout();
+  const { isSideNavExpanded, isNarrowViewport, expandSideNav, closeMobileSideNav } = useLayout();
   const { pathname } = useLocation();
   const { user } = useAuth();
   const isCollapsed = !isSideNavExpanded;
@@ -52,8 +52,19 @@ export function LayoutSideNav() {
     if (!isModifiedClick(event)) closeMobileSideNav();
   };
 
+  // The narrow-screen drawer closes on Escape once an open group or tooltip has had its turn.
+  const closeDrawerOnEscape = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Escape' || !isNarrowViewport || !isSideNavExpanded) return;
+    closeMobileSideNav();
+    document.getElementById('navigation-toggle')?.focus();
+  };
+
   return (
-    <div id="side-navigation" className={`cds--side-nav csp-side-nav${isCollapsed ? ' is-collapsed' : ''}`}>
+    <div
+      id="side-navigation"
+      className={`cds--side-nav csp-side-nav${isCollapsed ? ' is-collapsed' : ''}`}
+      onKeyDown={closeDrawerOnEscape}
+    >
       <nav className="csp-side-nav__navigation" aria-label="Side navigation">
         <SideNavItems className="csp-side-nav__items" isSideNavExpanded={isSideNavExpanded}>
           {navItems.map((item) => {

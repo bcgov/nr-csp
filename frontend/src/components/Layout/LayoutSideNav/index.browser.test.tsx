@@ -1,3 +1,4 @@
+import { ChartColumn, Search } from '@carbon/icons-react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, it, expect, vi } from 'vitest';
@@ -16,8 +17,12 @@ vi.mock('@/context/auth/useAuth', () => ({
 // still be real routes: the side nav shows only what the user may open).
 vi.mock('@/routes/navigation', () => ({
   NAVIGATION_ITEMS: [
-    { name: 'Dashboard', path: '/search' },
-    { name: 'Reports', children: [{ name: 'R06 Printout', path: '/reports/r06-invoice-print-out' }] },
+    { name: 'Dashboard', path: '/search', icon: Search },
+    {
+      name: 'Reports',
+      icon: ChartColumn,
+      children: [{ name: 'R06 Printout', path: '/reports/r06-invoice-print-out' }],
+    },
   ],
 }));
 

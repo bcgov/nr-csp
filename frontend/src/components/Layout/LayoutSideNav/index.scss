@@ -114,9 +114,14 @@
 }
 
 // Support: a divider, a small heading, then the manual downloads, pinned below the menu.
+// At most half the height, so on a short or zoomed screen several manuals can't squeeze out the menu.
 .csp-side-nav__utility {
   flex: 0 0 auto;
+  max-block-size: 50%;
   padding-block-end: $spacing-03;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
 
   &::before {
     display: block;

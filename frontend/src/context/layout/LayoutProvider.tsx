@@ -53,6 +53,7 @@ export function LayoutProvider({ children }: { children: ReactNode }) {
     <LayoutContext.Provider
       value={{
         isSideNavExpanded,
+        isNarrowViewport,
         toggleSideNav: () => setSideNavExpanded(!isSideNavExpanded),
         expandSideNav: () => setSideNavExpanded(true),
         closeMobileSideNav: () => setIsNarrowSideNavExpanded(false),

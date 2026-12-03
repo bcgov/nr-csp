@@ -20,6 +20,7 @@ describe('useLayout', () => {
   it('returns context value when inside provider', () => {
     const value = {
       isSideNavExpanded: true,
+      isNarrowViewport: false,
       toggleSideNav: vi.fn(),
       expandSideNav: vi.fn(),
       closeMobileSideNav: vi.fn(),
