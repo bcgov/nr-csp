@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -97,11 +97,11 @@ describe('LayoutSideNav', () => {
     expect(screen.getByText('Submissions')).toBeInTheDocument();
   });
 
-  it('offers the manual for each role under Support, as a download', () => {
+  it('offers the manual for each role under Support below the menu, as a download', () => {
     arrange(ROUTES.SEARCH, ['APPROVE', 'VIEW']);
-    expect(screen.getByRole('button', { name: 'Support' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Support' })).not.toBeInTheDocument();
 
-    const manuals = screen.getAllByRole('link', { name: /^User manual/ });
+    const manuals = within(screen.getByRole('group', { name: 'Support' })).getAllByRole('link');
     expect(manuals.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
       ['User manual (Approver)', '/manuals/CSP-Approver-User-Manual.pdf'],
       ['User manual (Viewer)', '/manuals/CSP-Viewer-User-Manual.pdf'],
@@ -109,22 +109,10 @@ describe('LayoutSideNav', () => {
     manuals.forEach((link) => expect(link).toHaveAttribute('download'));
   });
 
-  it('returns focus to Support on Escape from a manual link, without closing the menu', () => {
-    arrange(ROUTES.SEARCH, ['APPROVE']);
-    const support = screen.getByRole('button', { name: 'Support' });
-    fireEvent.click(support);
-    const link = screen.getByRole('link', { name: 'User manual' });
-    link.focus();
-
-    fireEvent.keyDown(link, { key: 'Escape' });
-
-    expect(document.activeElement).toBe(support);
-    expect(vi.mocked(useLayout).mock.results[0].value.toggleSideNav).not.toHaveBeenCalled();
-  });
-
   it('shows nothing to a user without a CSP role', () => {
     arrange('/', []);
 
     expect(screen.queryAllByRole('link')).toHaveLength(0);
+    expect(screen.queryByRole('group', { name: 'Support' })).not.toBeInTheDocument();
   });
 });

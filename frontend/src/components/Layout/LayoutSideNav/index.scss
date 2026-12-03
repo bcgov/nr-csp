@@ -1,3 +1,7 @@
+@use '@carbon/react/scss/spacing' as *;
+@use '@carbon/react/scss/type' as type;
+@use '@carbon/react/scss/theme' as theme;
+
 #side-navigation[hidden] {
   display: none;
 }
@@ -8,4 +12,25 @@
 
 .cds--side-nav a[aria-current='page'] .cds--side-nav__link-text {
   font-weight: 700;
+}
+
+// The menu list grows to fill the side nav, so this block sits at its bottom.
+.side-nav-support {
+  padding-block-end: $spacing-03;
+
+  &::before {
+    display: block;
+    margin: $spacing-03 $spacing-05;
+    block-size: 1px;
+    background-color: theme.$border-subtle-01;
+    content: '';
+  }
+}
+
+.side-nav-support__heading {
+  @include type.type-style('label-01');
+
+  margin: 0;
+  padding: $spacing-02 $spacing-05 0;
+  color: theme.$text-secondary;
 }

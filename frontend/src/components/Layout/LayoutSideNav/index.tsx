@@ -1,4 +1,4 @@
-import { Help } from '@carbon/icons-react';
+import { DocumentPdf } from '@carbon/icons-react';
 import { SideNav, SideNavItems, SideNavLink, SideNavMenu, SideNavMenuItem } from '@carbon/react';
 import { Link, matchPath, useLocation } from 'react-router';
 
@@ -90,16 +90,22 @@ export function LayoutSideNav() {
             </SideNavLink>
           );
         })}
-        {userManuals.length > 0 && (
-          <SideNavMenu title="Support" renderIcon={Help} onKeyDown={returnFocusToGroup}>
-            {userManuals.map((userManual) => (
-              <SideNavMenuItem key={userManual.href} href={userManual.href} download>
-                {userManual.label}
-              </SideNavMenuItem>
-            ))}
-          </SideNavMenu>
-        )}
       </SideNavItems>
+      {/* Downloads, not destinations: pinned below the menu as in LEXIS, never inside a group. */}
+      {userManuals.length > 0 && (
+        <div className="side-nav-support" role="group" aria-labelledby="side-nav-support-heading">
+          <p id="side-nav-support-heading" className="side-nav-support__heading" aria-hidden="true">
+            Support
+          </p>
+          <ul>
+            {userManuals.map((userManual) => (
+              <SideNavLink key={userManual.href} href={userManual.href} download renderIcon={DocumentPdf}>
+                {userManual.label}
+              </SideNavLink>
+            ))}
+          </ul>
+        </div>
+      )}
     </SideNav>
   );
 }

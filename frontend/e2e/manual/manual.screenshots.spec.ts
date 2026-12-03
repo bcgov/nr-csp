@@ -136,7 +136,6 @@ const SHOTS: Shot[] = [
     scenario: 'industry',
     route: '/upload-submission',
     ready: (page) => heading(page, 'CSP Submission'),
-    steps: (page) => openMenuGroups(page, 'Support'),
   },
   {
     edition: 'industry',
@@ -194,7 +193,7 @@ const SHOTS: Shot[] = [
     scenario: 'ministry',
     route: '/search',
     ready: (page) => heading(page, 'Invoice search'),
-    steps: (page) => openMenuGroups(page, 'Table maintenance', 'Submissions', 'Support'),
+    steps: (page) => openMenuGroups(page, 'Table maintenance', 'Submissions'),
   },
   {
     edition: 'ministry',

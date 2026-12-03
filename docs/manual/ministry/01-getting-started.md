@@ -15,7 +15,6 @@ screen.
 | **Table maintenance** | The flat price conversion and sort code tables. See [Table maintenance](05-table-maintenance.md). | <!-- roles: admin, approver, viewer -->
 | **Reports** | Run reports R06 to R13. See [Reports](06-reports.md). | <!-- roles: admin, approver, viewer -->
 | **Submissions** | Upload an XML file and see Submission History. See [Submissions](07-submissions.md). | <!-- roles: admin, approver, viewer -->
-| **Support › User manual** | Download this manual. |
 
 ## Common tasks
 
@@ -36,10 +35,15 @@ button. Ask the CSP application administrator for a role.
 
 ### Find your way around
 
-The menu on the left lists the screens your role can use. Select a group,
-such as **Support**, to open it. The button at the top left hides and shows
-the menu. Select **CSP Coast Selling Price System** in the header to return
-to **Invoice search**.
+The menu on the left lists the screens your role can use.
+<!-- roles: admin, approver, viewer -->
+Select a group, such as **Reports**, to open it.
+<!-- /roles -->
+The button at the top left hides and shows the menu. Select **CSP Coast
+Selling Price System** in the header to return to **Invoice search**.
+
+Under **Support**, at the bottom of the menu, **User manual** downloads this
+manual. If you have more than one role, there is a manual for each.
 
 ![The menu with its groups open](images/01-home.png)
 
