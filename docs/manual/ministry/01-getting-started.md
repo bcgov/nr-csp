@@ -39,8 +39,10 @@ The menu on the left lists the screens your role can use.
 <!-- roles: admin, approver, viewer -->
 Select a group, such as **Reports**, to open it.
 <!-- /roles -->
-The button at the top left hides and shows the menu. Select **CSP Coast
-Selling Price System** in the header to return to **Invoice search**.
+The menu button at the top left collapses the menu to icons or opens it
+again; point to an icon to see its name. CSP remembers your choice in this
+browser. Select **CSP Coast Selling Price System** in the header to return to
+**Invoice search**.
 
 Under **Support**, at the bottom of the menu, **User manual** downloads this
 manual. If you have more than one role, there is a manual for each.

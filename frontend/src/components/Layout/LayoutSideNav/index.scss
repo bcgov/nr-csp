@@ -2,20 +2,120 @@
 @use '@carbon/react/scss/type' as type;
 @use '@carbon/react/scss/theme' as theme;
 
-#side-navigation[hidden] {
-  display: none;
+// Ported from LEXIS: the menu is either full width or a 48px icon rail, never hidden.
+// Both classes, so these win over Carbon's base side nav, which loads later.
+.cds--side-nav.csp-side-nav {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  inset-block: 3rem 0;
+  inset-inline-start: 0;
+  inline-size: 16rem;
+  max-inline-size: 16rem;
+  border-inline-end: 1px solid theme.$border-subtle-01;
+  transition:
+    inline-size 320ms cubic-bezier(0.4, 0.14, 0.3, 1),
+    max-inline-size 320ms cubic-bezier(0.4, 0.14, 0.3, 1);
+
+  &.is-collapsed {
+    inline-size: 3rem;
+    max-inline-size: 3rem;
+  }
 }
 
-.cds--side-nav__items {
-  padding-block-start: 0.5rem;
+.csp-side-nav__navigation {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
 }
 
-.cds--side-nav a[aria-current='page'] .cds--side-nav__link-text {
+// The list scrolls on its own; the rail's tooltips are fixed-position, so this doesn't clip them.
+.csp-side-nav .csp-side-nav__items {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  padding-block-start: $spacing-03;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.csp-side-nav__tooltip,
+.csp-side-nav__tooltip-trigger {
+  display: block;
+  inline-size: 100%;
+}
+
+.csp-side-nav__link,
+.csp-side-nav__group {
+  white-space: nowrap;
+}
+
+.csp-side-nav a[aria-current='page'] .cds--side-nav__link-text {
   font-weight: 700;
 }
 
-// The menu list grows to fill the side nav, so this block sits at its bottom.
-.side-nav-support {
+.csp-side-nav__icon {
+  display: flex;
+  flex: 0 0 20px;
+  align-items: center;
+  justify-content: center;
+  block-size: 20px;
+  inline-size: 20px;
+}
+
+// Labels start 56px in, as in LEXIS; this outranks Carbon's own icon margin.
+.csp-side-nav .csp-side-nav__icon:not(.cds--side-nav__submenu-chevron) {
+  margin-inline-end: 20px;
+}
+
+.csp-side-nav .csp-side-nav__icon > svg {
+  block-size: 20px;
+  inline-size: 20px;
+}
+
+// The group's button sits inside its tooltip, so Carbon's sibling selector can't open the menu.
+.csp-side-nav .cds--side-nav__menu[hidden] {
+  display: none;
+}
+
+.csp-side-nav .cds--side-nav__menu:not([hidden]) {
+  max-block-size: none;
+  visibility: inherit;
+}
+
+.csp-side-nav__group .cds--side-nav__submenu-chevron {
+  display: flex;
+  margin-inline-start: $spacing-03;
+}
+
+.csp-side-nav__link-text {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.csp-side-nav.is-collapsed {
+  .csp-side-nav__link,
+  .csp-side-nav__group {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .csp-side-nav__icon {
+    margin-inline-end: 0;
+  }
+
+  .csp-side-nav__link-text,
+  .cds--side-nav__submenu-chevron,
+  .csp-side-nav__utility-heading {
+    display: none;
+  }
+}
+
+// Support: a divider, a small heading, then the manual downloads, pinned below the menu.
+.csp-side-nav__utility {
+  flex: 0 0 auto;
   padding-block-end: $spacing-03;
 
   &::before {
@@ -27,10 +127,16 @@
   }
 }
 
-.side-nav-support__heading {
+// A 16px inset would leave almost no divider on the 48px rail.
+.csp-side-nav.is-collapsed .csp-side-nav__utility::before {
+  margin-inline: $spacing-03;
+}
+
+.csp-side-nav__utility-heading {
   @include type.type-style('label-01');
 
   margin: 0;
   padding: $spacing-02 $spacing-05 0;
   color: theme.$text-secondary;
+  white-space: nowrap;
 }

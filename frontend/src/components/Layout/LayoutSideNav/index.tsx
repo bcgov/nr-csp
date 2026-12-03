@@ -1,5 +1,6 @@
 import { DocumentPdf } from '@carbon/icons-react';
-import { SideNav, SideNavItems, SideNavLink, SideNavMenu, SideNavMenuItem } from '@carbon/react';
+import { SideNavItems, SideNavMenuItem } from '@carbon/react';
+import { useState } from 'react';
 import { Link, matchPath, useLocation } from 'react-router';
 
 import { useAuth } from '@/context/auth/useAuth';
@@ -9,103 +10,139 @@ import { NAVIGATION_ITEMS } from '@/routes/navigation';
 import { isModifiedClick } from '@/utils/link';
 import { userManualsForRoles } from '@/utils/support';
 
-import type { KeyboardEvent, MouseEvent } from 'react';
+import { SideNavigationGroup } from './SideNavigationGroup';
+import { SideNavigationTooltip } from './SideNavigationTooltip';
+
+import type { MouseEvent } from 'react';
 
 import './index.scss';
 
+/** The LEXIS side nav: full width, or collapsed to an icon rail by the header's menu button. */
 export function LayoutSideNav() {
-  const { isSideNavExpanded, toggleSideNav, closeMobileSideNav } = useLayout();
+  const { isSideNavExpanded, expandSideNav, closeMobileSideNav } = useLayout();
   const { pathname } = useLocation();
   const { user } = useAuth();
+  const isCollapsed = !isSideNavExpanded;
   const isCurrent = (path: string) => Boolean(matchPath({ path, end: false }, pathname));
+  const navItems = visibleNavItems(NAVIGATION_ITEMS, user);
   const userManuals = userManualsForRoles(user?.privileges);
+
+  // A group opens for the current page, on a deep link or a link from another page, and stays open.
+  const currentGroup = navItems.find((item) => item.children?.some((child) => isCurrent(child.path)));
+  const [openGroupNames, setOpenGroupNames] = useState<string[]>(currentGroup ? [currentGroup.name] : []);
+  const [openedForGroup, setOpenedForGroup] = useState(currentGroup?.name);
+  if (currentGroup?.name !== openedForGroup) {
+    setOpenedForGroup(currentGroup?.name);
+    if (currentGroup && !openGroupNames.includes(currentGroup.name)) {
+      setOpenGroupNames([...openGroupNames, currentGroup.name]);
+    }
+  }
+
+  const toggleGroup = (name: string) => {
+    // On the rail a group has nowhere to open, so the menu expands with only that group open.
+    if (isCollapsed) {
+      setOpenGroupNames([name]);
+      expandSideNav();
+      return;
+    }
+    setOpenGroupNames((names) => (names.includes(name) ? names.filter((open) => open !== name) : [...names, name]));
+  };
 
   const onNavigate = (event: MouseEvent<HTMLAnchorElement>) => {
     if (!isModifiedClick(event)) closeMobileSideNav();
   };
 
-  const dismissMenu = () => {
-    toggleSideNav();
-    document.getElementById('navigation-toggle')?.focus();
-  };
-
-  // Escape inside an open group returns focus to its heading instead of closing the whole menu.
-  const returnFocusToGroup = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key !== 'Escape') return;
-    const trigger = event.currentTarget.querySelector<HTMLButtonElement>('button[aria-expanded="true"]');
-    if (trigger) {
-      event.stopPropagation();
-      trigger.focus();
-    }
-  };
-
   return (
-    <SideNav
-      id="side-navigation"
-      aria-label="Side navigation"
-      expanded={isSideNavExpanded}
-      hidden={!isSideNavExpanded}
-      isPersistent={isSideNavExpanded}
-      onOverlayClick={dismissMenu}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && !event.defaultPrevented) dismissMenu();
-      }}
-    >
-      <SideNavItems>
-        {visibleNavItems(NAVIGATION_ITEMS, user).map((item) => {
-          if (item.children) {
-            const containsCurrentPage = item.children.some((child) => isCurrent(child.path));
+    <div id="side-navigation" className={`cds--side-nav csp-side-nav${isCollapsed ? ' is-collapsed' : ''}`}>
+      <nav className="csp-side-nav__navigation" aria-label="Side navigation">
+        <SideNavItems className="csp-side-nav__items" isSideNavExpanded={isSideNavExpanded}>
+          {navItems.map((item) => {
+            if (item.children) {
+              return (
+                <SideNavigationGroup
+                  key={item.name}
+                  label={item.name}
+                  icon={item.icon}
+                  activePage={item.children.find((child) => isCurrent(child.path))?.name}
+                  collapsed={isCollapsed}
+                  open={openGroupNames.includes(item.name)}
+                  onToggle={() => toggleGroup(item.name)}
+                  onClose={() => setOpenGroupNames((names) => names.filter((open) => open !== item.name))}
+                >
+                  {(expanded) =>
+                    item.children.map((child) => {
+                      const isCurrentPage = expanded && isCurrent(child.path);
+                      return (
+                        <SideNavMenuItem
+                          key={child.path}
+                          as={Link}
+                          to={child.path}
+                          isActive={isCurrentPage}
+                          aria-current={isCurrentPage ? 'page' : undefined}
+                          onClick={onNavigate}
+                        >
+                          {child.name}
+                        </SideNavMenuItem>
+                      );
+                    })
+                  }
+                </SideNavigationGroup>
+              );
+            }
+            const ItemIcon = item.icon;
             return (
-              <SideNavMenu
-                key={`${item.name}-${containsCurrentPage}`}
-                title={item.name}
-                renderIcon={item.icon}
-                defaultExpanded={containsCurrentPage}
-                onKeyDown={returnFocusToGroup}
-              >
-                {item.children.map((child) => (
-                  <SideNavMenuItem
-                    key={child.path}
-                    as={Link}
-                    to={child.path}
-                    aria-current={isCurrent(child.path) ? 'page' : undefined}
-                    onClick={onNavigate}
-                  >
-                    {child.name}
-                  </SideNavMenuItem>
-                ))}
-              </SideNavMenu>
+              <li key={item.path}>
+                <SideNavigationTooltip enabled={isCollapsed} label={item.name}>
+                  {(descriptionId) => (
+                    <Link
+                      to={item.path}
+                      className={`cds--side-nav__link csp-side-nav__link${
+                        isCurrent(item.path) ? ' cds--side-nav__link--active' : ''
+                      }`}
+                      aria-current={isCurrent(item.path) ? 'page' : undefined}
+                      aria-label={isCollapsed ? item.name : undefined}
+                      aria-describedby={descriptionId}
+                      onClick={onNavigate}
+                    >
+                      <span className="cds--side-nav__icon csp-side-nav__icon" aria-hidden="true">
+                        <ItemIcon size={20} />
+                      </span>
+                      <span className="cds--side-nav__link-text csp-side-nav__link-text">{item.name}</span>
+                    </Link>
+                  )}
+                </SideNavigationTooltip>
+              </li>
             );
-          }
-          return (
-            <SideNavLink
-              key={item.path}
-              as={Link}
-              to={item.path}
-              aria-current={isCurrent(item.path) ? 'page' : undefined}
-              renderIcon={item.icon}
-              onClick={onNavigate}
-            >
-              {item.name}
-            </SideNavLink>
-          );
-        })}
-      </SideNavItems>
-      {/* Downloads, not destinations: pinned below the menu as in LEXIS, never inside a group. */}
+          })}
+        </SideNavItems>
+      </nav>
+
+      {/* Downloads sit outside the navigation landmark so they aren't announced as destinations. */}
       {userManuals.length > 0 && (
-        <div className="side-nav-support" role="group" aria-labelledby="side-nav-support-heading">
-          <p id="side-nav-support-heading" className="side-nav-support__heading" aria-hidden="true">
+        <div className="csp-side-nav__utility" role="group" aria-labelledby="side-navigation-support-heading">
+          <p id="side-navigation-support-heading" className="csp-side-nav__utility-heading" aria-hidden="true">
             Support
           </p>
-          <ul>
-            {userManuals.map((userManual) => (
-              <SideNavLink key={userManual.href} href={userManual.href} download renderIcon={DocumentPdf}>
-                {userManual.label}
-              </SideNavLink>
-            ))}
-          </ul>
+          {userManuals.map((userManual) => (
+            <SideNavigationTooltip key={userManual.href} enabled={isCollapsed} label={userManual.label}>
+              {(descriptionId) => (
+                <a
+                  href={userManual.href}
+                  download
+                  className="cds--side-nav__link csp-side-nav__link"
+                  aria-label={isCollapsed ? userManual.label : undefined}
+                  aria-describedby={descriptionId}
+                >
+                  <span className="cds--side-nav__icon csp-side-nav__icon" aria-hidden="true">
+                    <DocumentPdf size={20} />
+                  </span>
+                  <span className="cds--side-nav__link-text csp-side-nav__link-text">{userManual.label}</span>
+                </a>
+              )}
+            </SideNavigationTooltip>
+          ))}
         </div>
       )}
-    </SideNav>
+    </div>
   );
 }

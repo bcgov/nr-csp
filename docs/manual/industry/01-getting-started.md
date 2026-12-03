@@ -37,9 +37,10 @@ out** button. Contact the CSP application administrator to get access.
 ### Find your way around
 
 The menu on the left lists the screens you can use. Select a group, such as
-**Submissions**, to open it. The button at the top left hides and shows the
-menu. Select **CSP Coast Selling Price System** in the header to return to
-**Upload Submission**.
+**Submissions**, to open it. The menu button at the top left collapses the
+menu to icons or opens it again; point to an icon to see its name. CSP
+remembers your choice in this browser. Select **CSP Coast Selling Price
+System** in the header to return to **Upload Submission**.
 
 Under **Support**, at the bottom of the menu, **User manual** downloads this
 manual.

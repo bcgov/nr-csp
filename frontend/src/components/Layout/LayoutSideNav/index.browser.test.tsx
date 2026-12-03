@@ -5,7 +5,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { LayoutSideNav } from './index';
 
 vi.mock('@/context/layout/useLayout', () => ({
-  useLayout: () => ({ isSideNavExpanded: true, closeMobileSideNav: vi.fn() }),
+  useLayout: () => ({ isSideNavExpanded: true, expandSideNav: vi.fn(), closeMobileSideNav: vi.fn() }),
 }));
 
 vi.mock('@/context/auth/useAuth', () => ({
@@ -31,7 +31,7 @@ const renderAt = (path: string) =>
 describe('LayoutSideNav', () => {
   it('renders top-level links, group titles, and nested links', () => {
     renderAt('/search');
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Reports', expanded: false }));
     expect(screen.getByRole('button', { name: 'Reports', expanded: true })).toBeInTheDocument();
     expect(screen.getByText('R06 Printout')).toBeInTheDocument();
