@@ -99,7 +99,7 @@ class InvoiceServiceTest {
     private static final InvoiceResponse SENTINEL = new InvoiceResponse(
             1L, 10L, 67890L, "INV-001", LocalDate.of(2026, Month.JANUARY, 15), "DFT", "SAL", "M", null, null, null,
             null, null, null, "1234", "00", "Seller", null, null, null, null, null, null, null,
-            List.of(), List.of(), List.of(), null, null, null, null, "system", "v4",
+            List.of(), List.of(), List.of(), null, null, null, null, "system", null, "v4",
             List.of(), List.of(), List.of());
 
     private static final ValidationResult VALID = new ValidationResult(List.of());
@@ -124,7 +124,7 @@ class InvoiceServiceTest {
         lenient().when(validator.validateForChangeStatus(any(), any(), any())).thenReturn(VALID);
         lenient().when(priceConversionService.apply(any(), any(), any()))
                 .thenReturn(new PriceConversionService.Result(List.of(), List.of()));
-        lenient().when(mapper.toResponse(any(), any(), any(), any(), any(), any())).thenReturn(SENTINEL);
+        lenient().when(mapper.toResponse(any(), any(), any(), any(), any(), any(), any())).thenReturn(SENTINEL);
         lenient().when(lineItemRepo.findByInvoiceId(anyLong())).thenReturn(List.of());
         lenient().when(invoiceRepo.lockVersion(anyLong())).thenReturn(Optional.of(CURRENT_VERSION));
         lenient().when(invoiceRepo.lockVersionWithSubmissionInvoices(anyLong())).thenReturn(Optional.of(CURRENT_VERSION));
@@ -229,9 +229,20 @@ class InvoiceServiceTest {
         service.getById(1L);
 
         ArgumentCaptor<ValidationResult> captor = ArgumentCaptor.forClass(ValidationResult.class);
-        verify(mapper).toResponse(any(), eq(10L), any(), any(), captor.capture(), any());
+        verify(mapper).toResponse(any(), eq(10L), any(), any(), captor.capture(), any(), any());
         // Both the validator warning and the conversion warning must appear.
         assertThat(captor.getValue().warnings()).hasSize(2);
+    }
+
+    @Test
+    void getById_returnsTheStoredEntryDate_notTheInvoiceDate() {
+        InvoiceDetails d = draftDetails(1L);
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(d, 10L, null, null)));
+        given(invoiceRepo.findEntryDate(1L)).willReturn(LocalDate.of(2026, 11, 27));
+
+        service.getById(1L);
+
+        verify(mapper).toResponse(any(), any(), any(), any(), any(), any(), eq(LocalDate.of(2026, 11, 27)));
     }
 
     @Test
@@ -260,7 +271,7 @@ class InvoiceServiceTest {
         service.getById(1L);
 
         ArgumentCaptor<ValidationResult> captor = ArgumentCaptor.forClass(ValidationResult.class);
-        verify(mapper).toResponse(any(), any(), any(), any(), captor.capture(), any());
+        verify(mapper).toResponse(any(), any(), any(), any(), captor.capture(), any(), any());
         // Only the validator warning — no conversion warnings injected.
         assertThat(captor.getValue().warnings()).containsExactly(A_WARNING);
     }
@@ -282,7 +293,7 @@ class InvoiceServiceTest {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<LineItem>> lines = ArgumentCaptor.forClass(List.class);
         ArgumentCaptor<ValidationResult> validation = ArgumentCaptor.forClass(ValidationResult.class);
-        verify(mapper).toResponse(any(), eq(10L), any(), lines.capture(), validation.capture(), any());
+        verify(mapper).toResponse(any(), eq(10L), any(), lines.capture(), validation.capture(), any(), any());
         assertThat(lines.getValue()).containsExactly(converted);
         assertThat(validation.getValue().warnings()).containsExactly(conversionWarning);
         verify(lineItemRepo, never()).updateConvertedPrice(any(), any(), any());
@@ -534,7 +545,7 @@ class InvoiceServiceTest {
 
         verify(lineItemRepo).updateConvertedPrice(1L, new BigDecimal("12.34"), USER);
         ArgumentCaptor<ValidationResult> captor = ArgumentCaptor.forClass(ValidationResult.class);
-        verify(mapper).toResponse(any(), eq(10L), any(), any(), captor.capture(), any());
+        verify(mapper).toResponse(any(), eq(10L), any(), any(), captor.capture(), any(), any());
         assertThat(captor.getValue().warnings()).contains(A_WARNING);
     }
 
@@ -1125,7 +1136,7 @@ class InvoiceServiceTest {
         verify(submissionRepo).updateSubmissionStatus(10L, "INB", USER);
 
         ArgumentCaptor<ValidationResult> captor = ArgumentCaptor.forClass(ValidationResult.class);
-        verify(mapper).toResponse(any(), eq(10L), any(), any(), captor.capture(), any());
+        verify(mapper).toResponse(any(), eq(10L), any(), any(), captor.capture(), any(), any());
         assertThat(captor.getValue().warnings()).contains(A_WARNING);
     }
 
@@ -1412,7 +1423,7 @@ class InvoiceServiceTest {
         // Both source lines re-inserted on the new invoice.
         verify(lineItemRepo, times(2)).insertLineItem(eq(600L), any(), eq(USER));
         // Response carries no validation result on a duplicate.
-        verify(mapper).toResponse(any(), eq(10L), any(), any(), isNull(), any());
+        verify(mapper).toResponse(any(), eq(10L), any(), any(), isNull(), any(), any());
         verify(submissionRepo, never()).insertSubmission(any(), any(), any(), any());
     }
 
@@ -2181,7 +2192,7 @@ class InvoiceServiceTest {
         service.deleteLineItem(1L, 5L, CURRENT_VERSION);
 
         verify(invoiceRepo).incrementRevisionCount(1L, USER);
-        verify(mapper).toResponse(any(), any(), any(), any(), any(), eq(NEXT_VERSION));
+        verify(mapper).toResponse(any(), any(), any(), any(), any(), eq(NEXT_VERSION), any());
     }
 
     // Legacy line adds don't lock the header, so line 3 can commit between the response's reads.
@@ -2204,7 +2215,7 @@ class InvoiceServiceTest {
     private void assertResponseReadItsLinesAfterItsVersion() {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<LineItem>> lines = ArgumentCaptor.forClass(List.class);
-        verify(mapper).toResponse(any(), any(), any(), lines.capture(), any(), eq(NEXT_VERSION));
+        verify(mapper).toResponse(any(), any(), any(), lines.capture(), any(), eq(NEXT_VERSION), any());
         assertThat(lines.getValue()).extracting(LineItem::lineItemID).containsExactly(1L, 3L);
     }
 
@@ -2261,7 +2272,7 @@ class InvoiceServiceTest {
         service.getById(1L);
 
         // Not re-read afterwards: a later read could pair older data with a newer revision.
-        verify(mapper).toResponse(any(), any(), any(), any(), any(), eq(CURRENT_VERSION));
+        verify(mapper).toResponse(any(), any(), any(), any(), any(), eq(CURRENT_VERSION), any());
         verify(invoiceRepo, never()).findVersion(anyLong());
         verify(invoiceRepo, never()).lockVersion(anyLong());
     }

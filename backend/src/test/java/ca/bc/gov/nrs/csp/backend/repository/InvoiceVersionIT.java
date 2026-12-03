@@ -11,6 +11,7 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.LocalDate;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -54,6 +55,15 @@ class InvoiceVersionIT {
     @Test
     void version_combinesHeaderRevisionTimestampAndLines() {
         assertThat(repo.findVersion(INVOICE_ID)).isEqualTo("3.20261117140000.1.1");
+    }
+
+    @Test
+    void findEntryDate_returnsTheEntryDayNotTheInvoiceDate() {
+        execute("UPDATE THE.coastal_log_sale SET entry_timestamp = TO_DATE('2026-11-27 23:30:00', 'YYYY-MM-DD HH24:MI:SS'), "
+                + "client_invoice_date = DATE '2026-11-20' WHERE coastal_log_sale_id = 900");
+
+        assertThat(repo.findEntryDate(INVOICE_ID)).isEqualTo(LocalDate.of(2026, 11, 27));
+        assertThat(repo.findEntryDate(999L)).isNull();
     }
 
     @Test

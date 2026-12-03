@@ -228,6 +228,7 @@ const SAMPLE_INVOICE = {
   reviewComments: null,
   submitComments: 'Second boom delivered under the November contract.',
   entryUserID: 'JSAMPLE',
+  entryDate: '2026-11-04',
   version: 'manual-1',
   lineItems: SAMPLE_LINES,
   warnings: [],

@@ -220,6 +220,14 @@ public class InvoiceRepository {
         return results.isEmpty() ? null : results.get(0);
     }
 
+    // Legacy shows this as "Date Entered/Received".
+    public LocalDate findEntryDate(Long id) {
+        String sql = "SELECT TRUNC(cls.entry_timestamp) FROM THE.coastal_log_sale cls WHERE cls.coastal_log_sale_id = :id";
+        List<LocalDate> results = jdbc.query(sql, new MapSqlParameterSource("id", id),
+                (rs, rowNum) -> rs.getObject(1, LocalDate.class));
+        return results.isEmpty() ? null : results.get(0);
+    }
+
     /** Marks the invoice as changed when only its line items were written. */
     public void incrementRevisionCount(Long id, String userId) {
         String sql = """

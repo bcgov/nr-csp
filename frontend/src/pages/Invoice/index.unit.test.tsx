@@ -164,6 +164,7 @@ const makeInvoice = (overrides: Record<string, any> = {}) => ({
   reviewComments: '',
   submitComments: '',
   entryUserID: 'user1',
+  entryDate: '2026-01-20',
   version: 'v4',
   lineItems: [{ ...LINE_ITEM }],
   warnings: [],
@@ -250,6 +251,13 @@ describe('InvoicePage — rendering', () => {
     await renderLoaded();
     expect(screen.getByText('user1')).toBeInTheDocument();
     expect(screen.queryByText('TESTUSER')).not.toBeInTheDocument();
+  });
+
+  it('shows the stored entry date, not the invoice date, as Date entered/received', async () => {
+    const { container } = await renderLoaded();
+    const metaValues = Array.from(container.querySelectorAll('.invoice-page__meta-value')).map((el) => el.textContent);
+    expect(metaValues).toContain('2026-01-20');
+    expect(metaValues).not.toContain('2026-01-15');
   });
 
   it('strips the domain qualifier from a legacy entryUserID', async () => {

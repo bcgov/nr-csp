@@ -164,7 +164,7 @@ public class InvoiceService {
         }
 
         return mapper.toResponse(loaded.details(), loaded.submissionId(), loaded.submissionNumber(), lines, validation,
-                loaded.version());
+                loaded.version(), invoiceRepo.findEntryDate(id));
     }
 
     // ---------------------------------------------------------------
@@ -229,7 +229,7 @@ public class InvoiceService {
         // A freshly-created submission has no business submission number yet
         // (insertSubmission only sets the surrogate csp_submission_id).
         return mapper.toResponse(saved, submissionId, null, lineItemRepo.findByInvoiceId(newInvoiceId), result,
-                invoiceRepo.findVersion(newInvoiceId));
+                invoiceRepo.findVersion(newInvoiceId), invoiceRepo.findEntryDate(newInvoiceId));
     }
 
     // ---------------------------------------------------------------
@@ -280,7 +280,7 @@ public class InvoiceService {
 
         InvoiceDetails saved = withId(details, id, ConstantsCode.INVENTRYSTATUS_DRAFT);
         return mapper.toResponse(saved, existing.submissionId(), existing.submissionNumber(), conversion.lines(),
-                withConversionWarnings(result, conversion), snapshot.version());
+                withConversionWarnings(result, conversion), snapshot.version(), invoiceRepo.findEntryDate(id));
     }
 
     private record InvoiceForm(InvoiceDetails details, List<LineItem> lines) {}
@@ -464,7 +464,7 @@ public class InvoiceService {
 
         InvoiceDetails saved = withId(details, id, ConstantsCode.INVENTRYSTATUS_PROCESSING);
         return mapper.toResponse(saved, existing.submissionId(), existing.submissionNumber(), conversion.lines(),
-                responseResult, snapshot.version());
+                responseResult, snapshot.version(), invoiceRepo.findEntryDate(id));
     }
 
     // ---------------------------------------------------------------
@@ -532,7 +532,7 @@ public class InvoiceService {
 
         InvoiceDetails saved = withId(cloned, newInvoiceId, copyStatus);
         return mapper.toResponse(saved, submissionId, existing.submissionNumber(), lineItemRepo.findByInvoiceId(newInvoiceId), null,
-                invoiceRepo.findVersion(newInvoiceId));
+                invoiceRepo.findVersion(newInvoiceId), invoiceRepo.findEntryDate(newInvoiceId));
     }
 
     // ---------------------------------------------------------------
@@ -595,7 +595,7 @@ public class InvoiceService {
         InvoiceDetails saved = withReviewCommentsAndStatus(existing.details(), request.reviewComments(), request.status());
         ResponseSnapshot snapshot = readResponseSnapshot(id);
         return mapper.toResponse(saved, existing.submissionId(), existing.submissionNumber(), snapshot.lines(), result,
-                snapshot.version());
+                snapshot.version(), invoiceRepo.findEntryDate(id));
     }
 
     // Legacy approve re-runs the conversion with ERROR severity, so a factor-not-found or
@@ -874,7 +874,7 @@ public class InvoiceService {
         ResponseSnapshot snapshot = readResponseSnapshot(invoiceId);
         ValidationResult result = newValidator().validate(draftDetails, snapshot.lines(), manual, ActionType.OTHER);
         return mapper.toResponse(draftDetails, existing.submissionId(), existing.submissionNumber(), snapshot.lines(), result,
-                snapshot.version());
+                snapshot.version(), invoiceRepo.findEntryDate(invoiceId));
     }
 
     /**
