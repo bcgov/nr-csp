@@ -113,7 +113,8 @@ original and new volume and amount, with adjusted totals at the end.
 4. In the range rows (invoice number, boom number, timber mark and weigh
    slip), use **From** and **To**, or leave one empty for an open range. In
    the boom number, timber mark, weigh slip and replaces/adjusts value boxes,
-   `%` matches any characters.
+   `%` matches any characters. **Invoice submitter** and **Approved by** take
+   the whole user ID exactly, such as `IDIR\JSAMPLE` or `BCEID\JSAMPLE`.
 5. Tick any **Additional columns**, such as pieces, volume, amount, prices or
    comments.
 6. Select **Generate PDF** or **Export CSV**.
