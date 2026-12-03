@@ -130,7 +130,7 @@ describe('R13AdHocReportingPage — rendering', () => {
     renderPage();
     // FilterRow inputs have labelText="" (label is in the table cell, not the input);
     // match by the unique placeholder text instead.
-    expect(screen.getByPlaceholderText(/name or id/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/or BCEID\\JSAMPLE/)).toBeInTheDocument();
   });
 
   it('renders seller and buyer filter rows', () => {
@@ -408,7 +408,7 @@ describe('R13AdHocReportingPage — Clear all', () => {
   it('clears other text filter fields', () => {
     renderPage();
     // Use placeholder since FilterRow inputs have labelText="" (the label lives in the table cell)
-    const submitterInput = screen.getByPlaceholderText(/name or id/i);
+    const submitterInput = screen.getByPlaceholderText(/or BCEID\\JSAMPLE/);
     fireEvent.change(submitterInput, { target: { value: 'jdoe' } });
     expect(submitterInput).toHaveValue('jdoe');
 

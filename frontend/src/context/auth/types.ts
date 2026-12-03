@@ -7,10 +7,9 @@ export interface AuthUser {
   username: string;
   /**
    * Provider-specific directory username (e.g. "JSMITH"): the `idir_username` claim
-   * for IDIR/IDIR MFA, or `bceid_username` for Business BCeID. This is the value the
-   * backend resolves as the principal and writes to audit fields like `entryUserID`,
-   * so prefer it over {@link username} anywhere the UI shows who entered or submitted
-   * a record.
+   * for IDIR/IDIR MFA, or `bceid_username` for Business BCeID. The backend writes it to
+   * audit fields like `entryUserID` as "IDIR\JSMITH" or "BCEID\JSMITH", so prefer it over
+   * {@link username} anywhere the UI shows who entered or submitted a record.
    */
   idirUsername?: string;
   /** `display_name`, then `name`, then `given_name` and `family_name`. */

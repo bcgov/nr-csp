@@ -32,9 +32,8 @@ export const formatCurrency = (value: number | null | undefined): string => {
 
 /**
  * Strip the domain qualifier from an audit user id so only the username shows.
- * Records created by the legacy app store a domain-qualified id ("IDIR\JSMITH"),
- * while this app stores the bare username from the token — both should display
- * the same way. Values without a qualifier are returned unchanged.
+ * Audit ids are stored in legacy's form ("IDIR\JSMITH", "BCEID\JSMITH").
+ * Values without a qualifier are returned unchanged.
  *
  * @example formatUsername('IDIR\\JSMITH') // "JSMITH"
  * @example formatUsername('JSMITH')       // "JSMITH"

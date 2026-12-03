@@ -945,11 +945,10 @@ export function InvoicePage() {
   // "Date entered/received" to today (local yyyy-MM-dd).
   const dateInvoiceReceived = isExisting ? (loadedInvoice?.invoiceDate ?? '—') : formatIsoDate(new Date());
   // Same idea for "Entered/Submitted by": an existing invoice shows its stored
-  // entryUserID, while a brand-new one previews the signed-in user's IDIR — which
-  // is exactly what the backend will stamp on save (it takes the user from the
-  // token, so this is display-only and never sent in the request body).
-  // Both go through formatUsername so a legacy "IDIR\JSMITH" id renders as just
-  // the username.
+  // entryUserID, while a brand-new one previews the signed-in user's IDIR, which
+  // the backend stamps on save as "IDIR\JSMITH" (it takes the user from the token,
+  // so this is display-only and never sent in the request body).
+  // Both go through formatUsername so the stored id renders as just the username.
   const enteredSubmittedBy = isExisting
     ? formatUsername(loadedInvoice?.entryUserID)
     : formatUsername(currentUser?.idirUsername ?? currentUser?.username);

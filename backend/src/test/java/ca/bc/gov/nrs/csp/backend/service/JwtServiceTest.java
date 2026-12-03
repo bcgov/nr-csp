@@ -55,11 +55,17 @@ class JwtServiceTest {
         return service.extractAuthorities(token).stream().map(GrantedAuthority::getAuthority).toList();
     }
 
-    @Test void preservesAuditUsernameRatherThanKeycloakSubject() {
-        assertEquals("JSMITH", service.extractUsername(token(claims())));
+    @Test void auditUsernameIsLegacyWebAdeIdRatherThanKeycloakSubject() {
+        assertEquals("IDIR\\JSMITH", service.extractUsername(token(claims())));
+    }
+    @Test void auditUsernameIsPrefixedAndUpperCasedForEveryProvider() {
+        var idir = claims(); idir.put("identity_provider", "idir"); idir.put("idir_username", " jsmith ");
+        assertEquals("IDIR\\JSMITH", service.extractUsername(token(idir)));
+        var business = claims(); business.put("identity_provider", "bceidbusiness"); business.put("bceid_username", "bizUser");
+        assertEquals("BCEID\\BIZUSER", service.extractUsername(token(business)));
     }
     @Test void acceptsAccountAudienceWhenAuthorizedPartyIsThisClient() {
-        assertEquals("JSMITH", service.extractUsername(tokenWith("aud", List.of("account"))));
+        assertEquals("IDIR\\JSMITH", service.extractUsername(tokenWith("aud", List.of("account"))));
     }
     @Test void rejectsForeignClientEvenWithCspRoles() {
         String jwt = tokenWith("azp", "other-client");
@@ -88,6 +94,10 @@ class JwtServiceTest {
         var c = claims(); c.remove("idir_username");
         String jwt = token(c);
         assertThrows(JwtException.class, () -> service.extractAllClaims(jwt));
+        String blank = tokenWith("idir_username", "  ");
+        assertThrows(JwtException.class, () -> service.extractAllClaims(blank));
+        String emSpace = tokenWith("idir_username", "\u2003");
+        assertThrows(JwtException.class, () -> service.extractAllClaims(emSpace));
     }
     @Test void mapsOnlyExactCspStaffRoles() {
         assertEquals(List.of("ADMIN", "VIEW"), authorities(tokenWith("client_roles", List.of(
@@ -100,7 +110,7 @@ class JwtServiceTest {
     @Test void businessIdentityCannotInheritStaffAuthority() {
         var c = claims(); c.put("identity_provider", "bceidbusiness"); c.put("bceid_username", "BUSINESS_USER");
         c.put("client_roles", List.of("CSP_ADMIN"));
-        assertEquals("BUSINESS_USER", service.extractUsername(token(c)));
+        assertEquals("BCEID\\BUSINESS_USER", service.extractUsername(token(c)));
         assertTrue(authorities(token(c)).isEmpty());
     }
     @Test void businessSubmitterGetsItsForestClientsOnly() {
