@@ -222,9 +222,9 @@ public class InvoiceRepository {
 
     // Legacy shows this as "Date Entered/Received".
     public LocalDate findEntryDate(Long id) {
-        String sql = "SELECT TRUNC(cls.entry_timestamp) FROM THE.coastal_log_sale cls WHERE cls.coastal_log_sale_id = :id";
+        String sql = "SELECT TRUNC(cls.entry_timestamp) AS entry_date FROM THE.coastal_log_sale cls WHERE cls.coastal_log_sale_id = :id";
         List<LocalDate> results = jdbc.query(sql, new MapSqlParameterSource("id", id),
-                (rs, rowNum) -> rs.getObject(1, LocalDate.class));
+                (rs, rowNum) -> RepositoryUtils.getLocalDateNullable(rs, "entry_date"));
         return results.isEmpty() ? null : results.get(0);
     }
 
