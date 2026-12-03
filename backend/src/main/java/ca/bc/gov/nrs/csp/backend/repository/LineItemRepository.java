@@ -80,7 +80,7 @@ public class LineItemRepository {
                     revision_count,
                     entry_userid, entry_timestamp, update_userid, update_timestamp
                 ) VALUES (
-                    THE.COASTAL_LOG_SALE_DETAIL_SEQ.NEXTVAL * %d,
+                    THE.COASTAL_LOG_SALE_DETAIL_SEQ.NEXTVAL * %s,
                     :invoiceId,
                     (SELECT csp_species_grade_xref_id FROM THE.csp_species_grade_xref
                      WHERE log_sale_species_code = :species AND log_sale_grade_code = :grade),

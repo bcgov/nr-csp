@@ -30,7 +30,7 @@ public class LogSaleParticipantRepository {
                     revision_count,
                     entry_userid, entry_timestamp, update_userid, update_timestamp
                 ) VALUES (
-                    THE.CSP_LOG_SALE_PARTICIPANT_SEQ.NEXTVAL * %d,
+                    THE.CSP_LOG_SALE_PARTICIPANT_SEQ.NEXTVAL * %s,
                     :name, :city, :province,
                     0,
                     :userId, SYSDATE, :userId, SYSDATE

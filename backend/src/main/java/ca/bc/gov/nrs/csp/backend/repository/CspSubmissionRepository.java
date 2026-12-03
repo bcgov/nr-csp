@@ -119,7 +119,7 @@ public class CspSubmissionRepository {
                     %1$srevision_count,
                     entry_userid, entry_timestamp, update_userid, update_timestamp
                 ) VALUES (
-                    THE.CSP_SUBMISSION_SEQ.NEXTVAL * %3$d, :status,
+                    THE.CSP_SUBMISSION_SEQ.NEXTVAL * %3$s, :status,
                     :clientNumber, :clientLocnCode,
                     :monthComplete, :invoiceCount,
                     :submitterEmail, :submitterPhone,

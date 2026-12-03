@@ -456,7 +456,7 @@ public class InvoiceRepository {
                             revision_count,
                             entry_userid, entry_timestamp, update_userid, update_timestamp
                         )
-                        SELECT THE.COASTAL_LOG_SALE_RTLD_INVC_SEQ.NEXTVAL * %d, :copyId,
+                        SELECT THE.COASTAL_LOG_SALE_RTLD_INVC_SEQ.NEXTVAL * %s, :copyId,
                                related_coastal_log_sale_id, csp_invoice_ref_type_code,
                                0, :userId, SYSDATE, :userId, SYSDATE
                         FROM THE.coastal_log_sale_rltd_invc
@@ -519,7 +519,7 @@ public class InvoiceRepository {
                     entry_userid, entry_timestamp,
                     update_userid, update_timestamp
                 ) VALUES (
-                    THE.COASTAL_LOG_SALE_SEQ.NEXTVAL * %d,
+                    THE.COASTAL_LOG_SALE_SEQ.NEXTVAL * %s,
                     :submissionId,
                     :status,
                     :invType,
@@ -859,7 +859,7 @@ public class InvoiceRepository {
                     revision_count,
                     entry_userid, entry_timestamp, update_userid, update_timestamp
                 ) VALUES (
-                    THE.COASTAL_LOG_SALE_RTLD_INVC_SEQ.NEXTVAL * %d, :parentId,
+                    THE.COASTAL_LOG_SALE_RTLD_INVC_SEQ.NEXTVAL * %s, :parentId,
                     :relatedId, :refTypeCode,
                     0, :userId, SYSDATE, :userId, SYSDATE
                 )
@@ -902,7 +902,7 @@ public class InvoiceRepository {
                     source_document_reference, revision_count,
                     entry_userid, entry_timestamp, update_userid, update_timestamp
                 ) VALUES (
-                    THE.COASTAL_LOG_SALE_SOURCE_SEQ.NEXTVAL * %d, :id, :code,
+                    THE.COASTAL_LOG_SALE_SOURCE_SEQ.NEXTVAL * %s, :id, :code,
                     :ref, 0, :userId, SYSDATE, :userId, SYSDATE
                 )
                 """.formatted(RepositoryUtils.LEGACY_HILO_ALLOCATION_SIZE);
