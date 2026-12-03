@@ -2,17 +2,10 @@ import { useState } from 'react';
 
 import { parseReportErrorMessage, parseReportValidationError } from '@/services/reportValidation';
 import { downloadBlob, isNoDataError } from '@/utils/report';
+import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE, type ReportFile, type ReportNotice } from '@/utils/reportDelivery';
 import { splitMessages, type ValidationResult } from '@/validations/validationResult';
 
 export type ReportFormat = 'PDF' | 'CSV';
-
-export type ReportNotice = {
-  kind: 'success' | 'info' | 'warning' | 'error';
-  title: string;
-  subtitle?: string;
-};
-
-type ReportFile = { blob: Blob; filename: string };
 
 type ReportMutation<TRequest> = {
   mutate: (
@@ -28,30 +21,11 @@ const NO_DATA_NOTICE: ReportNotice = {
   subtitle: 'No records matched the selected criteria.',
 };
 
-/** Shows a PDF in a new tab from browser memory. False when the browser blocked the tab. */
-export const openPdfInNewTab = (blob: Blob): boolean => {
-  const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
-  const tab = window.open(url, '_blank');
-  if (!tab) {
-    URL.revokeObjectURL(url);
-    return false;
-  }
-  tab.opener = null;
-  // Not revoked: the tab loads the URL after this returns, and a reload reads it again.
-  return true;
-};
-
 /** A PDF opens in a new tab; a CSV, or a PDF whose tab was blocked, downloads. */
-const deliverReport = ({ blob, filename }: ReportFile, format: ReportFormat): ReportNotice | null => {
-  if (format === 'PDF' && openPdfInNewTab(blob)) return null;
-  downloadBlob(blob, filename);
-  return format === 'PDF'
-    ? {
-        kind: 'info',
-        title: 'PDF downloaded.',
-        subtitle: 'Your browser blocked the new tab. Allow pop-ups for CSP to open PDF reports in a new tab.',
-      }
-    : { kind: 'success', title: 'Report downloaded.', subtitle: filename };
+const deliverReport = (file: ReportFile, format: ReportFormat): ReportNotice | null => {
+  if (format === 'PDF') return openOrDownloadPdf(file) ? null : PDF_TAB_BLOCKED_NOTICE;
+  downloadBlob(file.blob, file.filename);
+  return { kind: 'success', title: 'Report downloaded.', subtitle: file.filename };
 };
 
 /** Validation, output format and result messages shared by the report pages. */

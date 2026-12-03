@@ -207,7 +207,10 @@ instead.
 ### Export the group summary
 
 1. In **Invoice group summary**, select **Export table**.
-2. Choose **Export to CSV** or **Export to PDF**. The file downloads.
+2. Choose **Export to CSV** or **Export to PDF**. A CSV file downloads. A PDF
+   opens in a new browser tab, where you can read, save or print it.
+   If your browser blocks the new tab, CSP downloads the PDF instead and says
+   so.
 <!-- /roles -->
 
 <!-- roles: admin, approver, data-entry -->

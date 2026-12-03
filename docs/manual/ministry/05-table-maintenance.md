@@ -94,5 +94,8 @@ search: the whole table shows, in code order.
 
 1. On **Flat price conversion**, search first; the export holds the rows the
    search found. **Sort code** exports the whole table.
-2. Select **Export table**, then **Export as CSV** or **Export as PDF**. The
-   file downloads.
+2. Select **Export table**, then **Export as CSV** or **Export as PDF**. A CSV
+   file downloads. A PDF opens in a new browser tab, where you can read, save
+   or print it.
+   If your browser blocks the new tab, CSP downloads the PDF instead and says
+   so.
