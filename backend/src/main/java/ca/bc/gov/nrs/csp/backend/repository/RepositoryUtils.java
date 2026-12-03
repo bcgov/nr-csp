@@ -15,6 +15,10 @@ public final class RepositoryUtils {
 
     private RepositoryUtils() {}
 
+    // Legacy CSP's Hibernate hi/lo turns each NEXTVAL n into ids n*50 to n*50+49. Inserting NEXTVAL
+    // times this on the tables legacy also writes keeps modern ids out of the blocks legacy uses.
+    public static final int LEGACY_HILO_ALLOCATION_SIZE = 50;
+
     // ---------------------------------------------------------------
     // CallableStatement setters
     // ---------------------------------------------------------------

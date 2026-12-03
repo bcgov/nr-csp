@@ -30,12 +30,12 @@ public class LogSaleParticipantRepository {
                     revision_count,
                     entry_userid, entry_timestamp, update_userid, update_timestamp
                 ) VALUES (
-                    THE.CSP_LOG_SALE_PARTICIPANT_SEQ.NEXTVAL,
+                    THE.CSP_LOG_SALE_PARTICIPANT_SEQ.NEXTVAL * %d,
                     :name, :city, :province,
                     0,
                     :userId, SYSDATE, :userId, SYSDATE
                 )
-                """;
+                """.formatted(RepositoryUtils.LEGACY_HILO_ALLOCATION_SIZE);
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("name", name)
                 .addValue("city", city)

@@ -173,6 +173,11 @@ tables are `COASTAL_LOG_SALE*`, `CSP_SUBMISSION`, `LOG_SALE_SORT_CODE`,
 `LOG_SALE_FLAT_PRICE_CONVERSION` (with an `_AUD` audit table), `CSP_SPECIES_GRADE_XREF`, plus
 client views and code tables.
 
+**Primary keys follow legacy's hi/lo rule.** Legacy CSP's Hibernate takes one `NEXTVAL` per 50 ids and
+uses `NEXTVAL * 50` to `NEXTVAL * 50 + 49` from the same sequences. So every modern insert that draws
+one of those sequences stores `NEXTVAL * RepositoryUtils.LEGACY_HILO_ALLOCATION_SIZE`, which is the first id
+of a block legacy never gets. A bare `NEXTVAL` lands in an old legacy block and fails with ORA-00001.
+
 Most report templates call the Oracle stored procedures `CSP_SP_RPT_*` directly via
 `<query language="plsql">{call …}`. **R13 (ad hoc) is the exception** — it uses plain SQL and
 adjusts its columns at runtime with dom4j.
@@ -291,6 +296,8 @@ Legacy CSP pulls industry XML from ESF through an Oracle queue and reports statu
 Modern CSP has no queue reader: submitters upload the same ESF-format XML in the app and
 follow it in Submission History. Both apps write the same tables, so legacy keeps importing
 ESF submissions for as long as it runs.
+Modern numbers each upload (`SUBMISSION_ID`) from CSP's own `CSP_ELECTRONIC_SUBMISSION_SEQ` and writes
+nothing to ESF. A manual entry has no number.
 
 ```mermaid
 flowchart LR

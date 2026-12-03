@@ -80,7 +80,7 @@ public class LineItemRepository {
                     revision_count,
                     entry_userid, entry_timestamp, update_userid, update_timestamp
                 ) VALUES (
-                    THE.COASTAL_LOG_SALE_DETAIL_SEQ.NEXTVAL,
+                    THE.COASTAL_LOG_SALE_DETAIL_SEQ.NEXTVAL * %d,
                     :invoiceId,
                     (SELECT csp_species_grade_xref_id FROM THE.csp_species_grade_xref
                      WHERE log_sale_species_code = :species AND log_sale_grade_code = :grade),
@@ -90,7 +90,7 @@ public class LineItemRepository {
                     0,
                     :userId, SYSDATE, :userId, SYSDATE
                 )
-                """;
+                """.formatted(RepositoryUtils.LEGACY_HILO_ALLOCATION_SIZE);
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("invoiceId", invoiceId)
                 .addValue("species", line.species())

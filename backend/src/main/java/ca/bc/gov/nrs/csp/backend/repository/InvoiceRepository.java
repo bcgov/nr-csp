@@ -456,12 +456,12 @@ public class InvoiceRepository {
                             revision_count,
                             entry_userid, entry_timestamp, update_userid, update_timestamp
                         )
-                        SELECT THE.COASTAL_LOG_SALE_RTLD_INVC_SEQ.NEXTVAL, :copyId,
+                        SELECT THE.COASTAL_LOG_SALE_RTLD_INVC_SEQ.NEXTVAL * %d, :copyId,
                                related_coastal_log_sale_id, csp_invoice_ref_type_code,
                                0, :userId, SYSDATE, :userId, SYSDATE
                         FROM THE.coastal_log_sale_rltd_invc
                         WHERE coastal_log_sale_id = :sourceId
-                        """,
+                        """.formatted(RepositoryUtils.LEGACY_HILO_ALLOCATION_SIZE),
                 new MapSqlParameterSource()
                         .addValue("sourceId", sourceId)
                         .addValue("copyId", copyId)
@@ -519,7 +519,7 @@ public class InvoiceRepository {
                     entry_userid, entry_timestamp,
                     update_userid, update_timestamp
                 ) VALUES (
-                    THE.COASTAL_LOG_SALE_SEQ.NEXTVAL,
+                    THE.COASTAL_LOG_SALE_SEQ.NEXTVAL * %d,
                     :submissionId,
                     :status,
                     :invType,
@@ -549,7 +549,7 @@ public class InvoiceRepository {
                     :userId, SYSDATE,
                     :userId, SYSDATE
                 )
-                """;
+                """.formatted(RepositoryUtils.LEGACY_HILO_ALLOCATION_SIZE);
         // Derive buyer/seller columns from submittedBy.
         boolean submittedBySeller = "Seller".equals(details.submittedBy());
         String sellerClientNumber = submittedBySeller ? details.submitterClientNum() : details.otherClientNum();
@@ -859,11 +859,11 @@ public class InvoiceRepository {
                     revision_count,
                     entry_userid, entry_timestamp, update_userid, update_timestamp
                 ) VALUES (
-                    THE.COASTAL_LOG_SALE_RTLD_INVC_SEQ.NEXTVAL, :parentId,
+                    THE.COASTAL_LOG_SALE_RTLD_INVC_SEQ.NEXTVAL * %d, :parentId,
                     :relatedId, :refTypeCode,
                     0, :userId, SYSDATE, :userId, SYSDATE
                 )
-                """;
+                """.formatted(RepositoryUtils.LEGACY_HILO_ALLOCATION_SIZE);
 
         List<Long> relatedIds = new ArrayList<>();
         for (String invNo : csvInvoiceNumbers.split(",")) {
@@ -902,10 +902,10 @@ public class InvoiceRepository {
                     source_document_reference, revision_count,
                     entry_userid, entry_timestamp, update_userid, update_timestamp
                 ) VALUES (
-                    THE.COASTAL_LOG_SALE_SOURCE_SEQ.NEXTVAL, :id, :code,
+                    THE.COASTAL_LOG_SALE_SOURCE_SEQ.NEXTVAL * %d, :id, :code,
                     :ref, 0, :userId, SYSDATE, :userId, SYSDATE
                 )
-                """;
+                """.formatted(RepositoryUtils.LEGACY_HILO_ALLOCATION_SIZE);
         for (String value : values) {
             if (value == null || value.isBlank()) continue;
             MapSqlParameterSource params = new MapSqlParameterSource()

@@ -236,7 +236,7 @@ class CspSubmissionRepositoryTest {
 
         assertThat(sqlCaptor.getValue())
                 .contains("INSERT INTO THE.csp_submission")
-                .contains("THE.CSP_SUBMISSION_SEQ.NEXTVAL")
+                .contains("THE.CSP_SUBMISSION_SEQ.NEXTVAL * 50")
                 .contains("submitter_email, submitter_phone")
                 .contains(":submitterEmail, :submitterPhone")
                 // Manual entry is NOT assigned a business submission number.
@@ -267,9 +267,11 @@ class CspSubmissionRepositoryTest {
         verify(jdbc).update(sqlCaptor.capture(), paramsCaptor.capture(), any(KeyHolder.class), any(String[].class));
 
         // The upload path is assigned a business submission number from the electronic sequence.
+        // Legacy never draws that sequence, so it stays raw; the primary key is a legacy hi/lo block start.
         assertThat(sqlCaptor.getValue())
                 .contains("submission_id, ")
-                .contains("THE.CSP_ELECTRONIC_SUBMISSION_SEQ.NEXTVAL");
+                .contains("THE.CSP_ELECTRONIC_SUBMISSION_SEQ.NEXTVAL, ")
+                .contains("THE.CSP_SUBMISSION_SEQ.NEXTVAL * 50");
 
         MapSqlParameterSource params = paramsCaptor.getValue();
         assertThat(params.getValue("monthComplete")).isEqualTo("Y");
