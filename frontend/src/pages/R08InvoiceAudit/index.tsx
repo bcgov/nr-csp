@@ -1,6 +1,5 @@
+import { TextInput } from '@carbon/react';
 import React from 'react';
-import { Button, Column, Grid, InlineLoading, InlineNotification, TextInput } from '@carbon/react';
-import { DocumentExport } from '@carbon/icons-react';
 
 import ClientAutocomplete, { type ClientLocationResponse } from '@/components/Form/ClientAutocomplete';
 import ClientNumberAutocomplete from '@/components/Form/ClientNumberAutocomplete';
@@ -8,7 +7,9 @@ import DateInput from '@/components/Form/DateInput';
 import RequiredLabel from '@/components/Form/RequiredLabel';
 import SingleSelect from '@/components/Form/SingleSelect';
 import TaggedMultiSelect from '@/components/Form/TaggedMultiSelect';
-import { useNotification } from '@/context/notification/useNotification';
+import ReportPageLayout from '@/components/Layout/ReportPageLayout';
+import { useEndDateAutoFill } from '@/hooks/useEndDateAutoFill';
+import { type ReportFormat, useReportGeneration } from '@/hooks/useReportGeneration';
 import {
   type LookupItemResponse,
   useInvoiceStatusesQuery,
@@ -16,26 +17,14 @@ import {
   useMaturityCodesNoCantsQuery,
 } from '@/services/lookup.service';
 import { useR08ReportMutation } from '@/services/r08.service';
-import { useEndDateAutoFill } from '@/hooks/useEndDateAutoFill';
-import {
-  TIME_FRAME_ITEMS,
-  formatDate,
-  formatYearMonth,
-  downloadBlob,
-  itemToString,
-  lookupDescriptionToString,
-  isNoDataError,
-} from '@/utils/report';
-import { parseReportValidationError } from '@/services/reportValidation';
-import { splitMessages } from '@/validations/validationResult';
+import { TIME_FRAME_ITEMS, formatDate, formatYearMonth, itemToString, lookupDescriptionToString } from '@/utils/report';
 import { validateR08 } from '@/validations/reports/r08';
+
 import { MESSAGE_KEY_TO_FIELD } from './messageKeyMap';
 
-import './index.scss';
-
 export function R08InvoiceAuditPage() {
-  const { mutate: generateReport, isPending } = useR08ReportMutation();
-  const { addNotification } = useNotification();
+  const report = useReportGeneration(useR08ReportMutation(), MESSAGE_KEY_TO_FIELD);
+  const { fieldErrors, clearFieldError } = report;
 
   const { data: typeItems = [], isLoading: typeLoading } = useInvoiceTypesQuery();
   const { data: statusItems = [], isLoading: statusLoading } = useInvoiceStatusesQuery();
@@ -53,9 +42,6 @@ export function R08InvoiceAuditPage() {
   const [sellerNumber, setSellerNumber] = React.useState('');
   const [buyerClient, setBuyerClient] = React.useState<ClientLocationResponse | null>(null);
   const [buyerNumber, setBuyerNumber] = React.useState('');
-  const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
-  const [formErrors, setFormErrors] = React.useState<string[]>([]);
-  const [warnings, setWarnings] = React.useState<string[]>([]);
   // Incrementing this forces all DateInputs to remount (clears flatpickr) on Clear all.
   const [dateKey, setDateKey] = React.useState(0);
 
@@ -63,7 +49,7 @@ export function R08InvoiceAuditPage() {
     startDate: dateFrom,
     timeFrame,
     setEndDate: setDateTo,
-    clearEndDateError: () => setFieldErrors((prev) => ({ ...prev, endDate: '' })),
+    clearEndDateError: () => clearFieldError('endDate'),
   });
 
   const handleSellerSelect = (client: ClientLocationResponse | null) => {
@@ -76,7 +62,7 @@ export function R08InvoiceAuditPage() {
     setBuyerNumber(client?.clientNumber ?? '');
   };
 
-  const buildRequest = (reportFormat: 'PDF' | 'CSV') => ({
+  const buildRequest = (reportFormat: ReportFormat) => ({
     reportFormat,
     ...(dateFrom && { dateFrom: formatDate(dateFrom) }),
     ...(dateTo && { dateTo: formatDate(dateTo) }),
@@ -94,39 +80,8 @@ export function R08InvoiceAuditPage() {
     ...(buyerClient?.clientLocnCode && { buyerLocCode: buyerClient.clientLocnCode }),
   });
 
-  const handleExport = (reportFormat: 'PDF' | 'CSV') => {
-    const clientResult = validateR08({ dateFrom, dateTo, submissionNumber, submissionYearMonth, timeFrame });
-    const clientSplit = splitMessages(clientResult.messages, MESSAGE_KEY_TO_FIELD);
-    setFieldErrors(clientSplit.fieldErrors);
-    setFormErrors(clientSplit.formErrors);
-    setWarnings(clientSplit.warnings);
-    if (clientResult.hasErrors()) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-
-    generateReport(buildRequest(reportFormat), {
-      onSuccess: ({ blob, filename }) => {
-        downloadBlob(blob, filename);
-      },
-      onError: async (error) => {
-        const messages = await parseReportValidationError(error);
-        if (messages.length > 0) {
-          const split = splitMessages(messages, MESSAGE_KEY_TO_FIELD);
-          setFieldErrors(split.fieldErrors);
-          setFormErrors(split.formErrors);
-          setWarnings(split.warnings);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-          return;
-        }
-        addNotification(
-          isNoDataError(error)
-            ? { kind: 'warning', title: 'No data found. No records matched the selected criteria.' }
-            : { kind: 'error', title: 'Report generation failed.' },
-        );
-      },
-    });
-  };
+  const handleGenerate = () =>
+    report.generate(validateR08({ dateFrom, dateTo, submissionNumber, submissionYearMonth, timeFrame }), buildRequest);
 
   const handleClear = () => {
     setDateFrom(null);
@@ -141,49 +96,19 @@ export function R08InvoiceAuditPage() {
     setSellerNumber('');
     setBuyerClient(null);
     setBuyerNumber('');
-    setFieldErrors({});
-    setFormErrors([]);
-    setWarnings([]);
+    report.reset();
     setDateKey((prev) => prev + 1);
   };
 
   return (
-    <div className="r08-page">
-      <Grid>
-        <Column lg={16} md={8} sm={4}>
-          <h1 className="r08-page__title">R08 - Invoice audit report</h1>
-        </Column>
-
-        {(formErrors.length > 0 || warnings.length > 0) && (
-          <Column lg={16} md={8} sm={4} className="r08-page__form-col">
-            {formErrors.map((message, i) => (
-              <InlineNotification
-                key={`error-${i}`}
-                kind="error"
-                lowContrast
-                title="Validation error"
-                subtitle={message}
-                hideCloseButton
-              />
-            ))}
-            {warnings.map((message, i) => (
-              <InlineNotification
-                key={`warning-${i}`}
-                kind="warning"
-                lowContrast
-                title="Warning"
-                subtitle={message}
-                hideCloseButton
-              />
-            ))}
-          </Column>
-        )}
-
-        <Column lg={16} md={8} sm={4}>
-          <h2 className="r08-page__section-heading">Report range</h2>
-        </Column>
-
-        <Column lg={3} md={4} sm={4} className="r08-page__form-col r08-page__form-col--left">
+    <ReportPageLayout
+      title="R08 - Invoice audit report"
+      subtitle="List invoices by maturity and type with totals per submission, to check against control totals."
+      report={report}
+      onGenerate={handleGenerate}
+      onClear={handleClear}
+      fields={
+        <>
           <DateInput
             key={`start-date-${dateKey}`}
             id="start-date"
@@ -192,11 +117,9 @@ export function R08InvoiceAuditPage() {
             invalidText={fieldErrors.startDate}
             onChange={(dates) => {
               setDateFrom(dates[0] ?? null);
-              setFieldErrors((prev) => ({ ...prev, startDate: '' }));
+              clearFieldError('startDate');
             }}
           />
-        </Column>
-        <Column lg={3} md={4} sm={4} className="r08-page__form-col">
           <DateInput
             key={`end-date-${dateKey}`}
             id="end-date"
@@ -206,18 +129,12 @@ export function R08InvoiceAuditPage() {
             invalidText={fieldErrors.endDate}
             onChange={(dates) => {
               setDateTo(dates[0] ?? null);
-              setFieldErrors((prev) => ({ ...prev, endDate: '' }));
-              // Manually editing end date breaks its link to time frame — reset
-              // the selector back to "Select..."
+              clearFieldError('endDate');
+              // Editing the end date breaks its link to the time frame.
               if (timeFrame) setTimeFrame('');
             }}
           />
-        </Column>
-        <Column lg={10} md={8} sm={4} className="r08-page__row-break" />
-
-        <Column lg={3} md={4} sm={4} className="r08-page__form-col r08-page__form-col--left">
           <SingleSelect
-            size="lg"
             id="time-frame"
             titleText={<RequiredLabel>Time frame (in months)</RequiredLabel>}
             label=""
@@ -226,46 +143,26 @@ export function R08InvoiceAuditPage() {
             itemToString={itemToString}
             onChange={({ selectedItem }) => setTimeFrame(selectedItem?.id ?? '')}
           />
-        </Column>
-        <Column lg={13} md={8} sm={4} className="r08-page__row-break" />
-
-        <Column lg={16} md={8} sm={4}>
-          <h2 className="r08-page__section-heading r08-page__section-heading--spaced">Invoice information</h2>
-        </Column>
-
-        <Column lg={3} md={4} sm={4} className="r08-page__form-col r08-page__form-col--left">
-          <TaggedMultiSelect
-            size="lg"
-            id="invoice-type"
-            titleText="Invoice type"
-            placeholder="Search and select..."
-            items={typeItems}
-            selectedItems={selectedInvoiceTypes}
-            disabled={typeLoading}
-            itemToString={lookupDescriptionToString}
-            itemToKey={(i) => i.code}
-            onChange={({ selectedItems }) => setSelectedInvoiceTypes(selectedItems ?? [])}
+          <TextInput
+            id="submission-number"
+            labelText={<RequiredLabel>Submission number</RequiredLabel>}
+            value={submissionNumber}
+            maxLength={10}
+            invalid={!!fieldErrors.submissionNumber}
+            invalidText={fieldErrors.submissionNumber}
+            onChange={(e) => {
+              setSubmissionNumber(e.target.value);
+              clearFieldError('submissionNumber');
+            }}
           />
-        </Column>
-        <Column lg={3} md={4} sm={4} className="r08-page__form-col">
-          <TaggedMultiSelect
-            size="lg"
-            id="invoice-status"
-            titleText="Invoice status"
-            placeholder="Search and select..."
-            items={statusItems}
-            selectedItems={selectedInvoiceStatuses}
-            disabled={statusLoading}
-            itemToString={lookupDescriptionToString}
-            itemToKey={(i) => i.code}
-            onChange={({ selectedItems }) => setSelectedInvoiceStatuses(selectedItems ?? [])}
+          <DateInput
+            key={`submission-year-month-${dateKey}`}
+            id="submission-year-month"
+            labelText={<RequiredLabel>Submission year / month</RequiredLabel>}
+            dateFormat="Y-m"
+            onChange={(dates) => setSubmissionYearMonth(dates[0] ?? null)}
           />
-        </Column>
-        <Column lg={10} md={8} sm={4} className="r08-page__row-break" />
-
-        <Column lg={3} md={4} sm={4} className="r08-page__form-col r08-page__form-col--left">
           <TaggedMultiSelect
-            size="lg"
             id="maturity"
             titleText="Maturity"
             placeholder="Search and select..."
@@ -276,111 +173,54 @@ export function R08InvoiceAuditPage() {
             itemToKey={(m) => m.code}
             onChange={({ selectedItems }) => setSelectedMaturities(selectedItems ?? [])}
           />
-        </Column>
-        <Column lg={13} md={8} sm={4} className="r08-page__row-break" />
-
-        <Column lg={16} md={8} sm={4}>
-          <h2 className="r08-page__section-heading r08-page__section-heading--spaced">Submission information</h2>
-        </Column>
-
-        <Column lg={3} md={4} sm={4} className="r08-page__form-col r08-page__form-col--left">
-          <TextInput
-            id="submission-number"
-            labelText={<RequiredLabel>Submission number</RequiredLabel>}
-            value={submissionNumber}
-            maxLength={10}
-            invalid={!!fieldErrors.submissionNumber}
-            invalidText={fieldErrors.submissionNumber}
-            onChange={(e) => {
-              setSubmissionNumber(e.target.value);
-              setFieldErrors((prev) => ({ ...prev, submissionNumber: '' }));
-            }}
-          />
-        </Column>
-        <Column lg={3} md={4} sm={4} className="r08-page__form-col">
-          <DateInput
-            key={`submission-year-month-${dateKey}`}
-            id="submission-year-month"
-            labelText={<RequiredLabel>Year / month</RequiredLabel>}
-            dateFormat="Y-m"
-            onChange={(dates) => setSubmissionYearMonth(dates[0] ?? null)}
-          />
-        </Column>
-        <Column lg={10} md={8} sm={4} className="r08-page__row-break" />
-
-        <Column lg={16} md={8} sm={4}>
-          <h2 className="r08-page__section-heading r08-page__section-heading--spaced">Client information</h2>
-        </Column>
-
-        <Column lg={6} md={8} sm={4} className="r08-page__form-col">
           <ClientAutocomplete
             id="seller-client"
             titleText="Seller name"
             selectedClient={sellerClient}
             onSelect={handleSellerSelect}
           />
-        </Column>
-        <Column lg={10} md={8} sm={4} className="r08-page__row-break" />
-
-        <Column lg={6} md={8} sm={4} className="r08-page__form-col">
           <ClientNumberAutocomplete
             id="seller-number"
             titleText="Seller number"
             selectedClient={sellerClient}
             onSelect={handleSellerSelect}
           />
-        </Column>
-        <Column lg={10} md={8} sm={4} className="r08-page__row-break" />
-
-        <Column lg={6} md={8} sm={4} className="r08-page__form-col">
+          <TaggedMultiSelect
+            id="invoice-type"
+            titleText="Invoice type"
+            placeholder="Search and select..."
+            items={typeItems}
+            selectedItems={selectedInvoiceTypes}
+            disabled={typeLoading}
+            itemToString={lookupDescriptionToString}
+            itemToKey={(i) => i.code}
+            onChange={({ selectedItems }) => setSelectedInvoiceTypes(selectedItems ?? [])}
+          />
           <ClientAutocomplete
             id="buyer-client"
             titleText="Buyer name"
             selectedClient={buyerClient}
             onSelect={handleBuyerSelect}
           />
-        </Column>
-        <Column lg={10} md={8} sm={4} className="r08-page__row-break" />
-
-        <Column lg={6} md={8} sm={4} className="r08-page__form-col">
           <ClientNumberAutocomplete
             id="buyer-number"
             titleText="Buyer number"
             selectedClient={buyerClient}
             onSelect={handleBuyerSelect}
           />
-        </Column>
-        <Column lg={10} md={8} sm={4} className="r08-page__row-break" />
-
-        <Column lg={3} md={4} sm={2} className="r08-page__export-btn-col r08-page__export-btn-col--left">
-          {isPending ? (
-            <InlineLoading description="Generating..." />
-          ) : (
-            <Button
-              kind="secondary"
-              renderIcon={DocumentExport}
-              onClick={() => handleExport('PDF')}
-              disabled={isPending}
-            >
-              Generate PDF
-            </Button>
-          )}
-        </Column>
-        <Column lg={3} md={4} sm={2} className="r08-page__export-btn-col">
-          {isPending ? null : (
-            <Button kind="primary" renderIcon={DocumentExport} onClick={() => handleExport('CSV')} disabled={isPending}>
-              Export CSV
-            </Button>
-          )}
-        </Column>
-        <Column lg={3} md={4} sm={2} className="r08-page__export-btn-col">
-          {!isPending && (
-            <Button kind="ghost" onClick={handleClear}>
-              Clear all
-            </Button>
-          )}
-        </Column>
-      </Grid>
-    </div>
+          <TaggedMultiSelect
+            id="invoice-status"
+            titleText="Invoice status"
+            placeholder="Search and select..."
+            items={statusItems}
+            selectedItems={selectedInvoiceStatuses}
+            disabled={statusLoading}
+            itemToString={lookupDescriptionToString}
+            itemToKey={(i) => i.code}
+            onChange={({ selectedItems }) => setSelectedInvoiceStatuses(selectedItems ?? [])}
+          />
+        </>
+      }
+    />
   );
 }

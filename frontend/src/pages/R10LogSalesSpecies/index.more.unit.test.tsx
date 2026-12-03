@@ -9,10 +9,9 @@ import { downloadBlob } from '@/utils/report';
 
 import { R10LogSalesSpeciesPage } from './index';
 
-const mockAddNotification = vi.fn();
-
-vi.mock('@/context/notification/useNotification', () => ({
-  useNotification: () => ({ addNotification: mockAddNotification }),
+// PageTitle uses useNavigate, which needs a Router; a plain heading is enough here.
+vi.mock('@/components/core/PageTitle', () => ({
+  default: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));
 
 vi.mock('@/services/r10.service', () => ({
@@ -87,6 +86,11 @@ const renderPage = () => {
   );
 };
 
+const chooseCsv = () => {
+  fireEvent.click(screen.getByRole('combobox', { name: /output format/i }));
+  fireEvent.click(screen.getByRole('option', { name: 'CSV' }));
+};
+
 const setDate = (label: RegExp, value: string) => {
   const input = screen.getByLabelText(label);
   fireEvent.input(input, { target: { value } });
@@ -116,7 +120,8 @@ describe('R10LogSalesSpeciesPage interactions', () => {
     fireEvent.click(screen.getByRole('combobox', { name: /invoice type/i }));
     fireEvent.click(screen.getByText('Logging'));
 
-    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    chooseCsv();
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     expect(mutate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -134,7 +139,7 @@ describe('R10LogSalesSpeciesPage interactions', () => {
     renderPage();
     fireEvent.click(screen.getByText('select-seller-client'));
     fireEvent.click(screen.getByText('select-buyer-client'));
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     expect(mockValidate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -155,7 +160,7 @@ describe('R10LogSalesSpeciesPage interactions', () => {
     fireEvent.change(screen.getByLabelText('typed-seller-client'), { target: { value: 'acme typed' } });
     fireEvent.click(screen.getByText('clear-seller-client'));
     fireEvent.click(screen.getByText('clear-buyer-client'));
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     expect(mockValidate).toHaveBeenCalledWith(
       expect.objectContaining({ sellerName: '', sellerNumber: '', buyerName: '', buyerNumber: '' }),
@@ -171,7 +176,7 @@ describe('R10LogSalesSpeciesPage interactions', () => {
     renderPage();
     fireEvent.click(screen.getByText('select-seller-client'));
     fireEvent.click(screen.getByText('clear-seller-client'));
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     expect(mockValidate).toHaveBeenCalledWith(expect.objectContaining({ sellerName: '', sellerNumber: '' }));
   });
@@ -182,9 +187,9 @@ describe('R10LogSalesSpeciesPage interactions', () => {
       opts.onSuccess({ blob, filename: 'r10-report.csv' });
     });
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    chooseCsv();
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     await waitFor(() => expect(mockDownloadBlob).toHaveBeenCalledWith(blob, 'r10-report.csv'));
-    expect(mockAddNotification).not.toHaveBeenCalled();
   });
 
   it('maps server validation errors to field, form and warning displays', async () => {
@@ -203,12 +208,11 @@ describe('R10LogSalesSpeciesPage interactions', () => {
       });
     });
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     expect(await screen.findByText('Server: start date missing.')).toBeInTheDocument();
     expect(screen.getByText('Server: form level problem.')).toBeInTheDocument();
     expect(screen.getByText('Server: heads up.')).toBeInTheDocument();
-    expect(mockAddNotification).not.toHaveBeenCalled();
   });
 
   it('shows client-side form errors and warnings without generating the report', () => {
@@ -219,7 +223,8 @@ describe('R10LogSalesSpeciesPage interactions', () => {
       ]),
     );
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    chooseCsv();
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     expect(screen.getByText('Client: form level error.')).toBeInTheDocument();
     expect(screen.getByText('Client: warning only.')).toBeInTheDocument();
@@ -231,7 +236,8 @@ describe('R10LogSalesSpeciesPage interactions', () => {
       new ValidationResult([{ messageKey: 'client.warning.key', message: 'Client: proceed anyway.', type: 'WARNING' }]),
     );
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    chooseCsv();
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     expect(screen.getByText('Client: proceed anyway.')).toBeInTheDocument();
     expect(mutate).toHaveBeenCalled();
@@ -245,7 +251,7 @@ describe('R10LogSalesSpeciesPage interactions', () => {
       ]),
     );
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(await screen.findByText('Start date is required.')).toBeInTheDocument();
     expect(screen.getByText('End date needed.')).toBeInTheDocument();
 
@@ -258,7 +264,8 @@ describe('R10LogSalesSpeciesPage interactions', () => {
   it('includes selected maturities in the request', () => {
     renderPage();
     fireEvent.click(screen.getByText('select-all-maturity'));
-    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    chooseCsv();
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ maturityCodes: 'O' }), expect.anything());
   });

@@ -1,6 +1,6 @@
+import { Add } from '@carbon/icons-react';
+import { Button, TextInput } from '@carbon/react';
 import React, { useState } from 'react';
-import { Button, Column, Grid, InlineLoading, InlineNotification, TextInput } from '@carbon/react';
-import { Add, DocumentExport } from '@carbon/icons-react';
 
 import ClientAutocomplete, { type ClientLocationResponse } from '@/components/Form/ClientAutocomplete';
 import ClientNumberAutocomplete from '@/components/Form/ClientNumberAutocomplete';
@@ -8,22 +8,19 @@ import DateInput from '@/components/Form/DateInput';
 import RequiredLabel from '@/components/Form/RequiredLabel';
 import SingleSelect from '@/components/Form/SingleSelect';
 import TaggedMultiSelect from '@/components/Form/TaggedMultiSelect';
-import { useNotification } from '@/context/notification/useNotification';
+import ReportPageLayout from '@/components/Layout/ReportPageLayout';
+import { type ReportFormat, useReportGeneration } from '@/hooks/useReportGeneration';
 import {
   type LookupItemResponse,
   useInvoiceStatusesQuery,
   useInvoiceTypesQuery,
   useMaturityCodesWithCantsQuery,
 } from '@/services/lookup.service';
-
 import { useR06ReportMutation } from '@/services/r06.service';
-import { formatDate, downloadBlob, lookupDescriptionToString, isNoDataError } from '@/utils/report';
-import { parseReportValidationError } from '@/services/reportValidation';
-import { splitMessages } from '@/validations/validationResult';
+import { formatDate, lookupDescriptionToString } from '@/utils/report';
 import { validateR06 } from '@/validations/reports/r06';
-import { MESSAGE_KEY_TO_FIELD } from './messageKeyMap';
 
-import './index.scss';
+import { MESSAGE_KEY_TO_FIELD } from './messageKeyMap';
 
 type InvoiceRange = { id: string; from: string; to: string };
 
@@ -41,8 +38,8 @@ function buildInvoiceList(ranges: InvoiceRange[]): string {
 }
 
 export function R06InvoicePrintOutPage() {
-  const { mutate: generateReport, isPending } = useR06ReportMutation();
-  const { addNotification } = useNotification();
+  const report = useReportGeneration(useR06ReportMutation(), MESSAGE_KEY_TO_FIELD);
+  const { fieldErrors, clearFieldError } = report;
 
   const { data: maturityItems = [], isLoading: maturityLoading } = useMaturityCodesWithCantsQuery();
   const { data: statusItems = [], isLoading: statusLoading } = useInvoiceStatusesQuery();
@@ -61,9 +58,6 @@ export function R06InvoicePrintOutPage() {
   const [selectedInvoiceStatus, setSelectedInvoiceStatus] = useState<LookupItemResponse | null>(null);
   const [selectedInvoiceType, setSelectedInvoiceType] = useState<LookupItemResponse | null>(null);
   const [invoiceRanges, setInvoiceRanges] = useState<InvoiceRange[]>([{ id: crypto.randomUUID(), from: '', to: '' }]);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [formErrors, setFormErrors] = useState<string[]>([]);
-  const [warnings, setWarnings] = useState<string[]>([]);
   // Incrementing this forces all DateInputs to remount (clears flatpickr) on Clear all.
   const [dateKey, setDateKey] = useState(0);
 
@@ -93,7 +87,7 @@ export function R06InvoicePrintOutPage() {
     setInvoiceRanges((prev) => prev.map((r) => (r.id === id ? { ...r, [field]: upper } : r)));
   };
 
-  const buildRequest = (reportFormat: 'PDF' | 'CSV') => {
+  const buildRequest = (reportFormat: ReportFormat) => {
     const invoiceNumbers = buildInvoiceList(invoiceRanges);
     return {
       reportFormat,
@@ -111,9 +105,9 @@ export function R06InvoicePrintOutPage() {
     };
   };
 
-  const handleExport = (reportFormat: 'PDF' | 'CSV') => {
+  const handleGenerate = () => {
     const hasInvoiceNumbers = invoiceRanges.some((r) => r.from.trim() || r.to.trim());
-    const clientResult = validateR06({
+    const validation = validateR06({
       dateFrom,
       dateTo,
       hasInvoiceNumbers,
@@ -123,36 +117,7 @@ export function R06InvoicePrintOutPage() {
       buyerName: buyerTypedName,
       buyerNumber,
     });
-    const clientSplit = splitMessages(clientResult.messages, MESSAGE_KEY_TO_FIELD);
-    setFieldErrors(clientSplit.fieldErrors);
-    setFormErrors(clientSplit.formErrors);
-    setWarnings(clientSplit.warnings);
-    if (clientResult.hasErrors()) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-
-    generateReport(buildRequest(reportFormat), {
-      onSuccess: ({ blob, filename }) => {
-        downloadBlob(blob, filename);
-      },
-      onError: async (error) => {
-        const messages = await parseReportValidationError(error);
-        if (messages.length > 0) {
-          const split = splitMessages(messages, MESSAGE_KEY_TO_FIELD);
-          setFieldErrors(split.fieldErrors);
-          setFormErrors(split.formErrors);
-          setWarnings(split.warnings);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-          return;
-        }
-        addNotification(
-          isNoDataError(error)
-            ? { kind: 'warning', title: 'No data found. No records matched the selected criteria.' }
-            : { kind: 'error', title: 'Report generation failed.' },
-        );
-      },
-    });
+    report.generate(validation, buildRequest);
   };
 
   const handleClear = () => {
@@ -169,49 +134,19 @@ export function R06InvoicePrintOutPage() {
     setSelectedInvoiceStatus(null);
     setSelectedInvoiceType(null);
     setInvoiceRanges([{ id: crypto.randomUUID(), from: '', to: '' }]);
-    setFieldErrors({});
-    setFormErrors([]);
-    setWarnings([]);
+    report.reset();
     setDateKey((prev) => prev + 1);
   };
 
   return (
-    <div className="r06-page">
-      <Grid>
-        <Column lg={16} md={8} sm={4}>
-          <h1 className="r06-page__title">R06 - Invoice print out report</h1>
-        </Column>
-
-        <Column lg={16} md={8} sm={4}>
-          <h2 className="r06-page__section-heading">Report details</h2>
-        </Column>
-
-        {(formErrors.length > 0 || warnings.length > 0) && (
-          <Column lg={16} md={8} sm={4} className="r06-page__form-col">
-            {formErrors.map((message, i) => (
-              <InlineNotification
-                key={`error-${i}`}
-                kind="error"
-                lowContrast
-                title="Validation error"
-                subtitle={message}
-                hideCloseButton
-              />
-            ))}
-            {warnings.map((message, i) => (
-              <InlineNotification
-                key={`warning-${i}`}
-                kind="warning"
-                lowContrast
-                title="Warning"
-                subtitle={message}
-                hideCloseButton
-              />
-            ))}
-          </Column>
-        )}
-
-        <Column lg={3} md={4} sm={4} className="r06-page__form-col r06-page__form-col--left">
+    <ReportPageLayout
+      title="R06 - Invoice print out report"
+      subtitle="Print complete invoices, with their groups and line items, for a date range or for invoice numbers."
+      report={report}
+      onGenerate={handleGenerate}
+      onClear={handleClear}
+      fields={
+        <>
           <DateInput
             key={`start-date-${dateKey}`}
             id="start-date"
@@ -220,11 +155,9 @@ export function R06InvoicePrintOutPage() {
             invalidText={fieldErrors.startDate}
             onChange={(dates) => {
               setDateFrom(dates[0] ?? null);
-              setFieldErrors((prev) => ({ ...prev, startDate: '' }));
+              clearFieldError('startDate');
             }}
           />
-        </Column>
-        <Column lg={3} md={4} sm={4} className="r06-page__form-col">
           <DateInput
             key={`end-date-${dateKey}`}
             id="end-date"
@@ -233,15 +166,60 @@ export function R06InvoicePrintOutPage() {
             invalidText={fieldErrors.endDate}
             onChange={(dates) => {
               setDateTo(dates[0] ?? null);
-              setFieldErrors((prev) => ({ ...prev, endDate: '' }));
+              clearFieldError('endDate');
             }}
           />
-        </Column>
-        <Column lg={10} md={8} sm={4} className="r06-page__row-break" />
-
-        <Column lg={6} md={8} sm={4} className="r06-page__form-col">
+          <div className="report-page__group" role="group" aria-labelledby="invoice-ranges-label">
+            <p id="invoice-ranges-label" className="report-page__group-label">
+              Invoice number ranges
+            </p>
+            {invoiceRanges.map((range, index) => (
+              <React.Fragment key={range.id}>
+                <TextInput
+                  className="report-page__row-start"
+                  id={`from-${range.id}`}
+                  labelText="From"
+                  value={range.from}
+                  maxLength={15}
+                  onChange={(e) => handleRangeChange(range.id, 'from', e.target.value)}
+                />
+                <TextInput
+                  id={`to-${range.id}`}
+                  labelText="To"
+                  value={range.to}
+                  maxLength={15}
+                  onChange={(e) => handleRangeChange(range.id, 'to', e.target.value)}
+                />
+                {index === invoiceRanges.length - 1 && (
+                  <div>
+                    <Button
+                      kind="ghost"
+                      size="md"
+                      renderIcon={Add}
+                      disabled={report.isGenerating}
+                      onClick={handleAddRange}
+                    >
+                      Add another range
+                    </Button>
+                  </div>
+                )}
+              </React.Fragment>
+            ))}
+          </div>
+          <ClientAutocomplete
+            id="seller-client"
+            titleText="Seller name"
+            selectedClient={sellerClient}
+            onSelect={handleSellerSelect}
+            onTypedChange={setSellerTypedName}
+          />
+          <ClientNumberAutocomplete
+            id="seller-number"
+            titleText="Seller number"
+            selectedClient={sellerClient}
+            onSelect={handleSellerSelect}
+          />
           <TaggedMultiSelect
-            size="lg"
             id="maturity"
             titleText="Maturity"
             placeholder="Search and select..."
@@ -252,31 +230,6 @@ export function R06InvoicePrintOutPage() {
             itemToKey={(m) => m.code}
             onChange={({ selectedItems }) => setSelectedMaturities(selectedItems ?? [])}
           />
-        </Column>
-        <Column lg={10} md={8} sm={4} className="r06-page__row-break" />
-
-        <Column lg={6} md={8} sm={4} className="r06-page__form-col">
-          <ClientAutocomplete
-            id="seller-client"
-            titleText="Seller name"
-            selectedClient={sellerClient}
-            onSelect={handleSellerSelect}
-            onTypedChange={setSellerTypedName}
-          />
-        </Column>
-        <Column lg={10} md={8} sm={4} className="r06-page__row-break" />
-
-        <Column lg={6} md={8} sm={4} className="r06-page__form-col">
-          <ClientNumberAutocomplete
-            id="seller-number"
-            titleText="Seller number"
-            selectedClient={sellerClient}
-            onSelect={handleSellerSelect}
-          />
-        </Column>
-        <Column lg={10} md={8} sm={4} className="r06-page__row-break" />
-
-        <Column lg={6} md={8} sm={4} className="r06-page__form-col">
           <ClientAutocomplete
             id="buyer-client"
             titleText="Buyer name"
@@ -284,20 +237,12 @@ export function R06InvoicePrintOutPage() {
             onSelect={handleBuyerSelect}
             onTypedChange={setBuyerTypedName}
           />
-        </Column>
-        <Column lg={10} md={8} sm={4} className="r06-page__row-break" />
-
-        <Column lg={6} md={8} sm={4} className="r06-page__form-col">
           <ClientNumberAutocomplete
             id="buyer-number"
             titleText="Buyer number"
             selectedClient={buyerClient}
             onSelect={handleBuyerSelect}
           />
-        </Column>
-        <Column lg={10} md={8} sm={4} className="r06-page__row-break" />
-
-        <Column lg={6} md={8} sm={4} className="r06-page__form-col">
           <TextInput
             id="submission-number"
             labelText="Submission number"
@@ -307,15 +252,10 @@ export function R06InvoicePrintOutPage() {
             invalidText={fieldErrors.submissionNumber}
             onChange={(e) => {
               setSubmissionId(e.target.value);
-              setFieldErrors((prev) => ({ ...prev, submissionNumber: '' }));
+              clearFieldError('submissionNumber');
             }}
           />
-        </Column>
-        <Column lg={10} md={8} sm={4} className="r06-page__row-break" />
-
-        <Column lg={3} md={4} sm={4} className="r06-page__form-col r06-page__form-col--left">
           <SingleSelect
-            size="lg"
             id="invoice-status"
             titleText="Invoice status"
             label=""
@@ -325,10 +265,7 @@ export function R06InvoicePrintOutPage() {
             itemToString={lookupDescriptionToString}
             onChange={({ selectedItem }) => setSelectedInvoiceStatus(selectedItem ?? null)}
           />
-        </Column>
-        <Column lg={3} md={4} sm={4} className="r06-page__form-col">
           <SingleSelect
-            size="lg"
             id="invoice-type"
             titleText="Invoice type"
             label=""
@@ -338,75 +275,8 @@ export function R06InvoicePrintOutPage() {
             itemToString={lookupDescriptionToString}
             onChange={({ selectedItem }) => setSelectedInvoiceType(selectedItem ?? null)}
           />
-        </Column>
-        <Column lg={10} md={8} sm={4} className="r06-page__row-break" />
-
-        <Column lg={16} md={8} sm={4}>
-          <h2 className="r06-page__section-heading r06-page__section-heading--spaced">Add invoice number range</h2>
-        </Column>
-
-        {invoiceRanges.map((range) => (
-          <React.Fragment key={range.id}>
-            <Column lg={3} md={4} sm={4} className="r06-page__form-col r06-page__form-col--left">
-              <TextInput
-                id={`from-${range.id}`}
-                labelText="From"
-                value={range.from}
-                maxLength={15}
-                onChange={(e) => handleRangeChange(range.id, 'from', e.target.value)}
-              />
-            </Column>
-            <Column lg={3} md={4} sm={4} className="r06-page__form-col">
-              <TextInput
-                id={`to-${range.id}`}
-                labelText="To"
-                value={range.to}
-                maxLength={15}
-                onChange={(e) => handleRangeChange(range.id, 'to', e.target.value)}
-              />
-            </Column>
-            <Column lg={10} md={8} sm={4} className="r06-page__row-break" />
-          </React.Fragment>
-        ))}
-
-        <Column lg={3} md={4} sm={4} className="r06-page__add-range-col">
-          {!isPending && (
-            <Button kind="ghost" renderIcon={Add} onClick={handleAddRange}>
-              Add another range
-            </Button>
-          )}
-        </Column>
-        <Column lg={13} md={8} sm={4} className="r06-page__row-break" />
-
-        <Column lg={3} md={4} sm={2} className="r06-page__export-btn-col r06-page__export-btn-col--left">
-          {isPending ? (
-            <InlineLoading description="Generating..." />
-          ) : (
-            <Button
-              kind="secondary"
-              renderIcon={DocumentExport}
-              onClick={() => handleExport('PDF')}
-              disabled={isPending}
-            >
-              Generate PDF
-            </Button>
-          )}
-        </Column>
-        <Column lg={3} md={4} sm={2} className="r06-page__export-btn-col">
-          {isPending ? null : (
-            <Button kind="primary" renderIcon={DocumentExport} onClick={() => handleExport('CSV')} disabled={isPending}>
-              Export CSV
-            </Button>
-          )}
-        </Column>
-        <Column lg={3} md={4} sm={2} className="r06-page__export-btn-col">
-          {!isPending && (
-            <Button kind="ghost" onClick={handleClear}>
-              Clear all
-            </Button>
-          )}
-        </Column>
-      </Grid>
-    </div>
+        </>
+      }
+    />
   );
 }

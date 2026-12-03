@@ -1,14 +1,7 @@
 @use '@carbon/react/scss/spacing' as *;
-@use '@carbon/react/scss/breakpoint' as *;
 @use '@carbon/type';
-@use '../../styles/mixins' as mixins;
 
 // ── Page-level SCSS variables ──────────────────────────────────────────────────
-
-// Fixed field widths (derived from the 8-col / 4-col Carbon grid columns at
-// the 880px content width defined in this page's container).
-$field-width-wide: 472px;
-$field-width-narrow: 224px;
 
 // Column widths for the filter tables.
 $filter-col-label: 180px;
@@ -28,61 +21,20 @@ $label-letter-spacing: 0.08em;
   border-bottom: 1px solid var(--cds-border-subtle-01);
 }
 
-// ── Page container ─────────────────────────────────────────────────────────────
+// ── Filter tables, inside the report options panel ────────────────────────────
 
-.r13-page {
-  padding: $spacing-06;
-  max-width: 880px;
-  width: 100%;
-
-  // ── Page description & info banner ────────────────────────────────────
-  &__description {
-    @include type.type-style('body-01');
-    margin-top: $spacing-03;
-    margin-bottom: $spacing-05;
-  }
-
+.r13-filters {
   &__info-banner {
     display: flex;
     align-items: center;
     gap: $spacing-03;
-    background-color: var(--cds-layer-01);
+    margin-block-start: $spacing-07;
+    background-color: var(--cds-layer-02);
     border-left: 3px solid var(--cds-interactive);
     padding: $spacing-04 $spacing-05;
     margin-bottom: $spacing-07;
     @include type.type-style('body-01');
     color: var(--cds-text-secondary);
-  }
-
-  // ── Fixed-width field rows ─────────────────────────────────────────────
-  &__field-row {
-    display: flex;
-    gap: $spacing-05;
-    flex-wrap: wrap;
-    margin-bottom: $spacing-06;
-  }
-
-  &__field--wide {
-    flex: 0 0 $field-width-wide;
-  }
-
-  &__field--narrow {
-    flex: 0 0 $field-width-narrow;
-  }
-
-  // ── Report information ────────────────────────────────────────────────
-  &__report-info {
-    margin-bottom: $spacing-05;
-
-    h2 {
-      @include type.type-style('heading-03');
-      margin-bottom: $spacing-02;
-    }
-
-    p {
-      @include type.type-style('body-01');
-      color: var(--cds-text-secondary);
-    }
   }
 
   // ── Filter sections ───────────────────────────────────────────────────
@@ -202,23 +154,4 @@ $label-letter-spacing: 0.08em;
       margin-bottom: $spacing-02;
     }
   }
-
-  // ── Action buttons ────────────────────────────────────────────────────
-  &__actions {
-    display: flex;
-    align-items: center;
-    gap: $spacing-05;
-    padding-top: $spacing-05;
-    border-top: 1px solid var(--cds-border-subtle-01);
-
-    .cds--btn {
-      min-width: 160px;
-      justify-content: space-between;
-    }
-  }
-
-  // Apply the shared report-form styling (backgrounds, borders, label spacing).
-  // Passing 2.5rem targets Carbon's "md" size (40px) instead of the mixin's
-  // default "lg" (3rem / 48px).  No post-mixin override block needed.
-  @include mixins.report-form-size(2.5rem);
 }
