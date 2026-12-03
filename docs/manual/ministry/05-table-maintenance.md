@@ -35,18 +35,22 @@ the invoice date. Mixed growth invoices use the old growth rows.
 
 ![Flat price conversion rows](images/05-flat-price-conversion.png)
 
-The results include expired rows. **Expiry date** shows **-** for a row with
-no end date.
+The bar above the table shows how many rows the search found. The results
+include expired rows. **Expiry date** shows **-** for a row with no end date.
 
 <!-- roles: admin -->
 ### Add a flat price conversion
 
-1. Select **Add new row**.
+1. Select **Add flat price conversion**. A panel opens beside the table.
 2. Choose **Species**, then **Sort**, **Grade** (it lists the chosen
    species' grades) and **Maturity**.
 3. Enter **Relative price**, a whole number from 1 to 999, and **Effective
-   date**. **Expiry date** is optional.
-4. Select **Save**. CSP shows **Row added successfully.**
+   date**. **Expiry date** is optional. Fields marked with a red asterisk are
+   required.
+4. Select **Save flat price conversion**. CSP shows **Row added
+   successfully.**
+
+![Adding a flat price conversion](images/05-add-flat-price-conversion.png)
 
 CSP refuses a row whose sort code or maturity isn't active on the effective
 date, a species and grade that don't go together, or a row that already
@@ -54,16 +58,18 @@ exists.
 
 ### Change or retire a flat price conversion
 
-1. Search for the row and select its pencil icon (**Edit**).
-2. Change any field and select **Save**.
+1. Search for the row and select **Edit** on it.
+2. Change **Relative price**, **Effective date** or **Expiry date**, and
+   select **Save flat price conversion**. **Maturity**, **Species**, **Sort**
+   and **Grade** can't change; to use different ones, add a new row.
 
 To change a price from a date, set **Expiry date** on the current row and add
 a new row with the new **Effective date**.
 
 ### Delete a flat price conversion
 
-Select the row's bin icon (**Delete**), then **Delete** in **Delete row**. The
-row can't be recovered.
+Select **Delete** on the row. The dialog names the row; select **Delete** to
+confirm. The row can't be recovered.
 <!-- /roles -->
 
 ### See the sort codes
@@ -77,17 +83,21 @@ search: the whole table shows, in code order.
 <!-- roles: admin -->
 ### Add a sort code
 
-1. Select **Add new row**.
+1. Select **Add sort code**. A panel opens beside the table.
 2. Enter the **Sort code** (one letter), **Description** (up to 120
    characters), **Effective date** and **Expiry date**.
-3. Select **Save**. CSP shows **Sort code '…' created.**
+3. Select **Save sort code**. CSP shows **Sort code '…' created.**
 
 ### Change or delete a sort code
 
-- Select the pencil icon to change the **Description** or dates. The code
+- Select **Edit** on a row to change the **Description** or dates. The code
   itself can't change.
-- Select the bin icon, then **Delete**, to delete a sort code. It can't be
-  recovered.
+- Select **Delete** on a row, then **Delete** in the dialog, to delete a sort
+  code. It can't be recovered.
+
+> **Tip:** While a panel is open, the table's **Edit** and **Delete** buttons
+> are unavailable. **Cancel**, the close icon or Esc closes the panel; if you
+> changed anything, CSP asks **Discard changes?** first.
 <!-- /roles -->
 
 ### Export a table

@@ -31,6 +31,8 @@
 @use '@bcgov-nr/nr-theme/design-tokens/dark-notifications.scss' as dark-notification-overrides;
 
 @use '@carbon/react';
+// IBM SidePanel styles load here, after Carbon; a component-level @use would recompile Carbon's grid.
+@use '@carbon/ibm-products/scss/components/SidePanel';
 @use '@carbon/styles/scss/grid';
 @use '@carbon/react/scss/spacing' as *;
 @use '@carbon/react/scss/breakpoint' as *;

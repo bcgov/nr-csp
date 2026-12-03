@@ -12,7 +12,7 @@
  * INBOX review scenarios are forced into, because the backend will not let the suite approve an
  * invoice it created.
  *
- * Here there is no such blocker: the page has "Add new row" and the API has POST and DELETE. So the
+ * Here there is no such blocker: the page has "Add flat price conversion" and the API has POST and DELETE. So the
  * scenario CREATES its own production row, edits that, and deletes it on teardown — the skill's
  * preferred shape (a mutating test owns a dedicated key it creates and cleans up), with zero
  * mutation of seeded data. Verified end to end before authoring:
@@ -44,7 +44,7 @@ export const PRODUCTION_MODELLING_CODE = 'P';
  */
 export const birchSpecies = {
   code: 'BI',
-  /** The filter and modal dropdowns list DESCRIPTIONS, not codes. */
+  /** The filter and panel dropdowns list DESCRIPTIONS, not codes. */
   label: 'Birch',
   /** Seeded rows only — NOT what a search returns while this scenario's own row exists. */
   seededRowCount: 10,
@@ -57,9 +57,9 @@ export const birchSpecies = {
  *   curl -s http://localhost:8080/api/lookup/grade-by-species/BI -> W, X, Y
  *   curl -s http://localhost:8080/api/lookup/grade               -> 17 grades
  *
- * ⚠ ONLY THE MODAL NARROWS. The legacy slice expects the SEARCH FORM's Grade dropdown to update by
+ * ⚠ ONLY THE ADD PANEL NARROWS. The legacy slice expects the SEARCH FORM's Grade dropdown to update by
  * AJAX when Species is picked. In this app the filter-row Grade lists all 17 grades regardless
- * (`gradeFilterOptions` is the unfiltered lookup); it is the ADD/EDIT MODAL whose Grade is
+ * (`gradeFilterOptions` is the unfiltered lookup); it is the ADD PANEL whose Grade is
  * narrowed by species and disabled until one is chosen. See defects.md.
  */
 export const birchGrades = ['W', 'X', 'Y'] as const;

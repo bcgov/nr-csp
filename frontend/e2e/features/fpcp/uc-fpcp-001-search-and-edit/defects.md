@@ -92,17 +92,18 @@ whole screen family is covered.
 
 ## Spec gap (app enforces something the spec never described, or the spec is wrong)
 
-### #1 — Editing is a dialog, not an inline row — OPEN
+### #1 — Editing is a side panel, not an inline row — OPEN
 **What's wrong:** the slice describes editing in place: click an edit icon, modify a cell in the
 "inline-editable row", then click an inline save icon that triggers `saveRowEditAction`. This app
-opens an **"Edit row" modal**; no part of the row ever becomes editable, and there is no per-row
+opens an **"Edit flat price conversion" side panel**; no part of the row ever becomes editable, and there is no per-row
 save control.
 **Expected vs actual:** a deliberate UI redesign, not a fault.
 **How caught:** re-grounding the edit steps against `pages/FlatPriceConversion/index.tsx`.
-**What the test does:** clicks the row's Edit icon, changes the field in the dialog, and saves the
-dialog. The dialog closing is itself the proof the update was accepted — `handleEditSuccess` closes
+**What the test does:** clicks the row's Edit icon, changes the field in the panel, and saves the
+panel. The panel closing is itself the proof the update was accepted — `handleEditSuccess` closes
 it only on success, so a rejected edit leaves it open with the error inside.
-**Next:** BA/QA to restate the slice in terms of the dialog.
+**Next:** BA/QA to restate the slice in terms of the panel. As in legacy, only Relative price
+and the dates can be edited; Maturity, Species, Sort and Grade are read-only.
 
 ### #2 — The confirmation text differs from the spec — OPEN
 **What's wrong:** the slice expects *"Record has been updated successfully."* (resource key
@@ -115,17 +116,17 @@ for.
 whose success message was restyled; it is worth settling the convention once rather than slice by
 slice.
 
-### #3 — The Grade dropdown that narrows by Species is the dialog's, not the search form's — OPEN
+### #3 — The Grade dropdown that narrows by Species is the Add panel's, not the search form's — OPEN
 **What's wrong:** the slice's third scenario says the **search form's** Grade dropdown "updates via
 AJAX" when Species is selected. It does not: the filter-row Grade lists all 17 grades regardless of
 species (`gradeFilterOptions` is the unfiltered lookup). The behaviour the slice describes exists,
-but on the **Add/Edit dialog's** Grade field, which is narrowed to the species' valid pairs
+but on the **Add panel's** Grade field (Edit shows it read-only, as legacy did), which is narrowed to the species' valid pairs
 (`GET /api/lookup/grade-by-species/{species}`) and disabled until a species is chosen.
-**Expected vs actual:** verified — Birch has grades W, X, Y in the xref out of 17 total; the dialog
+**Expected vs actual:** verified — Birch has grades W, X, Y in the xref out of 17 total; the Add panel
 offers exactly those three, the filter offers all 17.
 **How caught:** re-grounding the third scenario, and finding the rule on a different control.
 **What the test does:** asserts **both** — that the filter is unnarrowed (the app's real behaviour)
-and that the dialog is narrowed (where the rule lives). Asserting only the dialog would have let
+and that the Add panel is narrowed (where the rule lives). Asserting only the panel would have let
 the slice look covered while quietly testing something it does not describe.
 **Next:** BA/QA to decide whether the *filter* should narrow too. There is an argument that it
 should: offering a grade that cannot exist for the chosen species guarantees an empty result.
@@ -173,7 +174,7 @@ carry a relative price of **0**.
 is `type="number"` with min/max, which browsers do not enforce on programmatic or pasted values, and
 the real check is server-side.
 **How caught:** profiling the Birch rows while choosing test data.
-**Why not a defect here:** nothing is broken; a reader can open such a row and the dialog shows 0.
+**Why not a defect here:** nothing is broken; a reader can open such a row and the panel shows 0.
 But it means **the true accepted range is unknown from the UI alone**, which is exactly why the
 out-of-range slice (S05) is worth authoring — see Coverage gap #2. BA/QA may also want to know that
 editing one of those rows without touching the price could be rejected if the server enforces

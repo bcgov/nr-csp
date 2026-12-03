@@ -273,6 +273,18 @@ const SHOTS: Shot[] = [
   },
   {
     edition: 'ministry',
+    file: '05-add-flat-price-conversion',
+    scenario: 'ministry',
+    route: '/table-maintenance/flat-price-conversion',
+    ready: (page) => heading(page, 'Flat price conversion'),
+    steps: async (page) => {
+      await runSearch(page, 'Hemlock');
+      await button(page, 'Add flat price conversion').click();
+      await expect(page.locator('aside.detail-side-panel')).toBeVisible();
+    },
+  },
+  {
+    edition: 'ministry',
     file: '05-sort-code',
     scenario: 'ministry',
     route: '/sort-code',

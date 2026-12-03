@@ -122,10 +122,10 @@ When('I edit my row to a new relative price', async ({ flatPricePage, world }) =
   const row = flatPricePage.rowByEffectiveDate(rendered);
   await flatPricePage.openEditFor(row);
 
-  // The dialog opens pre-filled from the row. Asserting that BEFORE changing anything is what
+  // The panel opens pre-filled from the row. Asserting that BEFORE changing anything is what
   // makes the edit meaningful: it proves the form is bound to the row that was clicked, rather
   // than to a default or to whichever row happened to be first.
-  await expect(flatPricePage.modalField('edit', 'flat-price-conversion')).toHaveValue(
+  await expect(flatPricePage.editorField('edit', 'flat-price-conversion')).toHaveValue(
     String(ownRow.initialPrice),
   );
 
@@ -153,7 +153,7 @@ Then('the grid shows my row at the new relative price', async ({ flatPricePage, 
       {
         timeout: 30_000,
         message:
-          'The grid never repainted with the edited price. The dialog closed, which means the PUT ' +
+          'The grid never repainted with the edited price. The panel closed, which means the PUT ' +
           'succeeded — so the results query was probably not invalidated.',
       },
     )
@@ -250,9 +250,9 @@ Then('the grid returns production rows', async ({ flatPricePage }) => {
 Then('the filter Grade dropdown is not narrowed by the chosen species', async ({ flatPricePage }) => {
   // RE-GROUNDED, and it inverts the legacy expectation. The slice says the SEARCH FORM's Grade
   // dropdown updates by AJAX when Species is picked. In this app the filter Grade lists every
-  // grade regardless (`gradeFilterOptions` is the unfiltered lookup) — it is the ADD/EDIT MODAL
+  // grade regardless (`gradeFilterOptions` is the unfiltered lookup) — it is the ADD PANEL
   // whose Grade is narrowed. Asserting the actual behaviour, with the divergence logged, rather
-  // than quietly testing the modal and calling the slice covered.
+  // than quietly testing the panel and calling the slice covered.
   const options = await flatPricePage.filterDropdownOptions('#grade-filter');
   expect(
     options.length,
@@ -260,18 +260,19 @@ Then('the filter Grade dropdown is not narrowed by the chosen species', async ({
   ).toBe(allGradeCount);
 });
 
-Then('the edit dialog offers only the grades valid for Birch', async ({ flatPricePage, world }) => {
-  const rendered = renderedEffectiveDate(world.flatPriceEffectiveDate as string);
-  await flatPricePage.openEditFor(flatPricePage.rowByEffectiveDate(rendered));
+Then('the add panel offers only the grades valid for Birch', async ({ flatPricePage }) => {
+  // The Add panel, not Edit: as in legacy, an existing row's grade is read-only in Edit.
+  await flatPricePage.openAdd();
+  await flatPricePage.chooseInAdd('species', birchSpecies.label);
 
-  // POLL. `editGradeQuery` is enabled only once the modal enters edit mode, so
-  // GET /api/lookup/grade-by-species/BI starts at the moment the dialog opens — until it resolves
-  // the ComboBox has NO options, and a single-shot read would compare against [].
+  // POLL. `addGradeQuery` is enabled only once a species is chosen, so
+  // GET /api/lookup/grade-by-species/BI starts then — until it resolves the ComboBox has NO
+  // options, and a single-shot read would compare against [].
   await expect
-    .poll(async () => (await flatPricePage.modalDropdownOptions('edit', 'grade')).sort().join(','), {
+    .poll(async () => (await flatPricePage.editorDropdownOptions('add', 'grade')).sort().join(','), {
       timeout: 30_000,
       message:
-        `The edit dialog's Grade list should be narrowed to the species' valid pairs ` +
+        `The Add panel's Grade list should be narrowed to the species' valid pairs ` +
         `(GET /api/lookup/grade-by-species/${birchSpecies.code}), not the full ` +
         `${allGradeCount}-grade lookup. An empty result means the lookup had not resolved yet.`,
     })

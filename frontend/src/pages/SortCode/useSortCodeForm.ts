@@ -47,6 +47,8 @@ export function useSortCodeForm(
   onSuccess: (code: string) => void,
 ) {
   const [values, setValues] = useState<FormValues>(empty);
+  // The values the form opened with, so closing it can tell whether anything changed.
+  const [openingValues, setOpeningValues] = useState<FormValues>(empty);
   const [errors, setErrors] = useState<FormErrors>({});
 
   const createMutation = useCreateSortCodeMutation();
@@ -55,16 +57,16 @@ export function useSortCodeForm(
 
   useEffect(() => {
     if (open) {
-      setValues(
-        initialValues
-          ? {
-              sortCode: initialValues.sortCode,
-              description: initialValues.description,
-              effectiveDate: initialValues.effectiveDate,
-              expiryDate: initialValues.expiryDate,
-            }
-          : empty,
-      );
+      const opening = initialValues
+        ? {
+            sortCode: initialValues.sortCode,
+            description: initialValues.description,
+            effectiveDate: initialValues.effectiveDate,
+            expiryDate: initialValues.expiryDate,
+          }
+        : empty;
+      setValues(opening);
+      setOpeningValues(opening);
       setErrors({});
       createMutation.reset();
       updateMutation.reset();
@@ -112,5 +114,7 @@ export function useSortCodeForm(
 
   const apiErrorMessage = mutation.isError && mutation.error ? extractApiErrorMessage(mutation.error) : null;
 
-  return { values, errors, set, setValue, handleSubmit, isPending: mutation.isPending, apiErrorMessage };
+  const isDirty = (Object.keys(values) as (keyof FormValues)[]).some((field) => values[field] !== openingValues[field]);
+
+  return { values, errors, set, setValue, handleSubmit, isPending: mutation.isPending, apiErrorMessage, isDirty };
 }

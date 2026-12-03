@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { usePersistentState } from '@/hooks/usePersistentState';
 import {
   Button,
@@ -6,16 +6,13 @@ import {
   DatePicker,
   DatePickerInput,
   Grid,
-  IconButton,
   InlineNotification,
+  Loading,
   MenuButton,
   MenuItem,
-  Stack,
-  TableToolbar,
-  TableToolbarContent,
   TextInput,
 } from '@carbon/react';
-import { Add, Edit, TrashCan } from '@carbon/icons-react';
+import { Add } from '@carbon/icons-react';
 
 import { useNotification } from '@/context/notification/useNotification';
 import { usePermission } from '@/context/auth/usePermission';
@@ -29,7 +26,13 @@ import {
 import { downloadBlob } from '@/utils/report';
 import { formatDisplayDate } from '@/utils/format';
 import ResultsTable, { type ResultsTableColumn } from '../../components/Form/ResultsTable';
-import FormModal from '@/components/core/FormModal';
+import ConfirmationModal from '@/components/core/ConfirmationModal';
+import DetailSidePanel from '@/components/core/DetailSidePanel';
+import RequiredFieldsLegend from '@/components/Form/RequiredFieldsLegend';
+import RequiredLabel from '@/components/Form/RequiredLabel';
+import PageTitle from '@/components/core/PageTitle';
+import TableResultsToolbar from '@/components/core/TableResultsToolbar';
+import TableRowActions from '@/components/core/TableRowActions';
 import { useSortCodeForm } from './useSortCodeForm';
 import { useSortCodeDelete } from './useSortCodeDelete';
 import './index.scss';
@@ -43,64 +46,88 @@ type ModalState =
 type SortCodeRow = SortCodeResponse & { id: string };
 
 const DEFAULT_PAGE_SIZE = 100;
+const PendingIcon = () => <Loading small withOverlay={false} description="" />;
 
 function SortCodeFormFields({ form, mode }: { form: ReturnType<typeof useSortCodeForm>; mode: 'add' | 'edit' }) {
   const { values, errors, set, setValue, apiErrorMessage } = form;
   return (
-    <Stack gap={5}>
-      {apiErrorMessage && <InlineNotification kind="error" title="Error" subtitle={apiErrorMessage} hideCloseButton />}
-      <TextInput
-        id={`${mode}-sort-code-input`}
-        labelText="Sort code *"
-        value={values.sortCode}
-        onChange={set('sortCode')}
-        disabled={mode === 'edit'}
-        maxLength={1}
-        invalid={!!errors.sortCode}
-        invalidText={errors.sortCode}
-      />
-      <TextInput
-        id={`${mode}-description-input`}
-        labelText="Description *"
-        value={values.description}
-        onChange={set('description')}
-        maxLength={120}
-        invalid={!!errors.description}
-        invalidText={errors.description}
-      />
-      <DatePicker
-        datePickerType="single"
-        dateFormat="Y-m-d"
-        value={values.effectiveDate}
-        invalid={!!errors.effectiveDate}
-        onChange={(_dates, dateStr) => setValue('effectiveDate', dateStr)}
-      >
-        <DatePickerInput
-          id={`${mode}-effective-date-input`}
-          labelText="Effective date *"
-          placeholder="yyyy-mm-dd"
+    <>
+      <p className="detail-side-panel__description">
+        {mode === 'add'
+          ? 'Add a log sale sort code and the dates it is in effect.'
+          : 'Change the description or the dates this sort code is in effect.'}
+      </p>
+      {apiErrorMessage && (
+        <InlineNotification
+          kind="error"
+          title="Error"
+          subtitle={apiErrorMessage}
+          lowContrast
+          hideCloseButton
+          className="detail-side-panel__notification"
+        />
+      )}
+      <RequiredFieldsLegend />
+      <div className="detail-side-panel__fields">
+        <TextInput
+          id={`${mode}-sort-code-input`}
+          labelText={<RequiredLabel>Sort code</RequiredLabel>}
+          aria-required="true"
+          helperText={mode === 'add' ? 'One letter. It cannot be changed later.' : undefined}
+          value={values.sortCode}
+          onChange={set('sortCode')}
+          readOnly={mode === 'edit'}
+          maxLength={1}
+          invalid={!!errors.sortCode}
+          invalidText={errors.sortCode}
+        />
+        <TextInput
+          id={`${mode}-description-input`}
+          labelText={<RequiredLabel>Description</RequiredLabel>}
+          aria-required="true"
+          helperText="Up to 120 characters"
+          value={values.description}
+          onChange={set('description')}
+          maxLength={120}
+          invalid={!!errors.description}
+          invalidText={errors.description}
+        />
+        <DatePicker
+          datePickerType="single"
+          dateFormat="Y-m-d"
+          value={values.effectiveDate}
           invalid={!!errors.effectiveDate}
-          invalidText={errors.effectiveDate}
-          onChange={set('effectiveDate')}
-        />
-      </DatePicker>
-      <DatePicker
-        datePickerType="single"
-        dateFormat="Y-m-d"
-        value={values.expiryDate}
-        invalid={!!errors.expiryDate}
-        onChange={(_dates, dateStr) => setValue('expiryDate', dateStr)}
-      >
-        <DatePickerInput
-          id={`${mode}-expiry-date-input`}
-          labelText="Expiry date *"
-          placeholder="yyyy-mm-dd"
+          onChange={(_dates, dateStr) => setValue('effectiveDate', dateStr)}
+        >
+          <DatePickerInput
+            id={`${mode}-effective-date-input`}
+            labelText={<RequiredLabel>Effective date</RequiredLabel>}
+            aria-required="true"
+            placeholder="yyyy-mm-dd"
+            invalid={!!errors.effectiveDate}
+            invalidText={errors.effectiveDate}
+            onChange={set('effectiveDate')}
+          />
+        </DatePicker>
+        <DatePicker
+          datePickerType="single"
+          dateFormat="Y-m-d"
+          value={values.expiryDate}
           invalid={!!errors.expiryDate}
-          invalidText={errors.expiryDate}
-          onChange={set('expiryDate')}
-        />
-      </DatePicker>
-    </Stack>
+          onChange={(_dates, dateStr) => setValue('expiryDate', dateStr)}
+        >
+          <DatePickerInput
+            id={`${mode}-expiry-date-input`}
+            labelText={<RequiredLabel>Expiry date</RequiredLabel>}
+            aria-required="true"
+            placeholder="yyyy-mm-dd"
+            invalid={!!errors.expiryDate}
+            invalidText={errors.expiryDate}
+            onChange={set('expiryDate')}
+          />
+        </DatePicker>
+      </div>
+    </>
   );
 }
 
@@ -110,6 +137,9 @@ export function SortCodePage() {
   const [pageSize, setPageSize] = usePersistentState(NS, 'pageSize', DEFAULT_PAGE_SIZE);
   const [sortParam, setSortParam] = usePersistentState<string | undefined>(NS, 'sort', undefined);
   const [modal, setModal] = useState<ModalState>({ kind: 'closed' });
+  const [isDiscardPromptOpen, setDiscardPromptOpen] = useState(false);
+  // The button that opened the editor panel, which takes focus back when the panel closes.
+  const editorLauncherRef = useRef<HTMLElement | null>(null);
 
   const { addNotification } = useNotification();
   const canAdd = usePermission(PROD_SORT_CODE_ADD_NEW_ROW);
@@ -172,6 +202,12 @@ export function SortCodePage() {
     if (modal.kind === 'delete') confirmDelete(modal.row.sortCode);
   }, [modal, confirmDelete]);
 
+  const isEditorOpen = modal.kind === 'add' || modal.kind === 'edit';
+  const editorForm = modal.kind === 'edit' ? editForm : addForm;
+  const closeModal = () => setModal({ kind: 'closed' });
+  // Closing an editor with changes asks first, as LEXIS does.
+  const requestCloseEditor = () => (editorForm.isDirty ? setDiscardPromptOpen(true) : closeModal());
+
   const columns: ResultsTableColumn<SortCodeRow>[] = [
     { key: 'sortCode', header: 'Sort code' },
     { key: 'description', header: 'Description' },
@@ -181,39 +217,26 @@ export function SortCodePage() {
       header: 'Expiry date',
       renderCell: (row) => (row.expiryDate ? formatDisplayDate(row.expiryDate) : '-'),
     },
-    {
-      key: 'updateTimestamp',
-      header: 'Actions',
-      sortable: false,
-      renderCell: (row) => (
-        <div className="table-maintenance-page__row-actions">
-          {canEditOrDelete && (
-            <IconButton
-              kind="ghost"
-              size="sm"
-              label="Edit"
-              align="top"
-              autoAlign
-              onClick={() => setModal({ kind: 'edit', row })}
-            >
-              <Edit />
-            </IconButton>
-          )}
-          {canEditOrDelete && (
-            <IconButton
-              kind="ghost"
-              size="sm"
-              label="Delete"
-              align="top"
-              autoAlign
-              onClick={() => setModal({ kind: 'delete', row })}
-            >
-              <TrashCan />
-            </IconButton>
-          )}
-        </div>
-      ),
-    },
+    ...(canEditOrDelete
+      ? [
+          {
+            key: 'id' as const,
+            header: 'Actions',
+            sortable: false,
+            renderCell: (row: SortCodeRow) => (
+              <TableRowActions
+                rowLabel={`sort code ${row.sortCode}`}
+                disabled={isEditorOpen}
+                onEdit={(event) => {
+                  editorLauncherRef.current = event.currentTarget;
+                  setModal({ kind: 'edit', row });
+                }}
+                onDelete={() => setModal({ kind: 'delete', row })}
+              />
+            ),
+          },
+        ]
+      : []),
   ];
 
   const renderTable = () => {
@@ -228,105 +251,131 @@ export function SortCodePage() {
       );
     }
     return (
-      <>
-        <ResultsTable
-          rows={rows}
-          columns={columns}
-          isSortable
-          serverSide
-          hasSearched
-          isLoading={isLoading}
-          isFetching={isPlaceholderData}
-          page={page}
-          pageSize={pageSize}
-          onSortChange={(sortKey, sortDir) => {
-            setSortParam(sortKey && sortDir !== 'NONE' ? `${sortKey},${sortDir.toLowerCase()}` : undefined);
-            setPage(1);
-          }}
-          totalItems={data?.totalElements ?? 0}
-          paginationItemsPerPageText="Results per page:"
-          paginationItemRangeText={(min, max, total) => `${min} – ${max} of ${total} results`}
-          // Passed unconditionally so the control survives an empty table and the
-          // in-flight query that precedes every load — `data` is undefined then, so
-          // gating on `totalElements` took the bar away and shifted the layout once
-          // the rows arrived. Matches Flat price conversion, Invoice search and Inbox.
-          onPaginationChange={({ page: newPage, pageSize: newPageSize }) => {
-            setPage(newPage);
-            setPageSize(newPageSize);
-          }}
-        />
-        {!isLoading && !isPlaceholderData && rows.length === 0 && (
-          <p className="table-maintenance-page__empty-state">No sort codes found.</p>
-        )}
-      </>
+      <ResultsTable
+        rows={rows}
+        columns={columns}
+        size="md"
+        isSortable
+        serverSide
+        hasSearched
+        emptyTitle="No sort codes found"
+        emptyDescription="Add a sort code to see it here."
+        isLoading={isLoading}
+        isFetching={isPlaceholderData}
+        page={page}
+        pageSize={pageSize}
+        onSortChange={(sortKey, sortDir) => {
+          setSortParam(sortKey && sortDir !== 'NONE' ? `${sortKey},${sortDir.toLowerCase()}` : undefined);
+          setPage(1);
+        }}
+        totalItems={data?.totalElements ?? 0}
+        paginationItemsPerPageText="Results per page:"
+        paginationItemRangeText={(min, max, total) => `${min} – ${max} of ${total} results`}
+        // Passed unconditionally so the control survives an empty table and the
+        // in-flight query that precedes every load — `data` is undefined then, so
+        // gating on `totalElements` took the bar away and shifted the layout once
+        // the rows arrived. Matches Flat price conversion, Invoice search and Inbox.
+        onPaginationChange={({ page: newPage, pageSize: newPageSize }) => {
+          setPage(newPage);
+          setPageSize(newPageSize);
+        }}
+      />
     );
   };
 
   return (
     <div className="table-maintenance-page">
       <Grid>
-        <Column sm={4} md={8} lg={16} className="table-maintenance-page__title-col">
-          <h1 className="table-maintenance-page__title">Sort code</h1>
-        </Column>
+        <PageTitle
+          title="Sort code"
+          subtitle="The log sale sort codes used on invoices, and the dates each one is in effect."
+        />
 
         <Column sm={4} md={8} lg={16}>
-          <TableToolbar>
-            <TableToolbarContent>
-              <MenuButton label="Export table" kind="ghost" className="table-maintenance-page__export-btn">
-                <MenuItem label="Export as CSV" onClick={() => handleExport('csv')} />
-                <MenuItem label="Export as PDF" onClick={() => handleExport('pdf')} />
-              </MenuButton>
-              {canAdd && (
-                <Button kind="primary" renderIcon={Add} onClick={() => setModal({ kind: 'add' })}>
-                  Add new row
-                </Button>
-              )}
-            </TableToolbarContent>
-          </TableToolbar>
+          <TableResultsToolbar totalItems={isLoading || isError ? undefined : (data?.totalElements ?? 0)}>
+            <MenuButton label="Export table" kind="ghost" size="md" className="table-maintenance-page__export-btn">
+              <MenuItem label="Export as CSV" onClick={() => handleExport('csv')} />
+              <MenuItem label="Export as PDF" onClick={() => handleExport('pdf')} />
+            </MenuButton>
+            {canAdd && (
+              <Button
+                id="sort-code-add-button"
+                kind="primary"
+                size="md"
+                renderIcon={Add}
+                disabled={isEditorOpen}
+                onClick={(event) => {
+                  editorLauncherRef.current = event.currentTarget;
+                  setModal({ kind: 'add' });
+                }}
+              >
+                Add sort code
+              </Button>
+            )}
+          </TableResultsToolbar>
 
           {renderTable()}
         </Column>
       </Grid>
 
-      <FormModal
-        open={modal.kind === 'add'}
-        title="Add new sort code"
-        submitDisabled={addForm.isPending}
-        onSubmit={addForm.handleSubmit}
-        onClose={() => setModal({ kind: 'closed' })}
+      <DetailSidePanel
+        open={isEditorOpen}
+        title={modal.kind === 'edit' ? 'Edit sort code' : 'Add sort code'}
+        contentSelector=".table-maintenance-page"
+        initialFocusSelector={modal.kind === 'edit' ? '#edit-description-input' : '#add-sort-code-input'}
+        launcherRef={editorLauncherRef}
+        fallbackFocusSelector="#sort-code-add-button"
+        busy={editorForm.isPending}
+        onClose={requestCloseEditor}
+        actions={[
+          { label: 'Cancel', kind: 'tertiary', disabled: editorForm.isPending, onClick: requestCloseEditor },
+          {
+            label: editorForm.isPending ? 'Saving…' : 'Save sort code',
+            kind: 'primary',
+            renderIcon: editorForm.isPending ? PendingIcon : undefined,
+            disabled: editorForm.isPending,
+            onClick: editorForm.handleSubmit,
+          },
+        ]}
       >
-        <SortCodeFormFields form={addForm} mode="add" />
-      </FormModal>
+        <SortCodeFormFields form={editorForm} mode={modal.kind === 'edit' ? 'edit' : 'add'} />
+      </DetailSidePanel>
 
-      <FormModal
-        open={modal.kind === 'edit'}
-        title="Edit sort code"
-        submitDisabled={editForm.isPending}
-        onSubmit={editForm.handleSubmit}
-        onClose={() => setModal({ kind: 'closed' })}
-      >
-        <SortCodeFormFields form={editForm} mode="edit" />
-      </FormModal>
-
-      <FormModal
-        open={modal.kind === 'delete'}
-        title="Delete sort code"
+      <ConfirmationModal
+        open={isDiscardPromptOpen}
         danger
-        submitLabel="Delete"
-        submitDisabled={deleteConfirm.isPending}
-        onSubmit={handleDeleteSubmit}
-        onClose={() => setModal({ kind: 'closed' })}
-      >
-        <Stack gap={5}>
-          {deleteConfirm.apiErrorMessage && (
-            <InlineNotification kind="error" title="Error" subtitle={deleteConfirm.apiErrorMessage} hideCloseButton />
-          )}
-          <p>
-            Are you sure you want to delete sort code{' '}
-            <strong>'{modal.kind === 'delete' ? modal.row.sortCode : ''}'</strong>? This action cannot be undone.
-          </p>
-        </Stack>
-      </FormModal>
+        title="Discard changes?"
+        description="Your changes will be lost."
+        cancelLabel="Keep editing"
+        confirmLabel="Discard changes"
+        onConfirm={() => {
+          setDiscardPromptOpen(false);
+          closeModal();
+        }}
+        onClose={() => setDiscardPromptOpen(false)}
+      />
+
+      <ConfirmationModal
+        open={modal.kind === 'delete'}
+        danger
+        title="Are you sure you want to delete this sort code?"
+        description={
+          modal.kind === 'delete' && (
+            <>
+              <strong>
+                Sort code {modal.row.sortCode} ({modal.row.description})
+              </strong>{' '}
+              will be deleted. This action cannot be undone.
+            </>
+          )
+        }
+        confirmLabel="Delete"
+        pendingLabel="Deleting…"
+        pending={deleteConfirm.isPending}
+        errorMessage={deleteConfirm.apiErrorMessage}
+        onConfirm={handleDeleteSubmit}
+        onClose={closeModal}
+      />
     </div>
   );
 }

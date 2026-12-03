@@ -1,12 +1,15 @@
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router';
 
 import * as service from '@/services/sortcode.service';
 import { NotificationContext } from '@/context/notification/NotificationContext';
+import PageTitleProvider from '@/context/pageTitle/PageTitleProvider';
+import { usePermission } from '@/context/auth/usePermission';
 import { SortCodePage } from './index';
 
-vi.mock('@/context/auth/usePermission', () => ({ usePermission: () => true }));
+vi.mock('@/context/auth/usePermission', () => ({ usePermission: vi.fn() }));
 
 vi.mock('@/services/sortcode.service', () => ({
   useListSortCodesQuery: vi.fn(),
@@ -36,15 +39,22 @@ const SAMPLE_ROWS = [
   },
 ];
 
+// Closed Carbon modals stay in the DOM, hidden by CSS the test DOM doesn't apply, so scope to the panel.
+const panel = () => within(document.querySelector<HTMLElement>('.detail-side-panel')!);
+
 const renderPage = () => {
   const qc = new QueryClient();
   return render(
     <QueryClientProvider client={qc}>
-      <NotificationContext.Provider
-        value={{ notifications: [], addNotification: vi.fn(), removeNotification: vi.fn() }}
-      >
-        <SortCodePage />
-      </NotificationContext.Provider>
+      <MemoryRouter>
+        <PageTitleProvider>
+          <NotificationContext.Provider
+            value={{ notifications: [], addNotification: vi.fn(), removeNotification: vi.fn() }}
+          >
+            <SortCodePage />
+          </NotificationContext.Provider>
+        </PageTitleProvider>
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 };
@@ -52,6 +62,7 @@ const renderPage = () => {
 describe('SortCodePage', () => {
   beforeEach(() => {
     window.sessionStorage.clear();
+    vi.mocked(usePermission).mockReturnValue(true);
     vi.mocked(service.useListSortCodesQuery).mockReturnValue({
       data: { content: SAMPLE_ROWS, totalElements: SAMPLE_ROWS.length },
       isLoading: false,
@@ -80,6 +91,8 @@ describe('SortCodePage', () => {
     expect(screen.getByText('Effective date')).toBeInTheDocument();
     expect(screen.getByText('Expiry date')).toBeInTheDocument();
     expect(screen.getByText('Actions')).toBeInTheDocument();
+    // Legacy showed no audit columns.
+    expect(screen.queryByText('Update timestamp')).not.toBeInTheDocument();
   });
 
   it('renders toolbar actions', () => {
@@ -89,7 +102,7 @@ describe('SortCodePage', () => {
     fireEvent.click(exportButton);
     expect(screen.getByRole('menuitem', { name: /csv/i })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: /pdf/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /add new row/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^add sort code$/i })).toBeInTheDocument();
   });
 
   it('renders rows from the query', () => {
@@ -155,22 +168,77 @@ describe('SortCodePage', () => {
     expect(screen.getByText(/no sort codes found/i)).toBeInTheDocument();
   });
 
-  it('opens the add modal when Add new row is clicked', () => {
+  it('shows the result count above the table', () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /add new row/i }));
-    expect(screen.getByRole('heading', { name: /add new sort code/i })).toBeInTheDocument();
+    expect(screen.getByText('2 results found')).toBeInTheDocument();
   });
 
-  it('opens the edit modal when Edit is clicked', () => {
+  it('names each row in its Edit and Delete labels', () => {
     renderPage();
-    fireEvent.click(screen.getAllByRole('button', { name: /edit/i })[0]);
+    expect(screen.getByRole('button', { name: 'Edit sort code A' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete sort code B' })).toBeInTheDocument();
+  });
+
+  it('leaves out the Actions column for a user who cannot change sort codes', () => {
+    vi.mocked(usePermission).mockReturnValue(false);
+    renderPage();
+    expect(screen.queryByText('Actions')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^add sort code$/i })).not.toBeInTheDocument();
+  });
+
+  it('opens the add panel when Add sort code is clicked', () => {
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: /^add sort code$/i }));
+    expect(screen.getByRole('heading', { name: /^add sort code$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save sort code' })).toBeInTheDocument();
+    expect(screen.getByText('Required fields')).toBeInTheDocument();
+  });
+
+  it('opens the edit panel with the code read-only', () => {
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit sort code A' }));
     expect(screen.getByRole('heading', { name: /edit sort code/i })).toBeInTheDocument();
+    expect(document.querySelector('#edit-sort-code-input')).toHaveAttribute('readonly');
+    expect(document.querySelector('#edit-description-input')).toHaveValue('Lumber - Cedar');
+  });
+
+  it('disables the add button and row actions while the panel is open', () => {
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: /^add sort code$/i }));
+    expect(screen.getByRole('button', { name: /^add sort code$/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Edit sort code A' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Delete sort code B' })).toBeDisabled();
+  });
+
+  it('closes an unchanged panel without asking', () => {
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: /^add sort code$/i }));
+    fireEvent.click(panel().getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('heading', { name: /^add sort code$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
+  });
+
+  it('asks before discarding changes in the panel', () => {
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit sort code A' }));
+    fireEvent.change(document.querySelector('#edit-description-input')!, { target: { value: 'Cedar lumber' } });
+    fireEvent.click(panel().getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.getByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
+    expect(document.querySelector('#edit-description-input')).toHaveValue('Cedar lumber');
+
+    fireEvent.click(panel().getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(screen.queryByRole('heading', { name: /edit sort code/i })).not.toBeInTheDocument();
   });
 
   it('opens the delete modal when Delete is clicked', () => {
     renderPage();
     fireEvent.click(screen.getAllByRole('button', { name: /delete/i })[0]);
-    expect(screen.getByRole('heading', { name: /delete sort code/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /delete this sort code/i })).toBeInTheDocument();
+    expect(screen.getByText('Sort code A (Lumber - Cedar)')).toBeInTheDocument();
   });
 
   it('keeps the pagination control while the query is in flight', () => {

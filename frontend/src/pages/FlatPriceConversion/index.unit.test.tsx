@@ -1,10 +1,12 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router';
 
 import * as service from '@/services/flatPriceConversion.service';
 import * as lookup from '@/services/lookup.service';
 import { NotificationContext } from '@/context/notification/NotificationContext';
+import PageTitleProvider from '@/context/pageTitle/PageTitleProvider';
 import { FlatPriceConversionPage } from './index';
 
 vi.mock('@/context/auth/usePermission', () => ({
@@ -58,11 +60,15 @@ const renderPage = () => {
   const qc = new QueryClient();
   render(
     <QueryClientProvider client={qc}>
-      <NotificationContext.Provider
-        value={{ notifications: [], addNotification: vi.fn(), removeNotification: vi.fn() }}
-      >
-        <FlatPriceConversionPage />
-      </NotificationContext.Provider>
+      <MemoryRouter>
+        <PageTitleProvider>
+          <NotificationContext.Provider
+            value={{ notifications: [], addNotification: vi.fn(), removeNotification: vi.fn() }}
+          >
+            <FlatPriceConversionPage />
+          </NotificationContext.Provider>
+        </PageTitleProvider>
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 };
@@ -93,12 +99,12 @@ describe('FlatPriceConversionPage', () => {
 
   it('renders the page title', () => {
     renderPage();
-    expect(screen.getByRole('heading', { name: /flat price conversion/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^flat price conversion$/i })).toBeInTheDocument();
   });
 
-  it('renders Add new row button', () => {
+  it('renders Add flat price conversion button', () => {
     renderPage();
-    expect(screen.getByRole('button', { name: /add new row/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^add flat price conversion$/i })).toBeInTheDocument();
   });
 
   it('renders filter dropdowns', () => {
@@ -120,6 +126,8 @@ describe('FlatPriceConversionPage', () => {
     expect(within(table).getByText('Relative price')).toBeInTheDocument();
     expect(within(table).getByText('Effective date')).toBeInTheDocument();
     expect(within(table).getByText('Expiry date')).toBeInTheDocument();
+    // Legacy showed no audit columns.
+    expect(within(table).queryByText('Update timestamp')).not.toBeInTheDocument();
     expect(within(table).getByText('Actions')).toBeInTheDocument();
   });
 
@@ -170,7 +178,8 @@ describe('FlatPriceConversionPage', () => {
     renderPage();
     clickSearch();
 
-    expect(screen.getByText(/no results found/i)).toBeInTheDocument();
+    expect(screen.getByText(/no flat price conversions found/i)).toBeInTheDocument();
+    expect(screen.getByText('0 results found')).toBeInTheDocument();
     expect(screen.getByLabelText(/page of \d+ page/i)).toBeInTheDocument();
     expect(screen.getByText(/0 – 0 of 0 results/i)).toBeInTheDocument();
   });
@@ -215,7 +224,14 @@ describe('FlatPriceConversionPage', () => {
     } as any);
     renderPage();
     clickSearch();
-    expect(screen.getByText(/no results found/i)).toBeInTheDocument();
+    expect(screen.getByText(/no flat price conversions found/i)).toBeInTheDocument();
+  });
+
+  it('counts the results only once a search has run', () => {
+    renderPage();
+    expect(screen.queryByText(/results? found/i)).not.toBeInTheDocument();
+    clickSearch();
+    expect(screen.getByText('1 result found')).toBeInTheDocument();
   });
 
   it('shows error notification when query fails', () => {
@@ -230,24 +246,33 @@ describe('FlatPriceConversionPage', () => {
     expect(screen.getByText(/failed to load flat price conversions/i)).toBeInTheDocument();
   });
 
-  it('opens add modal when Add new row is clicked', () => {
+  it('opens the add panel when Add flat price conversion is clicked', () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /add new row/i }));
-    expect(screen.getByRole('heading', { name: /add new row/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^add flat price conversion$/i }));
+    expect(screen.getByRole('heading', { name: /^add flat price conversion$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save flat price conversion' })).toBeInTheDocument();
+    expect(document.querySelector('#add-species')).not.toHaveAttribute('readonly');
   });
 
-  it('opens edit modal when Edit is clicked', () => {
+  it('opens the edit panel with maturity, species, sort and grade read-only, as in legacy', () => {
     renderPage();
     clickSearch();
-    fireEvent.click(screen.getAllByRole('button', { name: /edit/i })[0]);
-    expect(screen.getByRole('heading', { name: /edit row/i })).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: /^edit flat price conversion/i })[0]);
+    expect(screen.getByRole('heading', { name: /^edit flat price conversion$/i })).toBeInTheDocument();
+    for (const field of ['species', 'sort-code', 'grade', 'maturity']) {
+      expect(document.querySelector(`#edit-${field}`)).toHaveAttribute('readonly');
+    }
+    expect(document.querySelector('#edit-flat-price-conversion')).not.toHaveAttribute('readonly');
+    expect(document.querySelector('#edit-flat-price-conversion')).toHaveValue(100);
   });
 
   it('opens delete modal when Delete is clicked', () => {
     renderPage();
     clickSearch();
     fireEvent.click(screen.getAllByRole('button', { name: /delete/i })[0]);
-    expect(screen.getByRole('heading', { name: /delete row/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /delete this flat price conversion/i })).toBeInTheDocument();
+    // No lookups are loaded in these tests, so the row is named by its codes.
+    expect(screen.getByText(/O FD C grade D effective January 1, 1990, relative price 100,/)).toBeInTheDocument();
   });
 
   it('renders Export table menu button', () => {

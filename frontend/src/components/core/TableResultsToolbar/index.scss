@@ -1,0 +1,56 @@
+@use '@carbon/react/scss/spacing' as *;
+@use '@carbon/react/scss/type' as type;
+
+.table-results-toolbar {
+  background-color: var(--cds-layer);
+
+  .cds--table-toolbar,
+  .cds--toolbar-content {
+    block-size: auto;
+    min-block-size: 3.5rem;
+    background-color: transparent;
+  }
+}
+
+.table-results-toolbar .cds--toolbar-content {
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-05;
+  padding: $spacing-03 $spacing-05;
+}
+
+:root[data-carbon-theme='g10'] .table-results-toolbar {
+  background-color: #f4f4f4;
+}
+
+.table-results-toolbar__count {
+  @include type.type-style('body-01');
+  font-size: 1rem;
+  margin: 0;
+  color: var(--cds-text-primary);
+}
+
+.table-results-toolbar__actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+}
+
+// On a phone the actions take their own full-width row under the count.
+@media (max-width: 671px) {
+  .table-results-toolbar .cds--toolbar-content {
+    flex-wrap: wrap;
+  }
+
+  .table-results-toolbar__actions {
+    flex: 1 1 100%;
+    justify-content: stretch;
+
+    > * {
+      flex: 1 1 100%;
+    }
+  }
+}
