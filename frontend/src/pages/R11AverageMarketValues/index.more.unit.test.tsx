@@ -8,10 +8,9 @@ import { downloadBlob } from '@/utils/report';
 
 import { R11AverageMarketValuesPage } from './index';
 
-const mockAddNotification = vi.fn();
-
-vi.mock('@/context/notification/useNotification', () => ({
-  useNotification: () => ({ addNotification: mockAddNotification }),
+// PageTitle uses useNavigate, which needs a Router; a plain heading is enough here.
+vi.mock('@/components/core/PageTitle', () => ({
+  default: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));
 
 vi.mock('@/services/r11.service', () => ({
@@ -55,6 +54,11 @@ const setDate = (label: RegExp, value: string) => {
   fireEvent.blur(input);
 };
 
+const chooseCsv = () => {
+  fireEvent.click(screen.getByRole('combobox', { name: /output format/i }));
+  fireEvent.click(screen.getByRole('option', { name: 'CSV' }));
+};
+
 describe('R11AverageMarketValuesPage interactions', () => {
   let mutate: ReturnType<typeof vi.fn>;
 
@@ -80,7 +84,8 @@ describe('R11AverageMarketValuesPage interactions', () => {
     fireEvent.click(screen.getByText('select-all-maturity'));
     fireEvent.click(screen.getByRole('checkbox', { name: /blended/i }));
 
-    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    chooseCsv();
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     expect(mockValidate).toHaveBeenCalledWith(expect.any(Date), expect.any(Date), 'P', '03');
     expect(mutate).toHaveBeenCalledWith(
@@ -103,9 +108,9 @@ describe('R11AverageMarketValuesPage interactions', () => {
       opts.onSuccess({ blob, filename: 'r11-report.csv' });
     });
     render(<R11AverageMarketValuesPage />);
-    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    chooseCsv();
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     await waitFor(() => expect(mockDownloadBlob).toHaveBeenCalledWith(blob, 'r11-report.csv'));
-    expect(mockAddNotification).not.toHaveBeenCalled();
   });
 
   it('maps server validation errors to field, form and warning displays', async () => {
@@ -124,12 +129,11 @@ describe('R11AverageMarketValuesPage interactions', () => {
       });
     });
     render(<R11AverageMarketValuesPage />);
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     expect(await screen.findByText('Server: start date missing.')).toBeInTheDocument();
     expect(screen.getByText('Server: form level problem.')).toBeInTheDocument();
     expect(screen.getByText('Server: heads up.')).toBeInTheDocument();
-    expect(mockAddNotification).not.toHaveBeenCalled();
   });
 
   it('shows client-side form errors and warnings without generating the report', () => {
@@ -140,7 +144,8 @@ describe('R11AverageMarketValuesPage interactions', () => {
       ]),
     );
     render(<R11AverageMarketValuesPage />);
-    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    chooseCsv();
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     expect(screen.getByText('Client: form level error.')).toBeInTheDocument();
     expect(screen.getByText('Client: warning only.')).toBeInTheDocument();
@@ -152,7 +157,8 @@ describe('R11AverageMarketValuesPage interactions', () => {
       new ValidationResult([{ messageKey: 'client.warning.key', message: 'Client: proceed anyway.', type: 'WARNING' }]),
     );
     render(<R11AverageMarketValuesPage />);
-    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    chooseCsv();
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     expect(screen.getByText('Client: proceed anyway.')).toBeInTheDocument();
     expect(mutate).toHaveBeenCalled();
@@ -166,7 +172,7 @@ describe('R11AverageMarketValuesPage interactions', () => {
       ]),
     );
     render(<R11AverageMarketValuesPage />);
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(await screen.findByText('Start date is required.')).toBeInTheDocument();
     expect(screen.getByText('Report type is required.')).toBeInTheDocument();
 
@@ -181,7 +187,7 @@ describe('R11AverageMarketValuesPage interactions', () => {
   it('omits empty criteria and sends blended=false by default', () => {
     render(<R11AverageMarketValuesPage />);
     setDate(/end date/i, '2024-02-20');
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     const request = mutate.mock.calls[0][0];
     expect(request).toMatchObject({ reportFormat: 'PDF', dateTo: '20240220', blended: false });

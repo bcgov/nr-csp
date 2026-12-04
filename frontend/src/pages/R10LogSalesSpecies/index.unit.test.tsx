@@ -8,10 +8,9 @@ import { ValidationResult } from '@/validations/validationResult';
 
 import { R10LogSalesSpeciesPage } from './index';
 
-const mockAddNotification = vi.fn();
-
-vi.mock('@/context/notification/useNotification', () => ({
-  useNotification: () => ({ addNotification: mockAddNotification }),
+// PageTitle uses useNavigate, which needs a Router; a plain heading is enough here.
+vi.mock('@/components/core/PageTitle', () => ({
+  default: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));
 
 vi.mock('@/services/r10.service', () => ({
@@ -50,12 +49,6 @@ describe('R10LogSalesSpeciesPage', () => {
     expect(screen.getByRole('heading', { level: 1, name: /r10.*log sales species/i })).toBeInTheDocument();
   });
 
-  it('renders all section headings', () => {
-    renderPage();
-    expect(screen.getByRole('heading', { level: 2, name: 'Report range' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'Invoice information' })).toBeInTheDocument();
-  });
-
   it('renders report range inputs', () => {
     renderPage();
     expect(screen.getByLabelText(/start date/i)).toBeInTheDocument();
@@ -75,17 +68,17 @@ describe('R10LogSalesSpeciesPage', () => {
     expect(screen.getByRole('combobox', { name: /maturity/i })).toBeInTheDocument();
   });
 
-  it('renders Generate PDF and Export CSV buttons', () => {
+  it('renders the Output format choice and the Generate report button', () => {
     renderPage();
-    expect(screen.getByRole('button', { name: /generate pdf/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /export csv/i })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /output format/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /generate report/i })).toBeInTheDocument();
   });
 
-  it('shows loading indicator and hides Export CSV when isPending', () => {
+  it('shows the generating state while the report runs', () => {
     mockUseR10ReportMutation.mockReturnValue({ mutate: vi.fn(), isPending: true });
     renderPage();
     expect(screen.getByText(/generating/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /export csv/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /generating report/i })).toBeDisabled();
   });
 
   it('shows inline error when start date is required', async () => {
@@ -95,7 +88,7 @@ describe('R10LogSalesSpeciesPage', () => {
       ]),
     );
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(await screen.findByText('Start date is required.')).toBeInTheDocument();
   });
 
@@ -110,11 +103,11 @@ describe('R10LogSalesSpeciesPage', () => {
       ]),
     );
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(await screen.findByText('End date or time frame is required.')).toBeInTheDocument();
   });
 
-  it('calls addNotification with warning when no data is found', async () => {
+  it('shows a no-data warning when no data is found', async () => {
     mockUseR10ReportMutation.mockReturnValue({
       mutate: vi.fn().mockImplementation((_req: unknown, opts: { onError: (e: unknown) => void }) => {
         opts.onError({ response: { status: 404 } });
@@ -122,16 +115,11 @@ describe('R10LogSalesSpeciesPage', () => {
       isPending: false,
     });
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
-    await waitFor(() =>
-      expect(mockAddNotification).toHaveBeenCalledWith({
-        kind: 'warning',
-        title: 'No data found. No records matched the selected criteria.',
-      }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
+    await waitFor(() => expect(screen.getByText('No data found.')).toBeInTheDocument());
   });
 
-  it('calls addNotification with error on general report generation failure', async () => {
+  it('shows an error when report generation fails', async () => {
     mockUseR10ReportMutation.mockReturnValue({
       mutate: vi.fn().mockImplementation((_req: unknown, opts: { onError: (e: unknown) => void }) => {
         opts.onError(new Error('Server error'));
@@ -139,13 +127,8 @@ describe('R10LogSalesSpeciesPage', () => {
       isPending: false,
     });
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
-    await waitFor(() =>
-      expect(mockAddNotification).toHaveBeenCalledWith({
-        kind: 'error',
-        title: 'Report generation failed.',
-      }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
+    await waitFor(() => expect(screen.getByText('Report generation failed.')).toBeInTheDocument());
   });
 
   describe('Clear all', () => {
@@ -161,7 +144,7 @@ describe('R10LogSalesSpeciesPage', () => {
         ]),
       );
       renderPage();
-      fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+      fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
       expect(await screen.findByText('Start date is required.')).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: /clear all/i }));
@@ -182,7 +165,7 @@ describe('R10LogSalesSpeciesPage', () => {
         ]),
       );
       renderPage();
-      fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+      fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
       expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
     });
   });

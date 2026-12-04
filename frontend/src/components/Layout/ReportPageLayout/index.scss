@@ -1,0 +1,114 @@
+@use '@carbon/react/scss/spacing' as *;
+@use '@carbon/type';
+@use '../../../styles/mixins' as mixins;
+
+// Matches the LEXIS report screens: title and subtitle, then one bordered panel of options.
+.report-page {
+  container-type: inline-size;
+  padding-block: $spacing-07;
+
+  .page-title-col {
+    padding-inline: $spacing-06;
+  }
+
+  .page-title-container {
+    row-gap: $spacing-02;
+  }
+
+  .subtitle-section {
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+
+  &__panel {
+    // Fields sit one layer above the panel in the dark theme, as they do on the page.
+    --cds-field-01: var(--cds-field-02);
+
+    margin: $spacing-08 $spacing-06 0;
+    padding: $spacing-05 $spacing-07 $spacing-06;
+    border: 1px solid var(--cds-border-subtle-01);
+    border-radius: 0.25rem;
+    background-color: var(--cds-layer-01);
+
+    .cds--inline-notification {
+      max-inline-size: none;
+    }
+  }
+
+  &__fields {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: $spacing-06 $spacing-05;
+    // Validation text grows a field downwards; keep its row neighbours at the top.
+    align-items: start;
+    margin-block-start: $spacing-03;
+
+    > * {
+      min-inline-size: 0;
+    }
+  }
+
+  // Starts a new row, so a pair of related fields stays side by side.
+  &__row-start {
+    grid-column-start: 1;
+  }
+
+  // A checkbox lines up with the inputs beside it, below their labels.
+  &__checkbox {
+    padding-block-start: 2.25rem;
+  }
+
+  // A labelled set of fields that takes a whole row and keeps the grid's columns.
+  &__group {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+    gap: inherit;
+    align-items: end;
+  }
+
+  &__group-label {
+    @include type.type-style('heading-compact-01');
+    grid-column: 1 / -1;
+    color: var(--cds-text-primary);
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: $spacing-05;
+    margin-block-start: $spacing-07;
+  }
+
+  &__actions .cds--btn--tertiary {
+    padding-inline: $spacing-05;
+  }
+
+  &__notice {
+    margin-block-start: $spacing-05;
+  }
+
+  @include mixins.report-form-size(2.5rem);
+}
+
+@container (max-width: 66rem) {
+  .report-page__fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 42rem) {
+  .report-page .page-title-col {
+    padding-inline: $spacing-05;
+  }
+
+  .report-page__panel {
+    margin-inline: $spacing-05;
+    padding-inline: $spacing-05;
+  }
+
+  .report-page__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

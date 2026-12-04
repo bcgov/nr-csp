@@ -8,6 +8,8 @@ import * as service from '@/services/sortcode.service';
 import { NotificationContext } from '@/context/notification/NotificationContext';
 import PageTitleProvider from '@/context/pageTitle/PageTitleProvider';
 import { usePermission } from '@/context/auth/usePermission';
+import { downloadBlob } from '@/utils/report';
+import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
 import { SortCodePage } from './index';
 
 vi.mock('@/context/auth/usePermission', () => ({ usePermission: vi.fn() }));
@@ -20,6 +22,18 @@ vi.mock('@/services/sortcode.service', () => ({
   useExportSortCodesMutation: vi.fn(),
   extractApiErrorMessage: (e: unknown) => (e as any)?.message ?? 'Error',
 }));
+
+vi.mock('@/utils/report', async (importActual) => ({
+  ...(await importActual<typeof import('@/utils/report')>()),
+  downloadBlob: vi.fn(),
+}));
+
+vi.mock('@/utils/reportDelivery', async (importActual) => ({
+  ...(await importActual<typeof import('@/utils/reportDelivery')>()),
+  openOrDownloadPdf: vi.fn(),
+}));
+
+const mockAddNotification = vi.fn();
 
 const mockMutation = () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null, reset: vi.fn() });
 
@@ -72,7 +86,7 @@ const renderPage = () => {
     <QueryClientProvider client={qc}>
       <PageTitleProvider>
         <NotificationContext.Provider
-          value={{ notifications: [], addNotification: vi.fn(), removeNotification: vi.fn() }}
+          value={{ notifications: [], addNotification: mockAddNotification, removeNotification: vi.fn() }}
         >
           <RouterProvider router={router} />
         </NotificationContext.Provider>
@@ -126,6 +140,52 @@ describe('SortCodePage', () => {
     expect(screen.getByRole('menuitem', { name: /csv/i })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: /pdf/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^add sort code$/i })).toBeInTheDocument();
+  });
+
+  describe('table export', () => {
+    const file = { blob: new Blob(['x']), filename: 'sort-codes.pdf' };
+    const exportAs = (label: RegExp) => {
+      fireEvent.click(screen.getByRole('button', { name: /export table/i }));
+      fireEvent.click(screen.getByRole('menuitem', { name: label }));
+    };
+    const exportReturns = (result: typeof file) =>
+      vi.mocked(service.useExportSortCodesMutation).mockReturnValue({
+        ...mockMutation(),
+        mutate: vi.fn((_format: unknown, opts: { onSuccess: (r: typeof file) => void }) => opts.onSuccess(result)),
+      } as any);
+
+    afterEach(() => {
+      vi.mocked(openOrDownloadPdf).mockReset();
+      vi.mocked(downloadBlob).mockReset();
+      mockAddNotification.mockReset();
+    });
+
+    it('opens a PDF export in a new tab', () => {
+      vi.mocked(openOrDownloadPdf).mockReturnValue(true);
+      exportReturns(file);
+      renderPage();
+      exportAs(/pdf/i);
+      expect(openOrDownloadPdf).toHaveBeenCalledWith(file);
+      expect(downloadBlob).not.toHaveBeenCalled();
+      expect(mockAddNotification).not.toHaveBeenCalled();
+    });
+
+    it('says why a PDF export downloaded when the browser blocked the tab', () => {
+      vi.mocked(openOrDownloadPdf).mockReturnValue(false);
+      exportReturns(file);
+      renderPage();
+      exportAs(/pdf/i);
+      expect(mockAddNotification).toHaveBeenCalledWith(PDF_TAB_BLOCKED_NOTICE);
+    });
+
+    it('downloads a CSV export', () => {
+      const csv = { blob: new Blob(['x']), filename: 'sort-codes.csv' };
+      exportReturns(csv);
+      renderPage();
+      exportAs(/csv/i);
+      expect(downloadBlob).toHaveBeenCalledWith(csv.blob, 'sort-codes.csv');
+      expect(openOrDownloadPdf).not.toHaveBeenCalled();
+    });
   });
 
   it('renders rows from the query', () => {

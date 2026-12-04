@@ -23,6 +23,7 @@ import {
   type SearchFlatPriceConversionParams,
 } from '@/services/flatPriceConversion.service';
 import { downloadBlob } from '@/utils/report';
+import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
 import { formatDisplayDate } from '@/utils/format';
 import {
   useMaturityCodesQuery,
@@ -250,7 +251,10 @@ export function FlatPriceConversionPage() {
       exportMutation.mutate(
         { format, params: searchParams },
         {
-          onSuccess: ({ blob, filename }) => downloadBlob(blob, filename),
+          onSuccess: (file) => {
+            if (format === 'csv') downloadBlob(file.blob, file.filename);
+            else if (!openOrDownloadPdf(file)) addNotification(PDF_TAB_BLOCKED_NOTICE);
+          },
           onError: () =>
             addNotification({
               kind: 'error',

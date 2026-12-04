@@ -65,7 +65,8 @@ class LogSaleParticipantRepositoryTest {
 
         assertThat(sqlCaptor.getValue())
                 .contains("INSERT INTO THE.log_sale_participant")
-                .contains("THE.CSP_LOG_SALE_PARTICIPANT_SEQ.NEXTVAL");
+                .contains("THE.CSP_LOG_SALE_PARTICIPANT_SEQ.NEXTVAL,")
+                .doesNotContain("NEXTVAL * ");
         assertThat(keyColumnsCaptor.getValue()).containsExactly("LOG_SALE_PARTICIPANT_ID");
 
         MapSqlParameterSource params = paramsCaptor.getValue();

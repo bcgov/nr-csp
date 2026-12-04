@@ -9,10 +9,9 @@ import { downloadBlob } from '@/utils/report';
 
 import { R06InvoicePrintOutPage } from './index';
 
-const mockAddNotification = vi.fn();
-
-vi.mock('@/context/notification/useNotification', () => ({
-  useNotification: () => ({ addNotification: mockAddNotification }),
+// PageTitle uses useNavigate, which needs a Router; a plain heading is enough here.
+vi.mock('@/components/core/PageTitle', () => ({
+  default: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));
 
 vi.mock('@/services/r06.service', () => ({
@@ -104,6 +103,11 @@ const renderPage = () => {
   );
 };
 
+const chooseCsv = () => {
+  fireEvent.click(screen.getByRole('combobox', { name: /output format/i }));
+  fireEvent.click(screen.getByRole('option', { name: 'CSV' }));
+};
+
 const setDate = (label: RegExp, value: string) => {
   const input = screen.getByLabelText(label);
   fireEvent.input(input, { target: { value } });
@@ -133,7 +137,8 @@ describe('R06InvoicePrintOutPage interactions', () => {
     fireEvent.click(screen.getByRole('combobox', { name: /invoice type/i }));
     fireEvent.click(screen.getByText('Sales'));
 
-    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    chooseCsv();
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     expect(mutate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -152,7 +157,7 @@ describe('R06InvoicePrintOutPage interactions', () => {
     renderPage();
     fireEvent.click(screen.getByText('select-seller-client'));
     fireEvent.click(screen.getByText('select-buyer-number'));
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     expect(mockValidate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -178,7 +183,7 @@ describe('R06InvoicePrintOutPage interactions', () => {
     fireEvent.change(screen.getByLabelText('typed-seller-client'), { target: { value: 'acme typed' } });
     fireEvent.click(screen.getByText('clear-seller-client'));
     fireEvent.click(screen.getByText('clear-buyer-client'));
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     expect(mockValidate).toHaveBeenCalledWith(
       expect.objectContaining({ sellerName: '', sellerNumber: '', buyerName: '', buyerNumber: '' }),
@@ -194,7 +199,7 @@ describe('R06InvoicePrintOutPage interactions', () => {
     renderPage();
     fireEvent.click(screen.getByText('select-seller-client'));
     fireEvent.click(screen.getByText('clear-seller-client'));
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     expect(mockValidate).toHaveBeenCalledWith(expect.objectContaining({ sellerName: '', sellerNumber: '' }));
   });
@@ -206,7 +211,7 @@ describe('R06InvoicePrintOutPage interactions', () => {
     expect(screen.getByLabelText('From')).toHaveValue('INV100');
     expect(screen.getByLabelText('To')).toHaveValue('INV200');
 
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(mutate).toHaveBeenCalledWith(
       expect.objectContaining({ invoiceNumbers: 'INV100,INV200' }),
       expect.anything(),
@@ -219,9 +224,9 @@ describe('R06InvoicePrintOutPage interactions', () => {
       opts.onSuccess({ blob, filename: 'r06-invoices.csv' });
     });
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    chooseCsv();
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     await waitFor(() => expect(mockDownloadBlob).toHaveBeenCalledWith(blob, 'r06-invoices.csv'));
-    expect(mockAddNotification).not.toHaveBeenCalled();
   });
 
   it('maps server validation errors to field, form and warning displays', async () => {
@@ -244,12 +249,11 @@ describe('R06InvoicePrintOutPage interactions', () => {
       });
     });
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     expect(await screen.findByText('Server: start date missing.')).toBeInTheDocument();
     expect(screen.getByText('Server: form level problem.')).toBeInTheDocument();
     expect(screen.getByText('Server: heads up.')).toBeInTheDocument();
-    expect(mockAddNotification).not.toHaveBeenCalled();
   });
 
   it('shows client-side form errors and warnings without generating the report', () => {
@@ -260,7 +264,8 @@ describe('R06InvoicePrintOutPage interactions', () => {
       ]),
     );
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    chooseCsv();
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     expect(screen.getByText('Client: form level error.')).toBeInTheDocument();
     expect(screen.getByText('Client: warning only.')).toBeInTheDocument();
@@ -272,7 +277,8 @@ describe('R06InvoicePrintOutPage interactions', () => {
       new ValidationResult([{ messageKey: 'client.warning.key', message: 'Client: proceed anyway.', type: 'WARNING' }]),
     );
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    chooseCsv();
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     expect(screen.getByText('Client: proceed anyway.')).toBeInTheDocument();
     expect(mutate).toHaveBeenCalled();
@@ -291,7 +297,7 @@ describe('R06InvoicePrintOutPage interactions', () => {
       ]),
     );
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(await screen.findByText('Start date is required.')).toBeInTheDocument();
 
     setDate(/start date/i, '2024-01-10');

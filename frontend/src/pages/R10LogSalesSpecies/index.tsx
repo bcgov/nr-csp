@@ -1,38 +1,27 @@
 import React from 'react';
-import { Button, Column, Grid, InlineLoading, InlineNotification } from '@carbon/react';
-import { DocumentExport } from '@carbon/icons-react';
 
 import ClientAutocomplete, { type ClientLocationResponse } from '@/components/Form/ClientAutocomplete';
 import DateInput from '@/components/Form/DateInput';
 import RequiredLabel from '@/components/Form/RequiredLabel';
 import SingleSelect from '@/components/Form/SingleSelect';
 import TaggedMultiSelect from '@/components/Form/TaggedMultiSelect';
-import { useNotification } from '@/context/notification/useNotification';
+import ReportPageLayout from '@/components/Layout/ReportPageLayout';
+import { useEndDateAutoFill } from '@/hooks/useEndDateAutoFill';
+import { type ReportFormat, useReportGeneration } from '@/hooks/useReportGeneration';
 import {
   type LookupItemResponse,
   useInvoiceTypesQuery,
   useMaturityCodesWithCantsQuery,
 } from '@/services/lookup.service';
 import { useR10ReportMutation } from '@/services/r10.service';
-import { useEndDateAutoFill } from '@/hooks/useEndDateAutoFill';
-import {
-  TIME_FRAME_ITEMS,
-  formatDate,
-  downloadBlob,
-  itemToString,
-  lookupDescriptionToString,
-  isNoDataError,
-} from '@/utils/report';
-import { parseReportValidationError } from '@/services/reportValidation';
-import { splitMessages } from '@/validations/validationResult';
+import { TIME_FRAME_ITEMS, formatDate, itemToString, lookupDescriptionToString } from '@/utils/report';
 import { validateR10 } from '@/validations/reports/r10';
+
 import { MESSAGE_KEY_TO_FIELD } from './messageKeyMap';
 
-import './index.scss';
-
 export function R10LogSalesSpeciesPage() {
-  const { mutate: generateReport, isPending } = useR10ReportMutation();
-  const { addNotification } = useNotification();
+  const report = useReportGeneration(useR10ReportMutation(), MESSAGE_KEY_TO_FIELD);
+  const { fieldErrors, clearFieldError } = report;
 
   const { data: maturityItems = [], isLoading: maturityLoading } = useMaturityCodesWithCantsQuery();
   const { data: typeItems = [], isLoading: typeLoading } = useInvoiceTypesQuery();
@@ -46,9 +35,6 @@ export function R10LogSalesSpeciesPage() {
   const [sellerTypedName, setSellerTypedName] = React.useState('');
   const [buyerTypedName, setBuyerTypedName] = React.useState('');
   const [selectedInvoiceType, setSelectedInvoiceType] = React.useState<LookupItemResponse | null>(null);
-  const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
-  const [formErrors, setFormErrors] = React.useState<string[]>([]);
-  const [warnings, setWarnings] = React.useState<string[]>([]);
   // Incrementing this forces all DateInputs to remount (clears flatpickr) on Clear all.
   const [dateKey, setDateKey] = React.useState(0);
 
@@ -56,10 +42,10 @@ export function R10LogSalesSpeciesPage() {
     startDate: dateFrom,
     timeFrame,
     setEndDate: setDateTo,
-    clearEndDateError: () => setFieldErrors((prev) => ({ ...prev, endDate: '' })),
+    clearEndDateError: () => clearFieldError('endDate'),
   });
 
-  const buildRequest = (reportFormat: 'PDF' | 'CSV') => ({
+  const buildRequest = (reportFormat: ReportFormat) => ({
     reportFormat,
     ...(dateFrom && { dateFrom: formatDate(dateFrom) }),
     ...(dateTo && { dateTo: formatDate(dateTo) }),
@@ -85,47 +71,19 @@ export function R10LogSalesSpeciesPage() {
     setBuyerTypedName(client?.clientName ?? '');
   };
 
-  const handleExport = (reportFormat: 'PDF' | 'CSV') => {
-    const clientResult = validateR10({
-      dateFrom,
-      dateTo,
-      timeFrame,
-      sellerName: sellerTypedName,
-      sellerNumber: sellerClient?.clientNumber ?? '',
-      buyerName: buyerTypedName,
-      buyerNumber: buyerClient?.clientNumber ?? '',
-    });
-    const clientSplit = splitMessages(clientResult.messages, MESSAGE_KEY_TO_FIELD);
-    setFieldErrors(clientSplit.fieldErrors);
-    setFormErrors(clientSplit.formErrors);
-    setWarnings(clientSplit.warnings);
-    if (clientResult.hasErrors()) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-
-    generateReport(buildRequest(reportFormat), {
-      onSuccess: ({ blob, filename }) => {
-        downloadBlob(blob, filename);
-      },
-      onError: async (error) => {
-        const messages = await parseReportValidationError(error);
-        if (messages.length > 0) {
-          const split = splitMessages(messages, MESSAGE_KEY_TO_FIELD);
-          setFieldErrors(split.fieldErrors);
-          setFormErrors(split.formErrors);
-          setWarnings(split.warnings);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-          return;
-        }
-        addNotification(
-          isNoDataError(error)
-            ? { kind: 'warning', title: 'No data found. No records matched the selected criteria.' }
-            : { kind: 'error', title: 'Report generation failed.' },
-        );
-      },
-    });
-  };
+  const handleGenerate = () =>
+    report.generate(
+      validateR10({
+        dateFrom,
+        dateTo,
+        timeFrame,
+        sellerName: sellerTypedName,
+        sellerNumber: sellerClient?.clientNumber ?? '',
+        buyerName: buyerTypedName,
+        buyerNumber: buyerClient?.clientNumber ?? '',
+      }),
+      buildRequest,
+    );
 
   const handleClear = () => {
     setDateFrom(null);
@@ -137,49 +95,19 @@ export function R10LogSalesSpeciesPage() {
     setSellerTypedName('');
     setBuyerTypedName('');
     setSelectedInvoiceType(null);
-    setFieldErrors({});
-    setFormErrors([]);
-    setWarnings([]);
+    report.reset();
     setDateKey((prev) => prev + 1);
   };
 
   return (
-    <div className="r10-page">
-      <Grid>
-        <Column lg={16} md={8} sm={4}>
-          <h1 className="r10-page__title">R10 - Log sales species / sort grade report</h1>
-        </Column>
-
-        {(formErrors.length > 0 || warnings.length > 0) && (
-          <Column lg={16} md={8} sm={4} className="r10-page__form-col">
-            {formErrors.map((message, i) => (
-              <InlineNotification
-                key={`error-${i}`}
-                kind="error"
-                lowContrast
-                title="Validation error"
-                subtitle={message}
-                hideCloseButton
-              />
-            ))}
-            {warnings.map((message, i) => (
-              <InlineNotification
-                key={`warning-${i}`}
-                kind="warning"
-                lowContrast
-                title="Warning"
-                subtitle={message}
-                hideCloseButton
-              />
-            ))}
-          </Column>
-        )}
-
-        <Column lg={16} md={8} sm={4}>
-          <h2 className="r10-page__section-heading">Report range</h2>
-        </Column>
-
-        <Column lg={2} md={4} sm={4} className="r10-page__form-col r10-page__form-col--left">
+    <ReportPageLayout
+      title="R10 - Log sales species / sort grade report"
+      subtitle="Summarize log sales by species, sort and grade: volume, share, pieces, $/m³ and value."
+      report={report}
+      onGenerate={handleGenerate}
+      onClear={handleClear}
+      fields={
+        <>
           <DateInput
             key={`start-date-${dateKey}`}
             id="start-date"
@@ -188,11 +116,9 @@ export function R10LogSalesSpeciesPage() {
             invalidText={fieldErrors.startDate}
             onChange={(dates) => {
               setDateFrom(dates[0] ?? null);
-              setFieldErrors((prev) => ({ ...prev, startDate: '' }));
+              clearFieldError('startDate');
             }}
           />
-        </Column>
-        <Column lg={2} md={4} sm={4} className="r10-page__form-col r10-page__form-col--left">
           <DateInput
             key={`end-date-${dateKey}`}
             id="end-date"
@@ -202,16 +128,13 @@ export function R10LogSalesSpeciesPage() {
             invalidText={fieldErrors.endDate}
             onChange={(dates) => {
               setDateTo(dates[0] ?? null);
-              setFieldErrors((prev) => ({ ...prev, endDate: '' }));
+              clearFieldError('endDate');
               // Manually editing end date breaks its link to time frame — reset
               // the selector back to "Select..."
               if (timeFrame) setTimeFrame('');
             }}
           />
-        </Column>
-        <Column lg={2} md={4} sm={4} className="r10-page__form-col">
           <SingleSelect
-            size="lg"
             id="time-frame"
             titleText={<RequiredLabel>Time frame</RequiredLabel>}
             label=""
@@ -222,17 +145,9 @@ export function R10LogSalesSpeciesPage() {
             invalidText={fieldErrors.timeFrame}
             onChange={({ selectedItem }) => {
               setTimeFrame(selectedItem?.id ?? '');
-              setFieldErrors((prev) => ({ ...prev, timeFrame: '' }));
+              clearFieldError('timeFrame');
             }}
           />
-        </Column>
-        <Column lg={10} md={8} sm={4} className="r10-page__row-break" />
-
-        <Column lg={16} md={8} sm={4}>
-          <h2 className="r10-page__section-heading r10-page__section-heading--spaced">Invoice information</h2>
-        </Column>
-
-        <Column lg={3} md={4} sm={4} className="r10-page__form-col r10-page__form-col--left">
           <ClientAutocomplete
             id="seller-client"
             titleText="Seller name"
@@ -240,8 +155,6 @@ export function R10LogSalesSpeciesPage() {
             onSelect={handleSellerSelect}
             onTypedChange={setSellerTypedName}
           />
-        </Column>
-        <Column lg={3} md={4} sm={4} className="r10-page__form-col">
           <ClientAutocomplete
             id="buyer-client"
             titleText="Buyer name"
@@ -249,12 +162,7 @@ export function R10LogSalesSpeciesPage() {
             onSelect={handleBuyerSelect}
             onTypedChange={setBuyerTypedName}
           />
-        </Column>
-        <Column lg={10} md={8} sm={4} className="r10-page__row-break" />
-
-        <Column lg={3} md={4} sm={4} className="r10-page__form-col r10-page__form-col--left">
           <SingleSelect
-            size="lg"
             id="invoice-type"
             titleText="Invoice type"
             label=""
@@ -264,10 +172,7 @@ export function R10LogSalesSpeciesPage() {
             itemToString={lookupDescriptionToString}
             onChange={({ selectedItem }) => setSelectedInvoiceType(selectedItem ?? null)}
           />
-        </Column>
-        <Column lg={3} md={4} sm={4} className="r10-page__form-col">
           <TaggedMultiSelect
-            size="lg"
             id="maturity"
             titleText="Maturity"
             placeholder="Search and select..."
@@ -278,38 +183,8 @@ export function R10LogSalesSpeciesPage() {
             itemToKey={(m) => m.code}
             onChange={({ selectedItems }) => setSelectedMaturities(selectedItems ?? [])}
           />
-        </Column>
-        <Column lg={10} md={8} sm={4} className="r10-page__row-break" />
-
-        <Column lg={3} md={4} sm={2} className="r10-page__export-btn-col r10-page__export-btn-col--left">
-          {isPending ? (
-            <InlineLoading description="Generating..." />
-          ) : (
-            <Button
-              kind="secondary"
-              renderIcon={DocumentExport}
-              onClick={() => handleExport('PDF')}
-              disabled={isPending}
-            >
-              Generate PDF
-            </Button>
-          )}
-        </Column>
-        <Column lg={3} md={4} sm={2} className="r10-page__export-btn-col">
-          {isPending ? null : (
-            <Button kind="primary" renderIcon={DocumentExport} onClick={() => handleExport('CSV')} disabled={isPending}>
-              Export CSV
-            </Button>
-          )}
-        </Column>
-        <Column lg={3} md={4} sm={2} className="r10-page__export-btn-col">
-          {!isPending && (
-            <Button kind="ghost" onClick={handleClear}>
-              Clear all
-            </Button>
-          )}
-        </Column>
-      </Grid>
-    </div>
+        </>
+      }
+    />
   );
 }

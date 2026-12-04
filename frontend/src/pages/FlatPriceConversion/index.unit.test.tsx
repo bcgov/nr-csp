@@ -8,7 +8,13 @@ import * as service from '@/services/flatPriceConversion.service';
 import * as lookup from '@/services/lookup.service';
 import { NotificationContext } from '@/context/notification/NotificationContext';
 import PageTitleProvider from '@/context/pageTitle/PageTitleProvider';
+import { openOrDownloadPdf } from '@/utils/reportDelivery';
 import { FlatPriceConversionPage } from './index';
+
+vi.mock('@/utils/reportDelivery', async (importActual) => ({
+  ...(await importActual<typeof import('@/utils/reportDelivery')>()),
+  openOrDownloadPdf: vi.fn(() => true),
+}));
 
 vi.mock('@/context/auth/usePermission', () => ({
   usePermission: () => true,
@@ -412,8 +418,9 @@ describe('FlatPriceConversionPage', () => {
     expect(mutateMock).toHaveBeenCalledWith(expect.objectContaining({ format: 'csv' }), expect.any(Object));
   });
 
-  it('calls export mutation with pdf when Export as PDF is clicked', async () => {
-    const mutateMock = vi.fn();
+  it('calls export mutation with pdf when Export as PDF is clicked and opens the PDF in a new tab', async () => {
+    const file = { blob: new Blob(['x']), filename: 'flat-price-conversions.pdf' };
+    const mutateMock = vi.fn((_vars: unknown, opts: { onSuccess: (r: typeof file) => void }) => opts.onSuccess(file));
     vi.mocked(service.useExportFlatPriceConversionsMutation).mockReturnValue({
       mutate: mutateMock,
       isPending: false,
@@ -426,6 +433,7 @@ describe('FlatPriceConversionPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /export table/i }));
     fireEvent.click(await screen.findByRole('menuitem', { name: /export as pdf/i }));
     expect(mutateMock).toHaveBeenCalledWith(expect.objectContaining({ format: 'pdf' }), expect.any(Object));
+    expect(openOrDownloadPdf).toHaveBeenCalledWith(file);
   });
 
   it('restores filters, search params, and pagination from sessionStorage on mount', async () => {

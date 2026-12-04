@@ -18,6 +18,7 @@ const h = vi.hoisted(() => {
   });
   return {
     addNotification: vi.fn(),
+    openOrDownloadPdf: vi.fn(() => true),
     navigate: vi.fn(),
     downloadBlob: vi.fn(),
     getClientsByNumber: vi.fn(),
@@ -68,6 +69,11 @@ vi.mock('@/context/auth/useAuth', () => ({
 vi.mock('@/utils/report', () => ({
   downloadBlob: (...args: unknown[]) => h.downloadBlob(...args),
   parseContentDispositionFilename: () => null,
+}));
+
+vi.mock('@/utils/reportDelivery', async (importActual) => ({
+  ...(await importActual<typeof import('@/utils/reportDelivery')>()),
+  openOrDownloadPdf: (...args: unknown[]) => h.openOrDownloadPdf(...args),
 }));
 
 vi.mock('@/services/search.service', () => ({
@@ -615,6 +621,18 @@ describe('InvoicePage — line items & export', () => {
     await userEvent.click(await screen.findByText('Export to CSV'));
     expect(h.mutations.exp.mutate).toHaveBeenCalledWith(expect.objectContaining({ format: 'csv' }), expect.anything());
     expect(h.downloadBlob).toHaveBeenCalled();
+  });
+
+  it('Export to PDF opens the result in a new tab instead of downloading it', async () => {
+    const file = { blob: new Blob(['x']), filename: 'export.pdf' };
+    h.mutations.exp.mutate.mockImplementation((_vars: unknown, opts: { onSuccess: (r: unknown) => void }) => {
+      opts.onSuccess(file);
+    });
+    await renderLoaded({ invStatus: 'DFT' });
+    await userEvent.click(screen.getByRole('button', { name: /export table/i }));
+    await userEvent.click(await screen.findByText('Export to PDF'));
+    expect(h.openOrDownloadPdf).toHaveBeenCalledWith(file);
+    expect(h.downloadBlob).not.toHaveBeenCalled();
   });
 
   it('shows Y for a group whose lines have a converted price', async () => {
