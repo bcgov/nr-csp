@@ -533,14 +533,21 @@ CREATE TABLE the.csp_submission (
     client_number              VARCHAR2(8),
     client_locn_code           VARCHAR2(2),
     month_complete_ind         VARCHAR2(1),
-    submitter_email            VARCHAR2(100),
-    submitter_phone            VARCHAR2(20),
+    number_invoices_submitted  NUMBER(3),
+    submitter_email            VARCHAR2(255),
+    submitter_phone            VARCHAR2(10),
     revision_count             NUMBER(5) DEFAULT 0 NOT NULL,
     entry_userid               VARCHAR2(30),
     entry_timestamp            DATE,
     update_userid              VARCHAR2(30),
     update_timestamp           DATE
 )
+/
+-- Submission ids follow legacy hi/lo (NEXTVAL * 50; no other table does), so this sequence starts high to keep
+-- them clear of the small ids other ITs seed. Upload numbers start at the CSP-owned sequence's start value, above every ESF-issued number.
+CREATE SEQUENCE the.csp_submission_seq START WITH 100000 NOCACHE
+/
+CREATE SEQUENCE the.csp_electronic_submission_seq START WITH 3000000 NOCACHE
 /
 CREATE TABLE the.log_sale_participant (
     log_sale_participant_id NUMBER(18) PRIMARY KEY,
@@ -570,6 +577,10 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON the.coastal_log_sale TO ${APP_USER}
 GRANT SELECT, INSERT, UPDATE, DELETE ON the.coastal_log_sale_detail TO ${APP_USER}
 /
 GRANT SELECT, INSERT, UPDATE, DELETE ON the.csp_submission TO ${APP_USER}
+/
+GRANT SELECT ON the.csp_submission_seq TO ${APP_USER}
+/
+GRANT SELECT ON the.csp_electronic_submission_seq TO ${APP_USER}
 /
 GRANT SELECT, INSERT, DELETE ON the.coastal_log_sale_rltd_invc TO ${APP_USER}
 /

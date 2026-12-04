@@ -351,7 +351,8 @@ class FlatPriceConversionRepositoryTest {
         String sql = captureUpdateSql();
         assertThat(sql)
                 .contains("INSERT INTO THE.log_sale_flat_price_conversion")
-                .contains("LOG_SALE_FLAT_PRICE_CNVRSN_SEQ.nextval");
+                .contains("LOG_SALE_FLAT_PRICE_CNVRSN_SEQ.nextval,")
+                .doesNotContain("nextval * ");
 
         MapSqlParameterSource params = captureUpdateParams();
         assertThat(params.getValue("modellingCode")).isEqualTo("1");
@@ -467,6 +468,7 @@ class FlatPriceConversionRepositoryTest {
         // 3. Insert unexpired rows from the source under the target code.
         assertThat(sqls.get(2))
                 .contains("SELECT LOG_SALE_FLAT_PRICE_CNVRSN_SEQ.nextval, :targetCode")
+                .doesNotContain("nextval * ")
                 .contains("WHERE t.csp_modelling_code = :sourceCode")
                 .contains("(t.expiry_date > SYSDATE OR t.expiry_date IS NULL)");
         assertThat(params.get(2).getValue("sourceCode")).isEqualTo("P");
