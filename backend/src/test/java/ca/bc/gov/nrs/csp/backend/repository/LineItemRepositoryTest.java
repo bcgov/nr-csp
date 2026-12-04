@@ -249,7 +249,8 @@ class LineItemRepositoryTest {
                 any(KeyHolder.class), keyColumnsCaptor.capture());
         assertThat(sqlCaptor.getValue())
                 .contains("INSERT INTO THE.coastal_log_sale_detail")
-                .contains("THE.COASTAL_LOG_SALE_DETAIL_SEQ.NEXTVAL * 50")
+                .contains("THE.COASTAL_LOG_SALE_DETAIL_SEQ.NEXTVAL,")
+                .doesNotContain("NEXTVAL * ")
                 .contains("SELECT csp_species_grade_xref_id FROM THE.csp_species_grade_xref");
         assertThat(keyColumnsCaptor.getValue()).containsExactly("COASTAL_LOG_SALE_DETAIL_ID");
 

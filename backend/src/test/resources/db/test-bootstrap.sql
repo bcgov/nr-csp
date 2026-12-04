@@ -543,8 +543,8 @@ CREATE TABLE the.csp_submission (
     update_timestamp           DATE
 )
 /
--- The primary-key sequence starts high so its ids (NEXTVAL * 50, the legacy hi/lo rule) stay clear of the small ids
--- other ITs seed. Upload numbers start at the CSP-owned sequence's start value, above every ESF-issued number.
+-- Submission ids follow legacy hi/lo (NEXTVAL * 50; no other table does), so this sequence starts high to keep
+-- them clear of the small ids other ITs seed. Upload numbers start at the CSP-owned sequence's start value, above every ESF-issued number.
 CREATE SEQUENCE the.csp_submission_seq START WITH 100000 NOCACHE
 /
 CREATE SEQUENCE the.csp_electronic_submission_seq START WITH 3000000 NOCACHE

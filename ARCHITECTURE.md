@@ -173,10 +173,13 @@ tables are `COASTAL_LOG_SALE*`, `CSP_SUBMISSION`, `LOG_SALE_SORT_CODE`,
 `LOG_SALE_FLAT_PRICE_CONVERSION` (with an `_AUD` audit table), `CSP_SPECIES_GRADE_XREF`, plus
 client views and code tables.
 
-**Primary keys follow legacy's hi/lo rule.** Legacy CSP's Hibernate takes one `NEXTVAL` per 50 ids and
-uses `NEXTVAL * 50` to `NEXTVAL * 50 + 49` from the same sequences. So every modern insert that draws
-one of those sequences stores `NEXTVAL * RepositoryUtils.LEGACY_HILO_ALLOCATION_SIZE`, which is the first id
-of a block legacy never gets. A bare `NEXTVAL` lands in an old legacy block and fails with ORA-00001.
+**Submission ids follow legacy's hi/lo rule; every other key is a bare `NEXTVAL`.** Legacy CSP (Hibernate 3.6)
+maps `CspSubmission` with `GenerationType.SEQUENCE`, which Hibernate turns into hi/lo: one `NEXTVAL` covers
+ids `NEXTVAL * 50` to `NEXTVAL * 50 + 49`. So the modern submission insert stores
+`NEXTVAL * RepositoryUtils.LEGACY_HILO_ALLOCATION_SIZE`, the first id of a block legacy never gets; a bare
+`NEXTVAL` would land in an old legacy block and fail with ORA-00001. Legacy's invoice, line, log source,
+related-invoice, participant and flat-price-conversion entities use `GenerationType.AUTO`, which Hibernate maps to
+a plain Oracle sequence even though a sequence generator is named, so modern inserts a bare `NEXTVAL` there too.
 
 Most report templates call the Oracle stored procedures `CSP_SP_RPT_*` directly via
 `<query language="plsql">{call …}`. **R13 (ad hoc) is the exception** — it uses plain SQL and

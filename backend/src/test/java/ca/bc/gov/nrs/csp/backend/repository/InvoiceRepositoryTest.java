@@ -103,7 +103,8 @@ class InvoiceRepositoryTest {
             ArgumentCaptor<MapSqlParameterSource> paramsCaptor) {
         assertThat(sqlCaptor.getValue())
                 .contains("INSERT INTO THE.coastal_log_sale")
-                .contains("THE.COASTAL_LOG_SALE_SEQ.NEXTVAL * 50");
+                .contains("THE.COASTAL_LOG_SALE_SEQ.NEXTVAL,")
+                .doesNotContain("NEXTVAL * ");
         assertThat(keyColsCaptor.getValue()).containsExactly("COASTAL_LOG_SALE_ID");
 
         assertThat(paramsCaptor.getValue().getValues())
@@ -718,7 +719,8 @@ class InvoiceRepositoryTest {
         verify(jdbc).update(sql.capture(), params.capture());
         assertThat(sql.getValue())
                 .contains("INSERT INTO THE.coastal_log_sale_rltd_invc")
-                .contains("SELECT THE.COASTAL_LOG_SALE_RTLD_INVC_SEQ.NEXTVAL * 50, :copyId")
+                .contains("SELECT THE.COASTAL_LOG_SALE_RTLD_INVC_SEQ.NEXTVAL, :copyId")
+                .doesNotContain("NEXTVAL * ")
                 .contains("related_coastal_log_sale_id, csp_invoice_ref_type_code")
                 .contains("WHERE coastal_log_sale_id = :sourceId")
                 .doesNotContain("client_invoice_no");
@@ -1242,7 +1244,8 @@ class InvoiceRepositoryTest {
         assertThat(sqlCaptor.getAllValues().get(0)).contains("DELETE FROM THE.coastal_log_sale_rltd_invc");
         assertThat(sqlCaptor.getAllValues().get(1))
                 .contains("INSERT INTO THE.coastal_log_sale_rltd_invc")
-                .contains("THE.COASTAL_LOG_SALE_RTLD_INVC_SEQ.NEXTVAL * 50");
+                .contains("THE.COASTAL_LOG_SALE_RTLD_INVC_SEQ.NEXTVAL,")
+                .doesNotContain("NEXTVAL * ");
 
         MapSqlParameterSource insertParams = paramsCaptor.getAllValues().get(1);
         assertThat(insertParams.getValue("parentId")).isEqualTo(10L);
@@ -1333,7 +1336,8 @@ class InvoiceRepositoryTest {
         assertThat(sqlCaptor.getAllValues().get(0)).contains("DELETE FROM THE.coastal_log_sale_log_source");
         assertThat(sqlCaptor.getAllValues().get(1))
                 .contains("INSERT INTO THE.coastal_log_sale_log_source")
-                .contains("THE.COASTAL_LOG_SALE_SOURCE_SEQ.NEXTVAL * 50");
+                .contains("THE.COASTAL_LOG_SALE_SOURCE_SEQ.NEXTVAL,")
+                .doesNotContain("NEXTVAL * ");
         assertThat(sqlCaptor.getAllValues().get(2)).contains("INSERT INTO THE.coastal_log_sale_log_source");
 
         MapSqlParameterSource firstInsert = paramsCaptor.getAllValues().get(1);

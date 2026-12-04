@@ -15,9 +15,9 @@ public final class RepositoryUtils {
 
     private RepositoryUtils() {}
 
-    // Legacy CSP's Hibernate hi/lo turns each NEXTVAL n into ids n*50 to n*50+49. Inserting NEXTVAL
-    // times this on the tables legacy also writes keeps modern ids out of the blocks legacy uses.
-    // SQL formats it with %s, not %d, so the JVM locale can never change its digits.
+    // Legacy CSP_SUBMISSION ids are Hibernate hi/lo (GenerationType.SEQUENCE): NEXTVAL n covers n*50 to n*50+49.
+    // Modern submission inserts store NEXTVAL times this to stay out of those blocks. SQL formats it with %s, so
+    // the JVM locale can never change its digits. Legacy's other tables use AUTO, a bare NEXTVAL, so ours do too.
     public static final int LEGACY_HILO_ALLOCATION_SIZE = 50;
 
     // ---------------------------------------------------------------

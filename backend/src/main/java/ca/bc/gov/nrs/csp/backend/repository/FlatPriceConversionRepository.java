@@ -94,12 +94,12 @@ public class FlatPriceConversionRepository {
                 effective_date, expiry_date, revision_count,
                 entry_userid, entry_timestamp, update_userid, update_timestamp
             ) VALUES (
-                LOG_SALE_FLAT_PRICE_CNVRSN_SEQ.nextval * %s, :modellingCode, :sortCode,
+                LOG_SALE_FLAT_PRICE_CNVRSN_SEQ.nextval, :modellingCode, :sortCode,
                 :xrefId, :maturity, :flatPriceConversion,
                 :effectiveDate, :expiryDate, 0,
                 :userId, CURRENT_TIMESTAMP, :userId, CURRENT_TIMESTAMP
             )
-            """.formatted(RepositoryUtils.LEGACY_HILO_ALLOCATION_SIZE);
+            """;
 
     private static final String SQL_UPDATE = """
             UPDATE THE.log_sale_flat_price_conversion SET
@@ -159,14 +159,14 @@ public class FlatPriceConversionRepository {
                 effective_date, expiry_date, revision_count,
                 entry_userid, entry_timestamp, update_userid, update_timestamp
             )
-            SELECT LOG_SALE_FLAT_PRICE_CNVRSN_SEQ.nextval * %s, :targetCode, t.log_sale_sort_code,
+            SELECT LOG_SALE_FLAT_PRICE_CNVRSN_SEQ.nextval, :targetCode, t.log_sale_sort_code,
                 t.csp_species_grade_xref_id, t.log_sale_type_code, t.flat_price_conversion,
                 t.effective_date, t.expiry_date, 0,
                 :userId, CURRENT_TIMESTAMP, :userId, CURRENT_TIMESTAMP
             FROM THE.log_sale_flat_price_conversion t
             WHERE t.csp_modelling_code = :sourceCode
               AND (t.expiry_date > SYSDATE OR t.expiry_date IS NULL)
-            """.formatted(RepositoryUtils.LEGACY_HILO_ALLOCATION_SIZE);
+            """;
 
     private static final String SQL_EXISTS_BY_MODELLING_CODE = """
             SELECT COUNT(*) FROM THE.log_sale_flat_price_conversion
