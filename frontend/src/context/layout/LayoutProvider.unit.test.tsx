@@ -5,36 +5,50 @@ import { LayoutProvider } from './LayoutProvider';
 import { useLayout } from './useLayout';
 
 function Consumer() {
-  const { isSideNavExpanded, isHeaderPanelOpen, toggleSideNav, toggleHeaderPanel, closeHeaderPanel } = useLayout();
+  const {
+    isSideNavExpanded,
+    isSideNavOverlayingPage,
+    isHeaderPanelOpen,
+    toggleSideNav,
+    expandSideNav,
+    closeMobileSideNav,
+    toggleHeaderPanel,
+    closeHeaderPanel,
+  } = useLayout();
   return (
     <div>
       <span data-testid="sidenav">{String(isSideNavExpanded)}</span>
+      <span data-testid="overlaying">{String(isSideNavOverlayingPage)}</span>
       <span data-testid="panel">{String(isHeaderPanelOpen)}</span>
       <button onClick={toggleSideNav}>toggleNav</button>
+      <button onClick={expandSideNav}>expandNav</button>
+      <button onClick={closeMobileSideNav}>closeMobileNav</button>
       <button onClick={toggleHeaderPanel}>togglePanel</button>
       <button onClick={closeHeaderPanel}>closePanel</button>
     </div>
   );
 }
 
+const renderProvider = () =>
+  render(
+    <LayoutProvider>
+      <Consumer />
+    </LayoutProvider>,
+  );
+
+const sideNav = () => screen.getByTestId('sidenav').textContent;
+
 describe('LayoutProvider', () => {
-  let desktopViewport: MediaQueryList;
+  let narrowViewport: MediaQueryList;
+  const arrangeViewport = (narrow: boolean) => vi.spyOn(narrowViewport, 'matches', 'get').mockReturnValue(narrow);
+
   beforeEach(() => {
-    desktopViewport = window.matchMedia('(min-width: 66rem)');
-    vi.spyOn(desktopViewport, 'matches', 'get').mockReturnValue(true);
-    vi.spyOn(window, 'matchMedia').mockReturnValue(desktopViewport);
+    window.localStorage.clear();
+    narrowViewport = window.matchMedia('(max-width: 671px)');
+    arrangeViewport(false);
+    vi.spyOn(window, 'matchMedia').mockReturnValue(narrowViewport);
   });
   afterEach(() => vi.restoreAllMocks());
-
-  it('starts with the menu closed on a narrow screen', () => {
-    vi.spyOn(desktopViewport, 'matches', 'get').mockReturnValue(false);
-    render(
-      <LayoutProvider>
-        <Consumer />
-      </LayoutProvider>,
-    );
-    expect(screen.getByTestId('sidenav')).toHaveTextContent('false');
-  });
 
   it('renders children', () => {
     render(
@@ -46,42 +60,82 @@ describe('LayoutProvider', () => {
   });
 
   it('expands the side nav by default', () => {
-    render(
-      <LayoutProvider>
-        <Consumer />
-      </LayoutProvider>,
-    );
-    expect(screen.getByTestId('sidenav').textContent).toBe('true');
+    renderProvider();
+    expect(sideNav()).toBe('true');
   });
 
-  it('toggles side nav', () => {
-    render(
-      <LayoutProvider>
-        <Consumer />
-      </LayoutProvider>,
-    );
+  it('collapses the side nav to its rail and back, and remembers the choice', () => {
+    renderProvider();
+
     act(() => screen.getByText('toggleNav').click());
-    expect(screen.getByTestId('sidenav').textContent).toBe('false');
+    expect(sideNav()).toBe('false');
+    expect(window.localStorage.getItem('csp.sideNavCollapsed')).toBe('true');
+
     act(() => screen.getByText('toggleNav').click());
-    expect(screen.getByTestId('sidenav').textContent).toBe('true');
+    expect(sideNav()).toBe('true');
+    expect(window.localStorage.getItem('csp.sideNavCollapsed')).toBe('false');
+  });
+
+  it('starts collapsed when the user last left it collapsed', () => {
+    window.localStorage.setItem('csp.sideNavCollapsed', 'true');
+    renderProvider();
+    expect(sideNav()).toBe('false');
+
+    act(() => screen.getByText('expandNav').click());
+    expect(sideNav()).toBe('true');
+  });
+
+  it('keeps the side nav open after a destination on a wide screen', () => {
+    renderProvider();
+    act(() => screen.getByText('closeMobileNav').click());
+    expect(sideNav()).toBe('true');
+  });
+
+  it('starts on the rail on a narrow screen and expands it only until a destination, unremembered', () => {
+    arrangeViewport(true);
+    renderProvider();
+    expect(sideNav()).toBe('false');
+
+    act(() => screen.getByText('toggleNav').click());
+    expect(sideNav()).toBe('true');
+    act(() => screen.getByText('closeMobileNav').click());
+    expect(sideNav()).toBe('false');
+    expect(window.localStorage.getItem('csp.sideNavCollapsed')).toBeNull();
+  });
+
+  it('reports the open drawer as covering the page only below 576px', () => {
+    const arrangeWidth = (overlayWidth: boolean) =>
+      vi.spyOn(window, 'matchMedia').mockImplementation(
+        (query) =>
+          ({
+            matches: query.includes('671px') || overlayWidth,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+          }) as unknown as MediaQueryList,
+      );
+
+    arrangeWidth(true);
+    const { unmount } = renderProvider();
+    expect(screen.getByTestId('overlaying')).toHaveTextContent('false');
+    act(() => screen.getByText('toggleNav').click());
+    expect(screen.getByTestId('overlaying')).toHaveTextContent('true');
+    unmount();
+
+    arrangeWidth(false);
+    renderProvider();
+    act(() => screen.getByText('toggleNav').click());
+    expect(sideNav()).toBe('true');
+    expect(screen.getByTestId('overlaying')).toHaveTextContent('false');
   });
 
   it('toggles header panel', () => {
-    render(
-      <LayoutProvider>
-        <Consumer />
-      </LayoutProvider>,
-    );
+    renderProvider();
     act(() => screen.getByText('togglePanel').click());
     expect(screen.getByTestId('panel').textContent).toBe('true');
   });
 
   it('closes header panel', () => {
-    render(
-      <LayoutProvider>
-        <Consumer />
-      </LayoutProvider>,
-    );
+    renderProvider();
     act(() => screen.getByText('togglePanel').click());
     act(() => screen.getByText('closePanel').click());
     expect(screen.getByTestId('panel').textContent).toBe('false');

@@ -14,8 +14,8 @@ two editions, one per sign-in:
 | Ministry | `docs/manual/ministry/` | IDIR staff: Admin, Approver, Data Entry, Viewer |
 
 The ministry edition is the source for four PDFs, one for each staff role.
-CSP offers each user the PDF for their role under **Support** in the menu
-(`userManualsForRoles` in `frontend/src/utils/support.ts`).
+CSP offers each user the PDF for their role under **Support** at the bottom
+of the menu (`userManualsForRoles` in `frontend/src/utils/support.ts`).
 
 Keep both in step with the code in the same change.
 
