@@ -213,12 +213,17 @@ describe('LayoutSideNav', () => {
     expect(submissions).not.toHaveAttribute('aria-describedby');
   });
 
-  const arrangeNarrowScreen = () =>
-    vi.spyOn(window, 'matchMedia').mockReturnValue({
-      matches: true,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    } as unknown as MediaQueryList);
+  // A phone (under 576px) matches every narrow query; 576-671px matches only the 671px one.
+  const arrangeNarrowScreen = ({ phone = true } = {}) =>
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches: phone || query.includes('671px'),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        }) as unknown as MediaQueryList,
+    );
+  const overlay = () => document.querySelector('.csp-side-nav__overlay');
 
   it('closes the narrow-screen drawer on Escape, after an open group has closed', () => {
     arrangeNarrowScreen();
@@ -242,6 +247,38 @@ describe('LayoutSideNav', () => {
     arrange(ROUTES.SEARCH);
     fireEvent.keyDown(screen.getByRole('link', { name: 'Inbox' }), { key: 'Escape' });
     expect(document.getElementById('side-navigation')).not.toHaveClass('is-collapsed');
+  });
+
+  it('closes the drawer covering a phone screen on a tap beside it, with focus back on the menu button', () => {
+    arrangeNarrowScreen();
+    arrange(ROUTES.SEARCH);
+    const sideNav = document.getElementById('side-navigation');
+    const toggle = screen.getByRole('button', { name: 'Open menu' });
+    expect(overlay()).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    // The tap lands on this layer, which covers the page beside the drawer, not on the page itself.
+    expect(overlay()).toBeInTheDocument();
+    fireEvent.click(overlay()!);
+
+    expect(sideNav).toHaveClass('is-collapsed');
+    expect(toggle).toHaveFocus();
+    expect(overlay()).not.toBeInTheDocument();
+    expect(screen.getByTestId('current-path')).toHaveTextContent(ROUTES.SEARCH);
+  });
+
+  it('leaves the page usable beside the open drawer from 576px', () => {
+    arrangeNarrowScreen({ phone: false });
+    arrange(ROUTES.SEARCH);
+    const sideNav = document.getElementById('side-navigation');
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    expect(sideNav).not.toHaveClass('is-collapsed');
+    expect(overlay()).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open a submission' }));
+
+    expect(screen.getByTestId('current-path')).toHaveTextContent(`${ROUTES.SUBMISSION_HISTORY}/123`);
+    expect(sideNav).not.toHaveClass('is-collapsed');
   });
 
   it('closes the expanded rail after a destination on a narrow screen', () => {

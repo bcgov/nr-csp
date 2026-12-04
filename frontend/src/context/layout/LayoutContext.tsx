@@ -5,6 +5,8 @@ export interface LayoutContextType {
   isSideNavExpanded: boolean;
   /** Below 672px, where the expanded menu is a temporary drawer. */
   isNarrowViewport: boolean;
+  /** Below 576px the open drawer covers the page instead of sitting beside it. */
+  isSideNavOverlayingPage: boolean;
   toggleSideNav: () => void;
   expandSideNav: () => void;
   closeMobileSideNav: () => void;

@@ -23,6 +23,14 @@
   }
 }
 
+// Behind the drawer that covers the page on a phone, below the header so the menu button still works.
+.csp-side-nav__overlay {
+  position: fixed;
+  inset: 3rem 0 0;
+  z-index: 7999;
+  background-color: theme.$overlay;
+}
+
 .csp-side-nav__navigation {
   display: flex;
   flex: 1 1 auto;

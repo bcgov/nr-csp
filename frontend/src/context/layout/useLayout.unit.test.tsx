@@ -21,6 +21,7 @@ describe('useLayout', () => {
     const value = {
       isSideNavExpanded: true,
       isNarrowViewport: false,
+      isSideNavOverlayingPage: false,
       toggleSideNav: vi.fn(),
       expandSideNav: vi.fn(),
       closeMobileSideNav: vi.fn(),

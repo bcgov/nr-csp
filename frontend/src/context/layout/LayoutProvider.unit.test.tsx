@@ -7,6 +7,7 @@ import { useLayout } from './useLayout';
 function Consumer() {
   const {
     isSideNavExpanded,
+    isSideNavOverlayingPage,
     isHeaderPanelOpen,
     toggleSideNav,
     expandSideNav,
@@ -17,6 +18,7 @@ function Consumer() {
   return (
     <div>
       <span data-testid="sidenav">{String(isSideNavExpanded)}</span>
+      <span data-testid="overlaying">{String(isSideNavOverlayingPage)}</span>
       <span data-testid="panel">{String(isHeaderPanelOpen)}</span>
       <button onClick={toggleSideNav}>toggleNav</button>
       <button onClick={expandSideNav}>expandNav</button>
@@ -99,6 +101,31 @@ describe('LayoutProvider', () => {
     act(() => screen.getByText('closeMobileNav').click());
     expect(sideNav()).toBe('false');
     expect(window.localStorage.getItem('csp.sideNavCollapsed')).toBeNull();
+  });
+
+  it('reports the open drawer as covering the page only below 576px', () => {
+    const arrangeWidth = (overlayWidth: boolean) =>
+      vi.spyOn(window, 'matchMedia').mockImplementation(
+        (query) =>
+          ({
+            matches: query.includes('671px') || overlayWidth,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+          }) as unknown as MediaQueryList,
+      );
+
+    arrangeWidth(true);
+    const { unmount } = renderProvider();
+    expect(screen.getByTestId('overlaying')).toHaveTextContent('false');
+    act(() => screen.getByText('toggleNav').click());
+    expect(screen.getByTestId('overlaying')).toHaveTextContent('true');
+    unmount();
+
+    arrangeWidth(false);
+    renderProvider();
+    act(() => screen.getByText('toggleNav').click());
+    expect(sideNav()).toBe('true');
+    expect(screen.getByTestId('overlaying')).toHaveTextContent('false');
   });
 
   it('toggles header panel', () => {
