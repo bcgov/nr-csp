@@ -1,7 +1,7 @@
-import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router';
+import { createMemoryRouter, RouterProvider } from 'react-router';
 
 import * as service from '@/services/sortcode.service';
 import { NotificationContext } from '@/context/notification/NotificationContext';
@@ -42,21 +42,28 @@ const SAMPLE_ROWS = [
 // Closed Carbon modals stay in the DOM, hidden by CSS the test DOM doesn't apply, so scope to the panel.
 const panel = () => within(document.querySelector<HTMLElement>('.detail-side-panel')!);
 
+// A data router, as in the app, so the page can hold a navigation away from unsaved changes.
 const renderPage = () => {
   const qc = new QueryClient();
-  return render(
+  const router = createMemoryRouter(
+    [
+      { path: '/sort-code', element: <SortCodePage /> },
+      { path: '/inbox', element: <p>Inbox page</p> },
+    ],
+    { initialEntries: ['/sort-code'] },
+  );
+  const result = render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
-        <PageTitleProvider>
-          <NotificationContext.Provider
-            value={{ notifications: [], addNotification: vi.fn(), removeNotification: vi.fn() }}
-          >
-            <SortCodePage />
-          </NotificationContext.Provider>
-        </PageTitleProvider>
-      </MemoryRouter>
+      <PageTitleProvider>
+        <NotificationContext.Provider
+          value={{ notifications: [], addNotification: vi.fn(), removeNotification: vi.fn() }}
+        >
+          <RouterProvider router={router} />
+        </NotificationContext.Provider>
+      </PageTitleProvider>
     </QueryClientProvider>,
   );
+  return { ...result, router };
 };
 
 describe('SortCodePage', () => {
@@ -216,6 +223,29 @@ describe('SortCodePage', () => {
     fireEvent.click(panel().getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('heading', { name: /^add sort code$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
+  });
+
+  it('asks before leaving the page with changes in the panel, and leaves freely without them', async () => {
+    const { router } = renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit sort code A' }));
+    fireEvent.change(document.querySelector('#edit-description-input')!, { target: { value: 'Cedar lumber' } });
+
+    act(() => void router.navigate('/inbox'));
+    expect(await screen.findByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument());
+    expect(router.state.location.pathname).toBe('/sort-code');
+    expect(document.querySelector('#edit-description-input')).toHaveValue('Cedar lumber');
+
+    act(() => void router.navigate('/inbox'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    expect(await screen.findByText('Inbox page')).toBeInTheDocument();
+
+    // Back on the page with an unchanged panel, leaving doesn't ask.
+    await act(() => router.navigate('/sort-code'));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit sort code A' }));
+    await act(() => router.navigate('/inbox'));
+    expect(await screen.findByText('Inbox page')).toBeInTheDocument();
   });
 
   it('asks before discarding changes in the panel', () => {

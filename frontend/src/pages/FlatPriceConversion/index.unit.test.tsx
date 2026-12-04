@@ -1,7 +1,7 @@
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router';
+import { createMemoryRouter, RouterProvider } from 'react-router';
 
 import * as service from '@/services/flatPriceConversion.service';
 import * as lookup from '@/services/lookup.service';
@@ -56,21 +56,28 @@ const NS = 'csp.table.flatPriceConversion.v2';
 /** The table only queries once Search has been clicked, so most assertions need a search first. */
 const clickSearch = () => fireEvent.click(screen.getByRole('button', { name: /^search$/i }));
 
+// A data router, as in the app, so the page can hold a navigation away from unsaved changes.
 const renderPage = () => {
   const qc = new QueryClient();
+  const router = createMemoryRouter(
+    [
+      { path: '/flat-price-conversion', element: <FlatPriceConversionPage /> },
+      { path: '/inbox', element: <p>Inbox page</p> },
+    ],
+    { initialEntries: ['/flat-price-conversion'] },
+  );
   render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
-        <PageTitleProvider>
-          <NotificationContext.Provider
-            value={{ notifications: [], addNotification: vi.fn(), removeNotification: vi.fn() }}
-          >
-            <FlatPriceConversionPage />
-          </NotificationContext.Provider>
-        </PageTitleProvider>
-      </MemoryRouter>
+      <PageTitleProvider>
+        <NotificationContext.Provider
+          value={{ notifications: [], addNotification: vi.fn(), removeNotification: vi.fn() }}
+        >
+          <RouterProvider router={router} />
+        </NotificationContext.Provider>
+      </PageTitleProvider>
     </QueryClientProvider>,
   );
+  return router;
 };
 
 describe('FlatPriceConversionPage', () => {
@@ -252,6 +259,24 @@ describe('FlatPriceConversionPage', () => {
     expect(screen.getByRole('heading', { name: /^add flat price conversion$/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save flat price conversion' })).toBeInTheDocument();
     expect(document.querySelector('#add-species')).not.toHaveAttribute('readonly');
+  });
+
+  it('asks before leaving the page with changes in the panel', async () => {
+    const router = renderPage();
+    clickSearch();
+    fireEvent.click(screen.getAllByRole('button', { name: /^edit flat price conversion/i })[0]);
+    fireEvent.change(document.querySelector('#edit-flat-price-conversion')!, { target: { value: '90' } });
+
+    act(() => void router.navigate('/inbox'));
+    expect(await screen.findByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument());
+    expect(router.state.location.pathname).toBe('/flat-price-conversion');
+    expect(document.querySelector('#edit-flat-price-conversion')).toHaveValue(90);
+
+    act(() => void router.navigate('/inbox'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    expect(await screen.findByText('Inbox page')).toBeInTheDocument();
   });
 
   it('opens the edit panel with maturity, species, sort and grade read-only, as in legacy', () => {

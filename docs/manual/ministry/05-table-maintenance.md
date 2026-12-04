@@ -96,8 +96,9 @@ search: the whole table shows, in code order.
   code. It can't be recovered.
 
 > **Tip:** While a panel is open, the table's **Edit** and **Delete** buttons
-> are unavailable. **Cancel**, the close icon or Esc closes the panel; if you
-> changed anything, CSP asks **Discard changes?** first.
+> are unavailable. **Cancel**, the close icon or Esc closes the panel. If you
+> changed anything, CSP asks **Discard changes?** first, and also before you
+> go to another page.
 <!-- /roles -->
 
 ### Export a table

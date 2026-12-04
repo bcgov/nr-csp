@@ -40,6 +40,7 @@ import RequiredLabel from '@/components/Form/RequiredLabel';
 import PageTitle from '@/components/core/PageTitle';
 import TableResultsToolbar from '@/components/core/TableResultsToolbar';
 import TableRowActions from '@/components/core/TableRowActions';
+import { useDiscardChangesPrompt } from '@/hooks/useDiscardChangesPrompt';
 import SearchableSelect from '@/components/Form/SearchableSelect';
 import { usePermission } from '@/context/auth/usePermission';
 import {
@@ -220,7 +221,6 @@ export function FlatPriceConversionPage() {
   const [page, setPage] = usePersistentState(NS, 'page', 1);
   const [pageSize, setPageSize] = usePersistentState(NS, 'pageSize', DEFAULT_PAGE_SIZE);
   const [modal, setModal] = useState<ModalState>({ kind: 'closed' });
-  const [isDiscardPromptOpen, setDiscardPromptOpen] = useState(false);
   // The button that opened the editor panel, which takes focus back when the panel closes.
   const editorLauncherRef = useRef<HTMLElement | null>(null);
   // ResultsTable owns its sort direction internally; bumping this key remounts it so
@@ -340,8 +340,11 @@ export function FlatPriceConversionPage() {
   const isEditorOpen = modal.kind === 'add' || modal.kind === 'edit';
   const editorForm = modal.kind === 'edit' ? editForm : addForm;
   const closeModal = () => setModal({ kind: 'closed' });
-  // Closing an editor with changes asks first, as LEXIS does.
-  const requestCloseEditor = () => (editorForm.isDirty ? setDiscardPromptOpen(true) : closeModal());
+  // Closing the editor or leaving the page with changes asks first, as LEXIS does.
+  const { requestClose: requestCloseEditor, discardPrompt } = useDiscardChangesPrompt(
+    isEditorOpen && editorForm.isDirty,
+    closeModal,
+  );
 
   // Names a row in words, e.g. "Second Growth Hemlock Sawlog grade H effective January 1, 2026".
   const describeRow = (row: FlatPriceConversionResponse) =>
@@ -574,19 +577,7 @@ export function FlatPriceConversionPage() {
         />
       </DetailSidePanel>
 
-      <ConfirmationModal
-        open={isDiscardPromptOpen}
-        danger
-        title="Discard changes?"
-        description="Your changes will be lost."
-        cancelLabel="Keep editing"
-        confirmLabel="Discard changes"
-        onConfirm={() => {
-          setDiscardPromptOpen(false);
-          closeModal();
-        }}
-        onClose={() => setDiscardPromptOpen(false)}
-      />
+      {discardPrompt}
 
       <ConfirmationModal
         open={modal.kind === 'delete'}
