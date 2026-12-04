@@ -1,3 +1,4 @@
+import { ChartColumn, Search } from '@carbon/icons-react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, it, expect, vi } from 'vitest';
@@ -5,7 +6,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { LayoutSideNav } from './index';
 
 vi.mock('@/context/layout/useLayout', () => ({
-  useLayout: () => ({ isSideNavExpanded: true, closeMobileSideNav: vi.fn() }),
+  useLayout: () => ({ isSideNavExpanded: true, expandSideNav: vi.fn(), closeMobileSideNav: vi.fn() }),
 }));
 
 vi.mock('@/context/auth/useAuth', () => ({
@@ -16,8 +17,12 @@ vi.mock('@/context/auth/useAuth', () => ({
 // still be real routes: the side nav shows only what the user may open).
 vi.mock('@/routes/navigation', () => ({
   NAVIGATION_ITEMS: [
-    { name: 'Dashboard', path: '/search' },
-    { name: 'Reports', children: [{ name: 'R06 Printout', path: '/reports/r06-invoice-print-out' }] },
+    { name: 'Dashboard', path: '/search', icon: Search },
+    {
+      name: 'Reports',
+      icon: ChartColumn,
+      children: [{ name: 'R06 Printout', path: '/reports/r06-invoice-print-out' }],
+    },
   ],
 }));
 
@@ -31,7 +36,7 @@ const renderAt = (path: string) =>
 describe('LayoutSideNav', () => {
   it('renders top-level links, group titles, and nested links', () => {
     renderAt('/search');
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Reports', expanded: false }));
     expect(screen.getByRole('button', { name: 'Reports', expanded: true })).toBeInTheDocument();
     expect(screen.getByText('R06 Printout')).toBeInTheDocument();

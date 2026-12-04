@@ -1,8 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAuth } from '@/context/auth/useAuth';
+import { LayoutProvider } from '@/context/layout/LayoutProvider';
 import { useLayout } from '@/context/layout/useLayout';
 import { ROUTES } from '@/routes/routePaths';
 
@@ -11,28 +12,50 @@ import { LayoutSideNav } from './index';
 import type { Role } from '@/context/auth/permissions';
 
 vi.mock('@/context/auth/useAuth', () => ({ useAuth: vi.fn() }));
-vi.mock('@/context/layout/useLayout', () => ({ useLayout: vi.fn() }));
+
+// Stands in for the header's menu button.
+function MenuButton() {
+  const { isSideNavExpanded, toggleSideNav } = useLayout();
+  return (
+    <button id="navigation-toggle" onClick={toggleSideNav}>
+      {isSideNavExpanded ? 'Close menu' : 'Open menu'}
+    </button>
+  );
+}
+
+function CurrentPath() {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  return (
+    <>
+      <output data-testid="current-path">{pathname}</output>
+      <button onClick={() => navigate(`${ROUTES.SUBMISSION_HISTORY}/123`)}>Open a submission</button>
+    </>
+  );
+}
 
 describe('LayoutSideNav', () => {
   const arrange = (initialPath = '/', privileges: Role[] = ['ADMIN']) => {
     vi.mocked(useAuth).mockReturnValue({
       user: { username: 'u', email: '', roles: [], privileges, forestClientNumbers: [] },
     } as unknown as ReturnType<typeof useAuth>);
-    vi.mocked(useLayout).mockReturnValue({
-      isSideNavExpanded: true,
-      toggleSideNav: vi.fn(),
-      closeMobileSideNav: vi.fn(),
-    } as unknown as ReturnType<typeof useLayout>);
     return render(
       <MemoryRouter initialEntries={[initialPath]}>
-        <LayoutSideNav />
+        <LayoutProvider>
+          <MenuButton />
+          <LayoutSideNav />
+          <CurrentPath />
+        </LayoutProvider>
       </MemoryRouter>,
     );
   };
+  const group = (name: string) => screen.getByRole('button', { name });
+  const menuOf = (toggle: HTMLElement) => document.getElementById(toggle.getAttribute('aria-controls') ?? '');
 
   beforeEach(() => {
-    vi.clearAllMocks();
+    window.localStorage.clear();
   });
+  afterEach(() => vi.restoreAllMocks());
 
   it('renders the top-level navigation links with their routes', () => {
     arrange();
@@ -69,17 +92,47 @@ describe('LayoutSideNav', () => {
     expect(screen.getByRole('button', { name: 'Reports', expanded: false })).toBeInTheDocument();
   });
 
+  it('opens the group of a page reached from another page, keeping groups the user opened', () => {
+    arrange(ROUTES.SEARCH);
+    fireEvent.click(group('Reports'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open a submission' }));
+
+    expect(group('Submissions')).toHaveAttribute('aria-expanded', 'true');
+    expect(group('Reports')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('marks a closed group, not its hidden link, as holding the current page; Escape closes an open group', () => {
+    arrange(ROUTES.SUBMISSION_HISTORY);
+    const submissions = group('Submissions');
+    const submissionHistory = screen.getByRole('link', { name: 'Submission History' });
+    expect(submissions).not.toHaveAttribute('aria-current');
+
+    fireEvent.click(submissions);
+
+    expect(submissions).toHaveAttribute('aria-current', 'true');
+    expect(submissions).toHaveAttribute('aria-description', 'Contains current page: Submission History');
+    expect(menuOf(submissions)).toHaveAttribute('hidden');
+    expect(submissionHistory).not.toHaveAttribute('aria-current');
+
+    fireEvent.click(submissions);
+    submissionHistory.focus();
+    fireEvent.keyDown(submissionHistory, { key: 'Escape' });
+
+    expect(submissions).toHaveFocus();
+    expect(submissions).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it.each(['ADMIN', 'APPROVE', 'VIEW'] as Role[])('shows %s every page, as before', (role) => {
     arrange('/', [role]);
 
-    for (const group of ['Table maintenance', 'Submissions']) {
-      fireEvent.click(screen.getByRole('button', { name: group }));
+    for (const name of ['Table maintenance', 'Submissions']) {
+      fireEvent.click(group(name));
     }
     for (const name of ['Search', 'Inbox', 'Invoice', 'Flat price conversion', 'Sort code', 'Upload Submission']) {
       expect(screen.getByRole('link', { name })).toBeInTheDocument();
     }
-    expect(screen.getByText('Reports')).toBeInTheDocument();
-    expect(screen.getByText('Table maintenance')).toBeInTheDocument();
+    expect(group('Reports')).toBeInTheDocument();
   });
 
   it('shows a Business BCeID submitter only Upload Submission and Submission History', () => {
@@ -92,16 +145,16 @@ describe('LayoutSideNav', () => {
       'User manual',
     ]);
     // Groups left with nothing the user may open are dropped.
-    expect(screen.queryByText('Reports')).not.toBeInTheDocument();
-    expect(screen.queryByText('Table maintenance')).not.toBeInTheDocument();
-    expect(screen.getByText('Submissions')).toBeInTheDocument();
+    const menu = within(screen.getByRole('navigation', { name: 'Side navigation' }));
+    expect(menu.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Submissions']);
   });
 
-  it('offers the manual for each role under Support, as a download', () => {
+  it('offers the manual for each role under Support, outside the navigation, as a download', () => {
     arrange(ROUTES.SEARCH, ['APPROVE', 'VIEW']);
-    expect(screen.getByRole('button', { name: 'Support' })).toBeInTheDocument();
+    const support = screen.getByRole('group', { name: 'Support' });
+    expect(screen.getByRole('navigation', { name: 'Side navigation' })).not.toContainElement(support);
 
-    const manuals = screen.getAllByRole('link', { name: /^User manual/ });
+    const manuals = within(support).getAllByRole('link');
     expect(manuals.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
       ['User manual (Approver)', '/manuals/CSP-Approver-User-Manual.pdf'],
       ['User manual (Viewer)', '/manuals/CSP-Viewer-User-Manual.pdf'],
@@ -109,22 +162,144 @@ describe('LayoutSideNav', () => {
     manuals.forEach((link) => expect(link).toHaveAttribute('download'));
   });
 
-  it('returns focus to Support on Escape from a manual link, without closing the menu', () => {
-    arrange(ROUTES.SEARCH, ['APPROVE']);
-    const support = screen.getByRole('button', { name: 'Support' });
-    fireEvent.click(support);
-    const link = screen.getByRole('link', { name: 'User manual' });
-    link.focus();
+  it('collapses to an icon rail that still names every link, and remembers it', () => {
+    arrange(ROUTES.SEARCH);
+    const sideNav = document.getElementById('side-navigation');
 
-    fireEvent.keyDown(link, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
 
-    expect(document.activeElement).toBe(support);
-    expect(vi.mocked(useLayout).mock.results[0].value.toggleSideNav).not.toHaveBeenCalled();
+    expect(sideNav).toHaveClass('is-collapsed');
+    expect(screen.getByRole('link', { name: 'Inbox' })).toHaveAttribute('aria-label', 'Inbox');
+    expect(screen.getByRole('link', { name: 'User manual' })).toHaveAttribute('aria-label', 'User manual');
+    expect(window.localStorage.getItem('csp.sideNavCollapsed')).toBe('true');
+  });
+
+  it('opens only the selected group with the menu from the rail, but every open group from the menu button', () => {
+    arrange(ROUTES.SEARCH);
+    fireEvent.click(group('Reports'));
+    fireEvent.click(group('Submissions'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
+    expect(menuOf(group('Reports'))).toHaveAttribute('hidden');
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    expect(group('Reports')).toHaveAttribute('aria-expanded', 'true');
+    expect(group('Submissions')).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
+    fireEvent.click(group('Table maintenance'));
+
+    expect(screen.getByRole('button', { name: 'Close menu' })).toBeInTheDocument();
+    expect(group('Table maintenance')).toHaveAttribute('aria-expanded', 'true');
+    expect(group('Reports')).toHaveAttribute('aria-expanded', 'false');
+    expect(group('Submissions')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('names a rail item and the current page of a rail group in a tooltip on focus, only while collapsed', () => {
+    arrange(ROUTES.SUBMISSION_HISTORY);
+    const submissions = group('Submissions');
+    act(() => submissions.focus());
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    act(() => submissions.blur());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
+    act(() => submissions.focus());
+
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Submissions: Submission History');
+    expect(submissions).toHaveAttribute('aria-describedby', tooltip.id);
+
+    fireEvent.keyDown(submissions, { key: 'Escape' });
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(submissions).not.toHaveAttribute('aria-describedby');
+  });
+
+  // A phone (under 576px) matches every narrow query; 576-671px matches only the 671px one.
+  const arrangeNarrowScreen = ({ phone = true } = {}) =>
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches: phone || query.includes('671px'),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        }) as unknown as MediaQueryList,
+    );
+  const overlay = () => document.querySelector('.csp-side-nav__overlay');
+
+  it('closes the narrow-screen drawer on Escape, after an open group has closed', () => {
+    arrangeNarrowScreen();
+    arrange(ROUTES.SEARCH);
+    const sideNav = document.getElementById('side-navigation');
+    const toggle = screen.getByRole('button', { name: 'Open menu' });
+    fireEvent.click(toggle);
+    fireEvent.click(group('Reports'));
+
+    const report = screen.getByRole('link', { name: 'R07 - Reconciliation' });
+    fireEvent.keyDown(report, { key: 'Escape' });
+    expect(group('Reports')).toHaveAttribute('aria-expanded', 'false');
+    expect(sideNav).not.toHaveClass('is-collapsed');
+
+    fireEvent.keyDown(screen.getByRole('link', { name: 'Inbox' }), { key: 'Escape' });
+    expect(sideNav).toHaveClass('is-collapsed');
+    expect(toggle).toHaveFocus();
+  });
+
+  it('keeps the menu open on Escape on a wide screen', () => {
+    arrange(ROUTES.SEARCH);
+    fireEvent.keyDown(screen.getByRole('link', { name: 'Inbox' }), { key: 'Escape' });
+    expect(document.getElementById('side-navigation')).not.toHaveClass('is-collapsed');
+  });
+
+  it('closes the drawer covering a phone screen on a tap beside it, with focus back on the menu button', () => {
+    arrangeNarrowScreen();
+    arrange(ROUTES.SEARCH);
+    const sideNav = document.getElementById('side-navigation');
+    const toggle = screen.getByRole('button', { name: 'Open menu' });
+    expect(overlay()).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    // The tap lands on this layer, which covers the page beside the drawer, not on the page itself.
+    expect(overlay()).toBeInTheDocument();
+    fireEvent.click(overlay()!);
+
+    expect(sideNav).toHaveClass('is-collapsed');
+    expect(toggle).toHaveFocus();
+    expect(overlay()).not.toBeInTheDocument();
+    expect(screen.getByTestId('current-path')).toHaveTextContent(ROUTES.SEARCH);
+  });
+
+  it('leaves the page usable beside the open drawer from 576px', () => {
+    arrangeNarrowScreen({ phone: false });
+    arrange(ROUTES.SEARCH);
+    const sideNav = document.getElementById('side-navigation');
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    expect(sideNav).not.toHaveClass('is-collapsed');
+    expect(overlay()).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open a submission' }));
+
+    expect(screen.getByTestId('current-path')).toHaveTextContent(`${ROUTES.SUBMISSION_HISTORY}/123`);
+    expect(sideNav).not.toHaveClass('is-collapsed');
+  });
+
+  it('closes the expanded rail after a destination on a narrow screen', () => {
+    arrangeNarrowScreen();
+    arrange(ROUTES.SEARCH);
+    const sideNav = document.getElementById('side-navigation');
+    expect(sideNav).toHaveClass('is-collapsed');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    expect(sideNav).not.toHaveClass('is-collapsed');
+    fireEvent.click(screen.getByRole('link', { name: 'Inbox' }));
+
+    expect(screen.getByTestId('current-path')).toHaveTextContent(ROUTES.INBOX);
+    expect(sideNav).toHaveClass('is-collapsed');
+    expect(window.localStorage.getItem('csp.sideNavCollapsed')).toBeNull();
   });
 
   it('shows nothing to a user without a CSP role', () => {
     arrange('/', []);
 
     expect(screen.queryAllByRole('link')).toHaveLength(0);
+    expect(screen.queryByRole('group', { name: 'Support' })).not.toBeInTheDocument();
   });
 });

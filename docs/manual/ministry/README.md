@@ -28,8 +28,10 @@ gets; see [../README.md](../README.md). -->
 
 ## How to read this manual
 
+<!-- roles: admin, approver, viewer -->
 - **Menu paths** are written as **Group › Menu item**, for example
-  **Support › User manual**. The groups are in the left-hand menu.
+  **Reports › R07 - Reconciliation**. The groups are in the left-hand menu.
+<!-- /roles -->
 - **On-screen labels** are in bold, exactly as CSP shows them.
 - **You only see what your role allows.** If a menu item or button in this
   manual is missing or greyed out for you, your role doesn't grant it. See
