@@ -18,12 +18,6 @@ vi.mock('@/components/core/PageTitle', () => ({
   default: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));
 
-const mockAddNotification = vi.fn();
-
-vi.mock('@/context/notification/useNotification', () => ({
-  useNotification: () => ({ addNotification: mockAddNotification }),
-}));
-
 vi.mock('@/services/r13.service', () => ({
   useR13ReportMutation: vi.fn(),
 }));
@@ -72,6 +66,11 @@ const renderPage = () => {
   );
 };
 
+const chooseCsv = () => {
+  fireEvent.click(screen.getByRole('combobox', { name: /output format/i }));
+  fireEvent.click(screen.getByRole('option', { name: 'CSV' }));
+};
+
 beforeEach(() => {
   // Default: mutation idle, validation passes
   (r13Service.useR13ReportMutation as ReturnType<typeof vi.fn>).mockReturnValue({
@@ -95,7 +94,6 @@ describe('R13AdHocReportingPage — rendering', () => {
 
   it('renders all filter section headings', () => {
     renderPage();
-    expect(screen.getByRole('heading', { level: 2, name: /report information/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: /submission.*approval/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: /invoice information/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: /client information/i })).toBeInTheDocument();
@@ -119,11 +117,10 @@ describe('R13AdHocReportingPage — rendering', () => {
     expect(screen.getByRole('combobox', { name: /time frame/i })).toBeInTheDocument();
   });
 
-  it('renders Generate PDF, Export CSV, and Clear all buttons', () => {
+  it('renders the Output format choice and the Generate report button', () => {
     renderPage();
-    expect(screen.getByRole('button', { name: /generate pdf/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /export csv/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /clear all/i })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /output format/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /generate report/i })).toBeInTheDocument();
   });
 
   it('renders invoice submitter text input', () => {
@@ -154,8 +151,8 @@ describe('R13AdHocReportingPage — loading state', () => {
     });
     renderPage();
     expect(screen.getByText(/generating/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /generate pdf/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /export csv/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /generate report/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /generating report/i })).toBeDisabled();
   });
 });
 
@@ -167,7 +164,7 @@ describe('R13AdHocReportingPage — validation', () => {
       makeErrors({ key: 'report.r13.reportname.required.error', message: 'Report name is required.' }),
     );
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(screen.getByText('Report name is required.')).toBeInTheDocument();
   });
 
@@ -176,7 +173,7 @@ describe('R13AdHocReportingPage — validation', () => {
       makeErrors({ key: 'report.startdate.required.error', message: 'Start date is required.' }),
     );
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(screen.getByText('Start date is required.')).toBeInTheDocument();
   });
 
@@ -188,7 +185,7 @@ describe('R13AdHocReportingPage — validation', () => {
       }),
     );
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(screen.getByText('End date or time frame is required.')).toBeInTheDocument();
   });
 
@@ -200,7 +197,7 @@ describe('R13AdHocReportingPage — validation', () => {
       }),
     );
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     // The checkboxes it refers to are spread across the page, so this one belongs
     // in the banner at the top rather than inline beside any single field.
     expect(screen.getByText(/at least 2 columns/i).closest('.cds--inline-notification')).toBeInTheDocument();
@@ -220,7 +217,7 @@ describe('R13AdHocReportingPage — validation', () => {
       opts.onError({ response: { status: 400 } });
     });
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     const message = await screen.findByText('Submission number must be numeric.');
     expect(message.closest('.cds--inline-notification')).not.toBeInTheDocument();
@@ -252,7 +249,7 @@ describe('R13AdHocReportingPage — validation', () => {
       makeErrors({ key: 'report.r13.reportname.required.error', message: 'Report name is required.' }),
     );
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(mockMutate).not.toHaveBeenCalled();
   });
 
@@ -261,7 +258,7 @@ describe('R13AdHocReportingPage — validation', () => {
       makeErrors({ key: 'report.r13.reportname.required.error', message: 'Report name is required.' }),
     );
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(screen.getByText('Report name is required.')).toBeInTheDocument();
 
     mockValidateR13.mockReturnValue(passResult);
@@ -273,64 +270,56 @@ describe('R13AdHocReportingPage — validation', () => {
 // ── Export ─────────────────────────────────────────────────────────────────────
 
 describe('R13AdHocReportingPage — export', () => {
-  it('calls the mutation with reportFormat: PDF when Generate PDF is clicked', () => {
+  it('calls the mutation with reportFormat: PDF by default', () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(mockMutate).toHaveBeenCalledWith(expect.objectContaining({ reportFormat: 'PDF' }), expect.any(Object));
   });
 
-  it('calls the mutation with reportFormat: CSV when Export CSV is clicked', () => {
+  it('calls the mutation with reportFormat: CSV when CSV is the output format', () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    chooseCsv();
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(mockMutate).toHaveBeenCalledWith(expect.objectContaining({ reportFormat: 'CSV' }), expect.any(Object));
   });
 
   it('includes the typed report name in the mutation payload', () => {
     renderPage();
     fireEvent.change(screen.getByLabelText(/report name/i), { target: { value: 'Q1 2026 Report' } });
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(mockMutate).toHaveBeenCalledWith(
       expect.objectContaining({ reportName: 'Q1 2026 Report' }),
       expect.any(Object),
     );
   });
 
-  it('calls downloadBlob with the returned blob and filename on success', () => {
-    const testBlob = new Blob(['pdf content'], { type: 'application/pdf' });
+  it('calls downloadBlob with the returned CSV blob and filename on success', () => {
+    const testBlob = new Blob(['csv content'], { type: 'text/csv' });
     mockMutate.mockImplementation((_req: unknown, opts: { onSuccess: (r: unknown) => void }) => {
-      opts.onSuccess({ blob: testBlob, filename: 'r13-report.pdf' });
+      opts.onSuccess({ blob: testBlob, filename: 'r13-report.csv' });
     });
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
-    expect(mockDownloadBlob).toHaveBeenCalledWith(testBlob, 'r13-report.pdf');
+    chooseCsv();
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
+    expect(mockDownloadBlob).toHaveBeenCalledWith(testBlob, 'r13-report.csv');
   });
 
-  it('calls addNotification with kind:warning when the API returns 404 (no data found)', async () => {
+  it('shows a no-data warning when the API returns 404', async () => {
     mockMutate.mockImplementation((_req: unknown, opts: { onError: (e: unknown) => void }) => {
       opts.onError({ response: { status: 404 } });
     });
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
-    await waitFor(() =>
-      expect(mockAddNotification).toHaveBeenCalledWith({
-        kind: 'warning',
-        title: 'No data found. No records matched the selected criteria.',
-      }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
+    await waitFor(() => expect(screen.getByText('No data found.')).toBeInTheDocument());
   });
 
-  it('calls addNotification with kind:error on a general API failure', async () => {
+  it('shows an error on a general API failure', async () => {
     mockMutate.mockImplementation((_req: unknown, opts: { onError: (e: unknown) => void }) => {
       opts.onError(new Error('Internal Server Error'));
     });
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
-    await waitFor(() =>
-      expect(mockAddNotification).toHaveBeenCalledWith({
-        kind: 'error',
-        title: 'Report generation failed.',
-      }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
+    await waitFor(() => expect(screen.getByText('Report generation failed.')).toBeInTheDocument());
   });
 
   it('surfaces the API error message when the failure carries no structured validation errors', async () => {
@@ -340,14 +329,9 @@ describe('R13AdHocReportingPage — export', () => {
       });
     });
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
-    await waitFor(() =>
-      expect(mockAddNotification).toHaveBeenCalledWith({
-        kind: 'error',
-        title: 'Report generation failed.',
-        subtitle: 'submissionNumber must be numeric',
-      }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
+    await waitFor(() => expect(screen.getByText('submissionNumber must be numeric')).toBeInTheDocument());
+    expect(screen.getByText('Report generation failed.')).toBeInTheDocument();
   });
 
   // ── Range filters ────────────────────────────────────────────────────────
@@ -358,7 +342,7 @@ describe('R13AdHocReportingPage — export', () => {
   it('sends the value box of a range row as its values parameter, wildcard intact', () => {
     renderPage();
     fireEvent.change(document.querySelector('#boom-number-value')!, { target: { value: 'BM%' } });
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(mockMutate).toHaveBeenCalledWith(
       expect.objectContaining({ invoiceBoomNumbers: ['BM%'] }),
       expect.any(Object),
@@ -372,7 +356,7 @@ describe('R13AdHocReportingPage — export', () => {
     renderPage();
     fireEvent.change(document.querySelector('#timber-mark-from')!, { target: { value: 'T1' } });
     fireEvent.change(document.querySelector('#timber-mark-to')!, { target: { value: 'T9' } });
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(mockMutate).toHaveBeenCalledWith(
       expect.objectContaining({ invoiceTimberMarkFrom: 'T1', invoiceTimberMarkTo: 'T9' }),
       expect.any(Object),
@@ -384,7 +368,7 @@ describe('R13AdHocReportingPage — export', () => {
   it('still sends the invoice number value as a closed from/to range', () => {
     renderPage();
     fireEvent.change(document.querySelector('#invoice-number-value')!, { target: { value: 'INV-1' } });
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(mockMutate).toHaveBeenCalledWith(
       expect.objectContaining({ invoiceNumberFrom: 'INV-1', invoiceNumberTo: 'INV-1' }),
       expect.any(Object),
@@ -421,7 +405,7 @@ describe('R13AdHocReportingPage — Clear all', () => {
       makeErrors({ key: 'report.r13.reportname.required.error', message: 'Report name is required.' }),
     );
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(screen.getByText('Report name is required.')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /clear all/i }));
@@ -472,7 +456,7 @@ describe('R13AdHocReportingPage — scroll on validation failure', () => {
       makeErrors({ key: 'report.r13.reportname.required.error', message: 'Report name is required.' }),
     );
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
   });
 });

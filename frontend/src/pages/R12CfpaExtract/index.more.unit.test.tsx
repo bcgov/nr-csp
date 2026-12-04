@@ -8,10 +8,9 @@ import { downloadBlob } from '@/utils/report';
 
 import { R12CfpaExtractPage } from './index';
 
-const mockAddNotification = vi.fn();
-
-vi.mock('@/context/notification/useNotification', () => ({
-  useNotification: () => ({ addNotification: mockAddNotification }),
+// PageTitle uses useNavigate, which needs a Router; a plain heading is enough here.
+vi.mock('@/components/core/PageTitle', () => ({
+  default: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));
 
 vi.mock('@/services/r12.service', () => ({
@@ -55,6 +54,11 @@ const setDate = (label: RegExp, value: string) => {
   fireEvent.blur(input);
 };
 
+const chooseCsv = () => {
+  fireEvent.click(screen.getByRole('combobox', { name: /output format/i }));
+  fireEvent.click(screen.getByRole('option', { name: 'CSV' }));
+};
+
 describe('R12CfpaExtractPage interactions', () => {
   let mutate: ReturnType<typeof vi.fn>;
 
@@ -81,7 +85,8 @@ describe('R12CfpaExtractPage interactions', () => {
     // (manually editing it afterward would reset time frame back to Select...).
     fireEvent.click(screen.getByText('select-all-maturity'));
 
-    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    chooseCsv();
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     expect(mockValidate).toHaveBeenCalledWith('2024', expect.any(Date), expect.any(Date), '03');
     expect(mutate).toHaveBeenCalledWith(
@@ -100,7 +105,7 @@ describe('R12CfpaExtractPage interactions', () => {
 
   it('omits empty criteria from the request', () => {
     render(<R12CfpaExtractPage />);
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     const request = mutate.mock.calls[0][0];
     expect(request).toMatchObject({ reportFormat: 'PDF' });
@@ -118,9 +123,9 @@ describe('R12CfpaExtractPage interactions', () => {
       opts.onSuccess({ blob, filename: 'r12-extract.csv' });
     });
     render(<R12CfpaExtractPage />);
-    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    chooseCsv();
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     await waitFor(() => expect(mockDownloadBlob).toHaveBeenCalledWith(blob, 'r12-extract.csv'));
-    expect(mockAddNotification).not.toHaveBeenCalled();
   });
 
   it('maps server validation errors to field, form and warning displays', async () => {
@@ -143,12 +148,11 @@ describe('R12CfpaExtractPage interactions', () => {
       });
     });
     render(<R12CfpaExtractPage />);
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     expect(await screen.findByText('Server: start date missing.')).toBeInTheDocument();
     expect(screen.getByText('Server: form level problem.')).toBeInTheDocument();
     expect(screen.getByText('Server: heads up.')).toBeInTheDocument();
-    expect(mockAddNotification).not.toHaveBeenCalled();
   });
 
   it('shows client-side form errors and warnings without generating the report', () => {
@@ -159,7 +163,8 @@ describe('R12CfpaExtractPage interactions', () => {
       ]),
     );
     render(<R12CfpaExtractPage />);
-    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    chooseCsv();
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     expect(screen.getByText('Client: form level error.')).toBeInTheDocument();
     expect(screen.getByText('Client: warning only.')).toBeInTheDocument();
@@ -171,7 +176,8 @@ describe('R12CfpaExtractPage interactions', () => {
       new ValidationResult([{ messageKey: 'client.warning.key', message: 'Client: proceed anyway.', type: 'WARNING' }]),
     );
     render(<R12CfpaExtractPage />);
-    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    chooseCsv();
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
     expect(screen.getByText('Client: proceed anyway.')).toBeInTheDocument();
     expect(mutate).toHaveBeenCalled();
@@ -186,7 +192,7 @@ describe('R12CfpaExtractPage interactions', () => {
       ]),
     );
     render(<R12CfpaExtractPage />);
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(await screen.findByText('Start date is required.')).toBeInTheDocument();
 
     setDate(/start date/i, '2024-01-10');

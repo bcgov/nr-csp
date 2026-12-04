@@ -116,17 +116,17 @@ public class CspSubmissionRepository {
                     client_number, client_locn_code,
                     month_complete_ind, number_invoices_submitted,
                     submitter_email, submitter_phone,
-                    %srevision_count,
+                    %1$srevision_count,
                     entry_userid, entry_timestamp, update_userid, update_timestamp
                 ) VALUES (
-                    THE.CSP_SUBMISSION_SEQ.NEXTVAL, :status,
+                    THE.CSP_SUBMISSION_SEQ.NEXTVAL * %3$s, :status,
                     :clientNumber, :clientLocnCode,
                     :monthComplete, :invoiceCount,
                     :submitterEmail, :submitterPhone,
-                    %s0,
+                    %2$s0,
                     :userId, SYSDATE, :userId, SYSDATE
                 )
-                """.formatted(submissionIdColumn, submissionIdValue);
+                """.formatted(submissionIdColumn, submissionIdValue, RepositoryUtils.LEGACY_HILO_ALLOCATION_SIZE);
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("status", submission.statusCode())
                 .addValue("clientNumber", submission.clientNumber())

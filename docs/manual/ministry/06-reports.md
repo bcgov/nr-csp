@@ -1,8 +1,9 @@
 # 6. Reports <!-- roles: admin, approver, viewer -->
 
-CSP produces seven reports, each as a PDF or a CSV file. Choose the report in
-the menu, set its options and select **Generate PDF** or **Export CSV**. The
-file downloads.
+CSP produces seven reports, each as a PDF or a CSV file. Each report is a page
+of options and a **Generate report** button. A PDF report opens in a new
+browser tab, where you can read, save or print it. A CSV report downloads as a
+file.
 
 ## Screens
 
@@ -25,11 +26,20 @@ file downloads.
 - Client names suggest clients after two letters; choose one from the list.
   Choosing a name fills the matching number, and the other way round.
 - A list you leave empty, such as **Maturity**, means all values.
-- **Clear all** empties every option.
-- While the report runs, the buttons read **Generating...**.
+- **Output format** is **PDF** or **CSV**. It starts on **PDF**.
+- **Clear all** empties every option and sets **Output format** back to
+  **PDF**.
+- While the report runs, the button reads **Generating report…**.
+- When a CSV report downloads, a **Report downloaded.** notice under the
+  buttons names the file.
 - If nothing matches, CSP shows **No data found. No records matched the
-  selected criteria.** Problems with your options show under the field or in
-  a red **Validation error** box at the top.
+  selected criteria.** under the buttons, and no file is produced. Problems
+  with your options show under the field or in a red **Validation error** box
+  at the top of the options.
+
+> **Tip:** If your browser blocks the new tab, CSP downloads the PDF instead
+> and says so. Allow pop-ups for CSP from the browser's address bar to open PDF
+> reports in a new tab.
 
 ![The R07 - Reconciliation options](images/06-report-r07.png)
 
@@ -42,25 +52,25 @@ needed, as listed below, not all of them.
 
 1. **Reports › R06 - Invoice print out**.
 2. Either enter **Start date (report range)** and **End date (report
-   range)**, or under **Add invoice number range** enter invoice numbers in
+   range)**, or under **Invoice number ranges** enter invoice numbers in
    **From** and **To**. Fill in only **From** for a single invoice; select
    **Add another range** for more.
-3. Narrow by **Maturity**, seller, buyer, **Submission number**, **Invoice
+3. Narrow by seller, buyer, **Maturity**, **Submission number**, **Invoice
    status** or **Invoice type** if you need to.
-4. Select **Generate PDF**.
+4. Leave **Output format** on **PDF** and select **Generate report**.
 
 Each invoice prints with its summary, its groups and its line items.
 
 ### Reconcile a month or a period (R07)
 
 1. **Reports › R07 - Reconciliation**.
-2. Enter at least one of: the reporting **Year / month**, a **Start date**
-   with an **End date** or **Time frame (in months)**, a seller or buyer, or a
-   **Submission number**.
-3. Narrow by invoice type, status, maturity or submission status if you need
-   to. Tick **Replaces / Adjust** to show the replacing and adjusting invoice
-   numbers.
-4. Select **Generate PDF** or **Export CSV**.
+2. Enter at least one of: a **Start date** with an **End date** or **Time
+   frame (in months)**, the **Reporting year / month**, a seller or buyer, or
+   a **Submission number**.
+3. Narrow by **Submission year / month**, submission status, invoice status,
+   invoice type or maturity if you need to. Tick **Replaces / Adjust** to show
+   the replacing and adjusting invoice numbers.
+4. Choose the **Output format** and select **Generate report**.
 
 The report groups invoices by maturity and client and shows each invoice's
 original and new volume and amount, with adjusted totals at the end.
@@ -69,10 +79,11 @@ original and new volume and amount, with adjusted totals at the end.
 
 1. **Reports › R08 - Invoice audit**.
 2. Enter at least one of: a **Start date** with an **End date** or **Time
-   frame (in months)**, a **Submission number**, or the submission **Year /
+   frame (in months)**, a **Submission number**, or the **Submission year /
    month**.
-3. Narrow by invoice type, status, maturity, seller or buyer if you need to.
-4. Select **Generate PDF** or **Export CSV**.
+3. Narrow by maturity, seller, buyer, invoice type or invoice status if you
+   need to.
+4. Choose the **Output format** and select **Generate report**.
 
 ### Summarize by species, sort and grade (R10)
 
@@ -82,7 +93,7 @@ original and new volume and amount, with adjusted totals at the end.
    of the end month.
 3. Narrow by **Seller name**, **Buyer name**, **Invoice type** or
    **Maturity** if you need to.
-4. Select **Generate PDF** or **Export CSV**.
+4. Choose the **Output format** and select **Generate report**.
 
 ### Average market values (R11)
 
@@ -91,7 +102,7 @@ original and new volume and amount, with adjusted totals at the end.
 3. Choose **Report type**: **Production**, or one of the scenarios.
 4. Choose **Maturity** if you need to. Tick **Blended** to combine the chosen
    maturities in one section instead of one section each.
-5. Select **Generate PDF** or **Export CSV**.
+5. Choose the **Output format** and select **Generate report**.
 
 ### Extract invoice lines (R12)
 
@@ -100,13 +111,13 @@ original and new volume and amount, with adjusted totals at the end.
    enter **Start date** and an **End date** or **Time frame**. Dates cover
    whole months.
 3. Choose **Maturity** if you need to.
-4. Select **Export CSV** or **Generate PDF**.
+4. Choose the **Output format** and select **Generate report**.
 
 ### Build an ad hoc report (R13)
 
 1. **Reports › R13 - Ad hoc**.
-2. Under **Report information**, enter a **Report name**, **Start date** and
-   an **End date** or **Time frame (months)**.
+2. Enter a **Report name**, **Start date** and an **End date** or **Time
+   frame (months)**, and choose the **Output format**.
 3. In each section, enter a value in the **Filter** column to narrow the
    invoices, and tick **Show on report** for each field to show as a column.
    The two are independent. Tick at least two columns.
@@ -117,7 +128,7 @@ original and new volume and amount, with adjusted totals at the end.
    the whole user ID exactly, such as `IDIR\JSAMPLE` or `BCEID\JSAMPLE`.
 5. Tick any **Additional columns**, such as pieces, volume, amount, prices or
    comments.
-6. Select **Generate PDF** or **Export CSV**.
+6. Select **Generate report**.
 
 The report title includes your report name, and its header lists the filters
 you used.

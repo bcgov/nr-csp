@@ -27,6 +27,7 @@ import {
   extractApiErrorMessage,
 } from '@/services/sortcode.service';
 import { downloadBlob } from '@/utils/report';
+import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
 import { formatDisplayDate } from '@/utils/format';
 import ResultsTable, { type ResultsTableColumn } from '../../components/Form/ResultsTable';
 import FormModal from '@/components/core/FormModal';
@@ -120,7 +121,10 @@ export function SortCodePage() {
   const handleExport = useCallback(
     (format: 'pdf' | 'csv') => {
       exportMutation.mutate(format, {
-        onSuccess: ({ blob, filename }) => downloadBlob(blob, filename),
+        onSuccess: (file) => {
+          if (format === 'csv') downloadBlob(file.blob, file.filename);
+          else if (!openOrDownloadPdf(file)) addNotification(PDF_TAB_BLOCKED_NOTICE);
+        },
         onError: () =>
           addNotification({ kind: 'error', title: `Failed to export sort codes as ${format.toUpperCase()}.` }),
       });

@@ -283,7 +283,7 @@ const SHOTS: Shot[] = [
     scenario: 'ministry',
     route: '/reports/r07-reconciliation',
     ready: (page) => heading(page, 'R07 - Reconciliation report'),
-    maxHeight: 1100,
+    maxHeight: 820,
   },
   {
     edition: 'ministry',
