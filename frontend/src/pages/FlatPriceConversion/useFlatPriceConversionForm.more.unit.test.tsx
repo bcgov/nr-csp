@@ -65,6 +65,19 @@ describe('useFlatPriceConversionForm', () => {
     vi.mocked(service.useUpdateFlatPriceConversionMutation).mockReturnValue(mockMutation() as any);
   });
 
+  it('reports any failed save as failed, even one whose error message is empty', () => {
+    const emptyMessageError = { response: { data: { message: '' } } };
+    vi.mocked(service.useCreateFlatPriceConversionMutation).mockReturnValue(
+      mockMutation({ isError: true, error: emptyMessageError }) as any,
+    );
+    const { result } = renderHook(() => useFlatPriceConversionForm(true, 'add', 'M1', undefined, vi.fn()), {
+      wrapper,
+    });
+
+    expect(result.current.apiErrorMessage).toBe('');
+    expect(result.current.saveFailed).toBe(true);
+  });
+
   it('initializes with empty values in add mode', () => {
     const { result } = renderHook(() => useFlatPriceConversionForm(true, 'add', 'M1', undefined, vi.fn()), {
       wrapper,

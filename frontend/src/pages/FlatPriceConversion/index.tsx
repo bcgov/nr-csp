@@ -344,7 +344,7 @@ export function FlatPriceConversionPage() {
   const { requestClose: requestCloseEditor, discardPrompt } = useDiscardChangesPrompt({
     hasChanges: isEditorOpen && editorForm.isDirty,
     isSaving: isEditorOpen && editorForm.isPending,
-    saveFailed: Boolean(editorForm.apiErrorMessage),
+    saveFailed: editorForm.saveFailed,
     discard: closeModal,
   });
 

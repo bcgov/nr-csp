@@ -116,5 +116,16 @@ export function useSortCodeForm(
 
   const isDirty = (Object.keys(values) as (keyof FormValues)[]).some((field) => values[field] !== openingValues[field]);
 
-  return { values, errors, set, setValue, handleSubmit, isPending: mutation.isPending, apiErrorMessage, isDirty };
+  return {
+    values,
+    errors,
+    set,
+    setValue,
+    handleSubmit,
+    isPending: mutation.isPending,
+    // Any failed save, even one whose error has no message.
+    saveFailed: mutation.isError,
+    apiErrorMessage,
+    isDirty,
+  };
 }

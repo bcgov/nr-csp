@@ -43,6 +43,10 @@
   --cds-field-hover-02: var(--cds-field-hover-01);
   --c4p--side-panel--title-padding-right: 3.5rem;
 
+  // Above the page but below the phone-width menu drawer's dim layer (.csp-side-nav__overlay, 7999),
+  // the header (8000), whose profile panel holds Log out, and dialogs (9000). IBM's default of 9000
+  // covered the profile panel.
+  z-index: 7998;
   margin: 0;
   inset-block-start: var(--csp-header-height, 3rem);
   block-size: calc(100dvh - var(--csp-header-height, 3rem));
