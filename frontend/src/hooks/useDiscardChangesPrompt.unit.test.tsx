@@ -1,0 +1,142 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { hasSignOutStarted } from '@/service/oidc-service';
+
+import { useDiscardChangesPrompt } from './useDiscardChangesPrompt';
+
+vi.mock('@/service/oidc-service', () => ({ hasSignOutStarted: vi.fn(() => false) }));
+
+function Editor() {
+  const [hasChanges, setHasChanges] = useState(false);
+  const [isSaving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const { discardPrompt } = useDiscardChangesPrompt({
+    hasChanges,
+    isSaving,
+    saveFailed,
+    discard: () => setHasChanges(false),
+  });
+  return (
+    <>
+      <button type="button" onClick={() => setHasChanges(true)}>
+        Change
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setSaving(true);
+          setSaveFailed(false);
+        }}
+      >
+        Save
+      </button>
+      {/* A successful save closes the editor, so nothing is left to lose. */}
+      <button
+        type="button"
+        onClick={() => {
+          setSaving(false);
+          setHasChanges(false);
+        }}
+      >
+        Save succeeds
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setSaving(false);
+          setSaveFailed(true);
+        }}
+      >
+        Save fails
+      </button>
+      {discardPrompt}
+    </>
+  );
+}
+
+const renderEditor = () => {
+  const router = createMemoryRouter(
+    [
+      { path: '/editor', element: <Editor /> },
+      { path: '/inbox', element: <p>Inbox page</p> },
+    ],
+    { initialEntries: ['/editor'] },
+  );
+  render(<RouterProvider router={router} />);
+  return router;
+};
+
+const blockerState = (router: ReturnType<typeof renderEditor>) => [...router.state.blockers.values()][0]?.state;
+
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+
+/** Whether the page asks the browser to confirm leaving. */
+const asksBeforeUnload = () => {
+  const event = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+};
+
+describe('useDiscardChangesPrompt', () => {
+  afterEach(() => {
+    vi.mocked(hasSignOutStarted).mockReturnValue(false);
+  });
+
+  it('holds a page change made during a save without asking, then goes once it saves', async () => {
+    const router = renderEditor();
+    click('Change');
+    click('Save');
+
+    act(() => void router.navigate('/inbox'));
+    await waitFor(() => expect(blockerState(router)).toBe('blocked'));
+    expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/editor');
+
+    click('Save succeeds');
+    expect(await screen.findByText('Inbox page')).toBeInTheDocument();
+  });
+
+  it('stays on the page when a held save fails, so its error is seen', async () => {
+    const router = renderEditor();
+    click('Change');
+    click('Save');
+    act(() => void router.navigate('/inbox'));
+    await waitFor(() => expect(blockerState(router)).toBe('blocked'));
+
+    click('Save fails');
+
+    await waitFor(() => expect(blockerState(router)).toBe('unblocked'));
+    expect(router.state.location.pathname).toBe('/editor');
+    expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Inbox page')).not.toBeInTheDocument();
+  });
+
+  it('asks the browser before unload only while there are changes or a save', () => {
+    renderEditor();
+    expect(asksBeforeUnload()).toBe(false);
+
+    click('Change');
+    expect(asksBeforeUnload()).toBe(true);
+
+    click('Save');
+    click('Save succeeds');
+    expect(asksBeforeUnload()).toBe(false);
+
+    click('Save');
+    expect(asksBeforeUnload()).toBe(true);
+  });
+
+  it('never holds a sign-out, which leaves with changes on screen', async () => {
+    const router = renderEditor();
+    click('Change');
+    vi.mocked(hasSignOutStarted).mockReturnValue(true);
+
+    expect(asksBeforeUnload()).toBe(false);
+    act(() => void router.navigate('/inbox'));
+    expect(await screen.findByText('Inbox page')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
+  });
+});

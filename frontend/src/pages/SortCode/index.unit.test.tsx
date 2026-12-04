@@ -248,6 +248,38 @@ describe('SortCodePage', () => {
     expect(await screen.findByText('Inbox page')).toBeInTheDocument();
   });
 
+  it('holds a page change made while saving, without asking, and goes once the save succeeds', async () => {
+    let saving = false;
+    let finishSave: (() => void) | undefined;
+    vi.mocked(service.useUpdateSortCodeMutation).mockImplementation(
+      () =>
+        ({
+          ...mockMutation(),
+          isPending: saving,
+          mutate: (_req: unknown, options: { onSuccess: () => void }) => {
+            saving = true;
+            finishSave = options.onSuccess;
+          },
+        }) as any,
+    );
+    const { router } = renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit sort code A' }));
+    fireEvent.change(document.querySelector('#edit-description-input')!, { target: { value: 'Cedar lumber' } });
+    fireEvent.click(panel().getByRole('button', { name: 'Save sort code' }));
+    expect(panel().getByRole('button', { name: /saving/i })).toBeInTheDocument();
+
+    act(() => void router.navigate('/inbox'));
+    await waitFor(() => expect([...router.state.blockers.values()][0]?.state).toBe('blocked'));
+    expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/sort-code');
+
+    act(() => {
+      saving = false;
+      finishSave!();
+    });
+    expect(await screen.findByText('Inbox page')).toBeInTheDocument();
+  });
+
   it('asks before discarding changes in the panel', () => {
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Edit sort code A' }));

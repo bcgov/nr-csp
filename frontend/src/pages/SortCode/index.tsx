@@ -205,11 +205,13 @@ export function SortCodePage() {
   const isEditorOpen = modal.kind === 'add' || modal.kind === 'edit';
   const editorForm = modal.kind === 'edit' ? editForm : addForm;
   const closeModal = () => setModal({ kind: 'closed' });
-  // Closing the editor or leaving the page with changes asks first, as LEXIS does.
-  const { requestClose: requestCloseEditor, discardPrompt } = useDiscardChangesPrompt(
-    isEditorOpen && editorForm.isDirty,
-    closeModal,
-  );
+  // Closing the editor or leaving the page with changes asks first, and leaving waits for a save, as in LEXIS.
+  const { requestClose: requestCloseEditor, discardPrompt } = useDiscardChangesPrompt({
+    hasChanges: isEditorOpen && editorForm.isDirty,
+    isSaving: isEditorOpen && editorForm.isPending,
+    saveFailed: Boolean(editorForm.apiErrorMessage),
+    discard: closeModal,
+  });
 
   const columns: ResultsTableColumn<SortCodeRow>[] = [
     { key: 'sortCode', header: 'Sort code' },

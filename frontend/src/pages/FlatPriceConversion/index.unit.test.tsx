@@ -279,6 +279,39 @@ describe('FlatPriceConversionPage', () => {
     expect(await screen.findByText('Inbox page')).toBeInTheDocument();
   });
 
+  it('holds a page change made while saving, without asking, and goes once the save succeeds', async () => {
+    let saving = false;
+    let finishSave: (() => void) | undefined;
+    vi.mocked(service.useUpdateFlatPriceConversionMutation).mockImplementation(
+      () =>
+        ({
+          ...mockMutation(),
+          isPending: saving,
+          mutate: (_req: unknown, options: { onSuccess: (row: service.FlatPriceConversionResponse) => void }) => {
+            saving = true;
+            finishSave = () => options.onSuccess(SAMPLE_ROWS[0]);
+          },
+        }) as any,
+    );
+    const router = renderPage();
+    clickSearch();
+    fireEvent.click(screen.getAllByRole('button', { name: /^edit flat price conversion/i })[0]);
+    fireEvent.change(document.querySelector('#edit-flat-price-conversion')!, { target: { value: '90' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save flat price conversion' }));
+    expect(screen.getByRole('button', { name: /saving/i })).toBeInTheDocument();
+
+    act(() => void router.navigate('/inbox'));
+    await waitFor(() => expect([...router.state.blockers.values()][0]?.state).toBe('blocked'));
+    expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/flat-price-conversion');
+
+    act(() => {
+      saving = false;
+      finishSave!();
+    });
+    expect(await screen.findByText('Inbox page')).toBeInTheDocument();
+  });
+
   it('opens the edit panel with maturity, species, sort and grade read-only, as in legacy', () => {
     renderPage();
     clickSearch();
