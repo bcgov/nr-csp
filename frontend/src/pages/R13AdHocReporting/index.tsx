@@ -633,64 +633,66 @@ export function R13AdHocReportingPage() {
           </table>
 
           {/* Range rows — blank second header keeps the Value column unlabelled */}
-          <table className="r13-filters__filter-table" style={{ marginTop: '1px' }}>
-            <thead>
-              <tr>
-                <th className="r13-filters__filter-table--col-label">Field</th>
-                <th>{/* Value — no header label */}</th>
-                <th>From</th>
-                <th>To</th>
-                <th className="r13-filters__filter-table--col-show">Show on report</th>
-              </tr>
-            </thead>
-            <tbody>
-              <RangeFilterRow
-                label="Invoice number"
-                fieldId="invoice-number"
-                state={filters.invoiceNumber}
-                onStateChange={(s) => set({ invoiceNumber: s })}
-                showKey="showInvoiceNumber"
-                showValue={!!filters.showOptions.showInvoiceNumber}
-                onShowChange={toggleShow}
-              />
-              <RangeFilterRow
-                label="Replaces / adjusts"
-                fieldId="replaces-adjusts"
-                state={filters.replacesAdjusts}
-                onStateChange={(s) => set({ replacesAdjusts: s })}
-                showKey="showInvoiceReplacesAdjusts"
-                showValue={!!filters.showOptions.showInvoiceReplacesAdjusts}
-                onShowChange={toggleShow}
-              />
-              <RangeFilterRow
-                label="Boom number"
-                fieldId="boom-number"
-                state={filters.boomNumber}
-                onStateChange={(s) => set({ boomNumber: s })}
-                showKey="showInvoiceBoomNumber"
-                showValue={!!filters.showOptions.showInvoiceBoomNumber}
-                onShowChange={toggleShow}
-              />
-              <RangeFilterRow
-                label="Timber mark"
-                fieldId="timber-mark"
-                state={filters.timberMark}
-                onStateChange={(s) => set({ timberMark: s })}
-                showKey="showInvoiceTimberMark"
-                showValue={!!filters.showOptions.showInvoiceTimberMark}
-                onShowChange={toggleShow}
-              />
-              <RangeFilterRow
-                label="Weigh slip"
-                fieldId="weigh-slip"
-                state={filters.weighSlip}
-                onStateChange={(s) => set({ weighSlip: s })}
-                showKey="showInvoiceWeighSlip"
-                showValue={!!filters.showOptions.showInvoiceWeighSlip}
-                onShowChange={toggleShow}
-              />
-            </tbody>
-          </table>
+          <div className="r13-filters__table-scroll">
+            <table className="r13-filters__filter-table r13-filters__filter-table--ranges" style={{ marginTop: '1px' }}>
+              <thead>
+                <tr>
+                  <th className="r13-filters__filter-table--col-label">Field</th>
+                  <th>{/* Value — no header label */}</th>
+                  <th>From</th>
+                  <th>To</th>
+                  <th className="r13-filters__filter-table--col-show">Show on report</th>
+                </tr>
+              </thead>
+              <tbody>
+                <RangeFilterRow
+                  label="Invoice number"
+                  fieldId="invoice-number"
+                  state={filters.invoiceNumber}
+                  onStateChange={(s) => set({ invoiceNumber: s })}
+                  showKey="showInvoiceNumber"
+                  showValue={!!filters.showOptions.showInvoiceNumber}
+                  onShowChange={toggleShow}
+                />
+                <RangeFilterRow
+                  label="Replaces / adjusts"
+                  fieldId="replaces-adjusts"
+                  state={filters.replacesAdjusts}
+                  onStateChange={(s) => set({ replacesAdjusts: s })}
+                  showKey="showInvoiceReplacesAdjusts"
+                  showValue={!!filters.showOptions.showInvoiceReplacesAdjusts}
+                  onShowChange={toggleShow}
+                />
+                <RangeFilterRow
+                  label="Boom number"
+                  fieldId="boom-number"
+                  state={filters.boomNumber}
+                  onStateChange={(s) => set({ boomNumber: s })}
+                  showKey="showInvoiceBoomNumber"
+                  showValue={!!filters.showOptions.showInvoiceBoomNumber}
+                  onShowChange={toggleShow}
+                />
+                <RangeFilterRow
+                  label="Timber mark"
+                  fieldId="timber-mark"
+                  state={filters.timberMark}
+                  onStateChange={(s) => set({ timberMark: s })}
+                  showKey="showInvoiceTimberMark"
+                  showValue={!!filters.showOptions.showInvoiceTimberMark}
+                  onShowChange={toggleShow}
+                />
+                <RangeFilterRow
+                  label="Weigh slip"
+                  fieldId="weigh-slip"
+                  state={filters.weighSlip}
+                  onStateChange={(s) => set({ weighSlip: s })}
+                  showKey="showInvoiceWeighSlip"
+                  showValue={!!filters.showOptions.showInvoiceWeighSlip}
+                  onShowChange={toggleShow}
+                />
+              </tbody>
+            </table>
+          </div>
         </div>
 
         {/* ── Client information ── */}

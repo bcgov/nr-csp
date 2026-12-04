@@ -155,3 +155,16 @@ $label-letter-spacing: 0.08em;
     }
   }
 }
+
+// On a narrow page the range table scrolls, so each input still fits a 15-character invoice number.
+// Relative, so Carbon's absolutely placed checkbox inputs scroll with the table instead of widening the page.
+@container (max-width: 60rem) {
+  .r13-filters__table-scroll {
+    position: relative;
+    overflow-x: auto;
+  }
+
+  .r13-filters__filter-table--ranges {
+    min-inline-size: 61rem;
+  }
+}
