@@ -156,15 +156,70 @@ $label-letter-spacing: 0.08em;
   }
 }
 
-// On a narrow page the range table scrolls, so each input still fits a 15-character invoice number.
-// Relative, so Carbon's absolutely placed checkbox inputs scroll with the table instead of widening the page.
+// On a narrow page each filter row stacks: field name, its filters, then Show on report.
+// A range row puts Value on its own line and From and To side by side, each at least 10rem.
 @container (max-width: 60rem) {
-  .r13-filters__table-scroll {
-    position: relative;
-    overflow-x: auto;
-  }
+  .r13-filters__filter-table {
+    &,
+    tbody,
+    td {
+      display: block;
+    }
 
-  .r13-filters__filter-table--ranges {
-    min-inline-size: 61rem;
+    thead {
+      display: none;
+    }
+
+    tr {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(max(10rem, calc((100% - #{$spacing-05}) / 2)), 1fr));
+      gap: $spacing-03 $spacing-05;
+      padding: $spacing-04 $spacing-05;
+      border-bottom: 1px solid var(--cds-border-subtle-01);
+    }
+
+    tr:last-child {
+      border-bottom: none;
+    }
+
+    td,
+    tr:last-child td {
+      width: auto;
+      min-width: 0;
+      padding: 0;
+      border-bottom: none;
+    }
+
+    td:not([data-label]),
+    td[data-label='Value'] {
+      grid-column: 1 / -1;
+    }
+
+    td[data-label]::before {
+      @include type.type-style('label-01');
+      content: attr(data-label);
+      display: block;
+      margin-block-end: $spacing-02;
+      color: var(--cds-text-secondary);
+    }
+
+    .r13-filters__filter-table--col-label {
+      @include type.type-style('heading-compact-01');
+    }
+
+    .r13-filters__show-wrapper {
+      justify-content: flex-start;
+    }
+
+    // The column header is gone, so the checkbox shows its own label.
+    .r13-filters__filter-table--col-show .cds--visually-hidden {
+      position: static;
+      overflow: visible;
+      width: auto;
+      height: auto;
+      margin: 0;
+      clip: auto;
+      white-space: normal;
+    }
   }
 }
