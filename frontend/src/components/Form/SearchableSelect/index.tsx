@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import { ComboBox } from '@carbon/react';
+import { useState } from 'react';
 
 import './index.scss';
 
