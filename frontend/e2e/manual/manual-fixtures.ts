@@ -15,7 +15,7 @@ export type ManualResponse = {
 export const SAMPLE_INVOICE_ID = 9107;
 export const SAMPLE_SUBMISSION_ID = 1042;
 /** The forest client the industry edition's Submitter holds. */
-export const OWN_CLIENT = '00000001';
+const OWN_CLIENT = '00000001';
 
 const lookup = (entries: [string, string][]) => entries.map(([code, description]) => ({ code, description }));
 
