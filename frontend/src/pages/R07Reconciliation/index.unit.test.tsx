@@ -6,10 +6,9 @@ import * as r07Service from '@/services/r07.service';
 
 import { R07ReconciliationPage } from './index';
 
-const mockAddNotification = vi.fn();
-
-vi.mock('@/context/notification/useNotification', () => ({
-  useNotification: () => ({ addNotification: mockAddNotification }),
+// PageTitle uses useNavigate, which needs a Router; a plain heading is enough here.
+vi.mock('@/components/core/PageTitle', () => ({
+  default: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));
 
 vi.mock('@/services/r07.service', () => ({
@@ -46,14 +45,6 @@ describe('R07ReconciliationPage', () => {
   it('renders the page title', () => {
     renderPage();
     expect(screen.getByRole('heading', { level: 1, name: /r07.*reconciliation/i })).toBeInTheDocument();
-  });
-
-  it('renders all section headings', () => {
-    renderPage();
-    expect(screen.getByRole('heading', { level: 2, name: /reporting month and report range/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'Client information' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'Invoice information' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'Submission information' })).toBeInTheDocument();
   });
 
   it('renders date inputs', () => {
@@ -93,35 +84,34 @@ describe('R07ReconciliationPage', () => {
     expect(screen.getByLabelText(/submission number/i)).toBeInTheDocument();
   });
 
-  it('renders Generate PDF and Export CSV buttons', () => {
+  it('renders the Output format choice and the Generate report button', () => {
     renderPage();
-    expect(screen.getByRole('button', { name: /generate pdf/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /export csv/i })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /output format/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /generate report/i })).toBeInTheDocument();
   });
 
-  it('shows loading indicator and hides Export CSV when isPending', () => {
+  it('shows the generating state while the report runs', () => {
     mockUseR07ReportMutation.mockReturnValue({ mutate: vi.fn(), isPending: true });
     renderPage();
     expect(screen.getByText(/generating/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /export csv/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /generating report/i })).toBeDisabled();
   });
 
   it('shows an inline error when no filter criteria are provided', () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     // Client-side validation now surfaces inline (form-error banner), not as a toast.
     expect(screen.getByText(/at least one/i)).toBeInTheDocument();
-    expect(mockAddNotification).not.toHaveBeenCalled();
   });
 
   it('shows inline error when submission number is non-numeric', () => {
     renderPage();
     fireEvent.change(screen.getByLabelText(/submission number/i), { target: { value: 'abc' } });
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(screen.getByText(/submission number must be numeric/i)).toBeInTheDocument();
   });
 
-  it('calls addNotification with warning when no data is found', async () => {
+  it('shows a no-data warning when no data is found', async () => {
     mockUseR07ReportMutation.mockReturnValue({
       mutate: vi.fn().mockImplementation((_req: unknown, opts: { onError: (e: unknown) => void }) => {
         opts.onError({ response: { status: 404 } });
@@ -130,17 +120,12 @@ describe('R07ReconciliationPage', () => {
     });
     renderPage();
     fireEvent.change(screen.getByLabelText(/submission number/i), { target: { value: '123' } });
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     // onError parses the error asynchronously before notifying, so await it.
-    await waitFor(() =>
-      expect(mockAddNotification).toHaveBeenCalledWith({
-        kind: 'warning',
-        title: 'No data found. No records matched the selected criteria.',
-      }),
-    );
+    await waitFor(() => expect(screen.getByText('No data found.')).toBeInTheDocument());
   });
 
-  it('calls addNotification with error on general report generation failure', async () => {
+  it('shows an error when report generation fails', async () => {
     mockUseR07ReportMutation.mockReturnValue({
       mutate: vi.fn().mockImplementation((_req: unknown, opts: { onError: (e: unknown) => void }) => {
         opts.onError(new Error('Server error'));
@@ -149,13 +134,8 @@ describe('R07ReconciliationPage', () => {
     });
     renderPage();
     fireEvent.change(screen.getByLabelText(/submission number/i), { target: { value: '123' } });
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
-    await waitFor(() =>
-      expect(mockAddNotification).toHaveBeenCalledWith({
-        kind: 'error',
-        title: 'Report generation failed.',
-      }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
+    await waitFor(() => expect(screen.getByText('Report generation failed.')).toBeInTheDocument());
   });
 
   describe('end date auto-fill', () => {
@@ -190,7 +170,7 @@ describe('R07ReconciliationPage', () => {
       renderPage();
       const input = screen.getByLabelText(/submission number/i);
       fireEvent.change(input, { target: { value: 'abc' } });
-      fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+      fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
       expect(screen.getByText(/submission number must be numeric/i)).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: /clear all/i }));
@@ -207,7 +187,7 @@ describe('R07ReconciliationPage', () => {
     it('scrolls to the top when client-side validation fails', () => {
       const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
       renderPage();
-      fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+      fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
       expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
     });
   });

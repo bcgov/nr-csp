@@ -6,10 +6,9 @@ import * as r06Service from '@/services/r06.service';
 
 import { R06InvoicePrintOutPage } from './index';
 
-const mockAddNotification = vi.fn();
-
-vi.mock('@/context/notification/useNotification', () => ({
-  useNotification: () => ({ addNotification: mockAddNotification }),
+// PageTitle uses useNavigate, which needs a Router; a plain heading is enough here.
+vi.mock('@/components/core/PageTitle', () => ({
+  default: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));
 
 vi.mock('@/services/r06.service', () => ({
@@ -47,14 +46,9 @@ describe('R06InvoicePrintOutPage', () => {
     expect(screen.getByRole('heading', { level: 1, name: /r06.*invoice print out/i })).toBeInTheDocument();
   });
 
-  it('renders Report details section heading', () => {
+  it('renders the invoice number ranges group', () => {
     renderPage();
-    expect(screen.getByRole('heading', { level: 2, name: 'Report details' })).toBeInTheDocument();
-  });
-
-  it('renders Add invoice number range section heading', () => {
-    renderPage();
-    expect(screen.getByRole('heading', { level: 2, name: 'Add invoice number range' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Invoice number ranges' })).toBeInTheDocument();
   });
 
   it('renders date inputs', () => {
@@ -83,11 +77,10 @@ describe('R06InvoicePrintOutPage', () => {
     expect(screen.getByLabelText(/submission number/i)).toBeInTheDocument();
   });
 
-  it('renders Generate PDF, Export CSV and Add another range buttons', () => {
+  it('renders the Output format choice and the Generate report button', () => {
     renderPage();
-    expect(screen.getByRole('button', { name: /generate pdf/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /export csv/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /add another range/i })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /output format/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /generate report/i })).toBeInTheDocument();
   });
 
   it('adds a second From/To range row when Add another range is clicked', () => {
@@ -98,13 +91,14 @@ describe('R06InvoicePrintOutPage', () => {
     expect(screen.getAllByLabelText('To')).toHaveLength(2);
   });
 
-  it('shows loading indicator and hides all action buttons when isPending', () => {
+  it('shows the generating state while the report runs', () => {
     mockUseR06ReportMutation.mockReturnValue({ mutate: vi.fn(), isPending: true });
     renderPage();
     expect(screen.getByText(/generating/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /generate pdf/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /export csv/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /add another range/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /generate report/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /generating report/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /clear all/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /add another range/i })).toBeDisabled();
   });
 
   const fillInvoiceRange = () => {
@@ -112,7 +106,7 @@ describe('R06InvoicePrintOutPage', () => {
     fireEvent.change(screen.getByLabelText('To'), { target: { value: '200' } });
   };
 
-  it('calls addNotification with warning when no data is found', async () => {
+  it('shows a no-data warning when no data is found', async () => {
     mockUseR06ReportMutation.mockReturnValue({
       mutate: vi.fn().mockImplementation((_req: unknown, opts: { onError: (e: unknown) => void }) => {
         opts.onError({ response: { status: 404 } });
@@ -121,17 +115,12 @@ describe('R06InvoicePrintOutPage', () => {
     });
     renderPage();
     fillInvoiceRange();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     // onError parses the error asynchronously before notifying, so await it.
-    await waitFor(() =>
-      expect(mockAddNotification).toHaveBeenCalledWith({
-        kind: 'warning',
-        title: 'No data found. No records matched the selected criteria.',
-      }),
-    );
+    await waitFor(() => expect(screen.getByText('No data found.')).toBeInTheDocument());
   });
 
-  it('calls addNotification with error on general report generation failure', async () => {
+  it('shows an error when report generation fails', async () => {
     mockUseR06ReportMutation.mockReturnValue({
       mutate: vi.fn().mockImplementation((_req: unknown, opts: { onError: (e: unknown) => void }) => {
         opts.onError(new Error('Server error'));
@@ -140,20 +129,15 @@ describe('R06InvoicePrintOutPage', () => {
     });
     renderPage();
     fillInvoiceRange();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
-    await waitFor(() =>
-      expect(mockAddNotification).toHaveBeenCalledWith({
-        kind: 'error',
-        title: 'Report generation failed.',
-      }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
+    await waitFor(() => expect(screen.getByText('Report generation failed.')).toBeInTheDocument());
   });
 
   it('blocks generation and shows required errors when no dates and no invoice numbers', () => {
     const mutate = vi.fn();
     mockUseR06ReportMutation.mockReturnValue({ mutate, isPending: false });
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(mutate).not.toHaveBeenCalled();
     expect(screen.getAllByText(/required when no invoice numbers are provided/i).length).toBeGreaterThan(0);
   });
@@ -164,7 +148,7 @@ describe('R06InvoicePrintOutPage', () => {
     renderPage();
     fillInvoiceRange();
     fireEvent.change(screen.getByLabelText(/submission number/i), { target: { value: 'abc' } });
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(mutate).not.toHaveBeenCalled();
     expect(screen.getByText(/submission number must be numeric/i)).toBeInTheDocument();
   });
@@ -175,7 +159,7 @@ describe('R06InvoicePrintOutPage', () => {
     renderPage();
     fillInvoiceRange();
     fireEvent.change(screen.getByLabelText(/submission number/i), { target: { value: '12345' } });
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ submissionId: 12345 }), expect.anything());
   });
 
@@ -185,7 +169,7 @@ describe('R06InvoicePrintOutPage', () => {
     renderPage();
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '100' } });
     fireEvent.change(screen.getByLabelText('To'), { target: { value: '200' } });
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ invoiceNumbers: '100,200' }), expect.anything());
   });
 
@@ -194,7 +178,7 @@ describe('R06InvoicePrintOutPage', () => {
     mockUseR06ReportMutation.mockReturnValue({ mutate, isPending: false });
     renderPage();
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '300' } });
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ invoiceNumbers: '300,300' }), expect.anything());
   });
 
@@ -229,7 +213,7 @@ describe('R06InvoicePrintOutPage', () => {
       const mutate = vi.fn();
       mockUseR06ReportMutation.mockReturnValue({ mutate, isPending: false });
       renderPage();
-      fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+      fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
       expect(screen.getAllByText(/required when no invoice numbers are provided/i).length).toBeGreaterThan(0);
 
       fireEvent.click(screen.getByRole('button', { name: /clear all/i }));
@@ -255,7 +239,7 @@ describe('R06InvoicePrintOutPage', () => {
       fillInvoiceRange();
       const input = enterDate(/start date/i, '2026-02-51');
 
-      fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+      fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
       expect(input.value).toBe('2026-02-51');
       expect(mutate).toHaveBeenCalledTimes(1);
@@ -268,7 +252,7 @@ describe('R06InvoicePrintOutPage', () => {
       renderPage();
       enterDate(/start date/i, '2026-02-51');
 
-      fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+      fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
       expect(mutate).not.toHaveBeenCalled();
       expect(screen.getAllByText(/required when no invoice numbers are provided/i).length).toBeGreaterThan(0);
@@ -284,7 +268,7 @@ describe('R06InvoicePrintOutPage', () => {
       const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
       mockUseR06ReportMutation.mockReturnValue({ mutate: vi.fn(), isPending: false });
       renderPage();
-      fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+      fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
       expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
     });
   });

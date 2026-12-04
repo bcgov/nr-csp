@@ -79,7 +79,6 @@ import {
   useUpdateInvoiceMutation,
 } from '@/services/invoice.service';
 import { type LookupItemResponse, useInvoiceTypesQuery, useMaturityCodesQuery } from '@/services/lookup.service';
-import { downloadBlob } from '@/utils/report';
 import {
   useGradeLookupQuery,
   useSortCodesLookupQuery,
@@ -88,6 +87,8 @@ import {
 } from '@/services/lookup.service';
 import { getClientsByNumber } from '@/services/search.service';
 import { formatCurrency, formatIsoDate, formatNumber, formatUsername } from '@/utils/format';
+import { downloadBlob } from '@/utils/report';
+import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
 
 import {
   computeLineAmount,
@@ -1754,7 +1755,10 @@ export function InvoicePage() {
         },
       },
       {
-        onSuccess: ({ blob, filename }) => downloadBlob(blob, filename),
+        onSuccess: (file) => {
+          if (format === 'csv') downloadBlob(file.blob, file.filename);
+          else if (!openOrDownloadPdf(file)) addNotification(PDF_TAB_BLOCKED_NOTICE);
+        },
         onError: () =>
           addNotification({ kind: 'error', title: `Failed to export the table as ${format.toUpperCase()}.` }),
       },

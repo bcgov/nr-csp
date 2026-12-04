@@ -7,10 +7,9 @@ import { ValidationResult } from '@/validations/validationResult';
 
 import { R12CfpaExtractPage } from './index';
 
-const mockAddNotification = vi.fn();
-
-vi.mock('@/context/notification/useNotification', () => ({
-  useNotification: () => ({ addNotification: mockAddNotification }),
+// PageTitle uses useNavigate, which needs a Router; a plain heading is enough here.
+vi.mock('@/components/core/PageTitle', () => ({
+  default: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));
 
 vi.mock('@/services/r12.service', () => ({
@@ -36,7 +35,7 @@ describe('R12CfpaExtractPage', () => {
 
   it('renders the page title', () => {
     render(<R12CfpaExtractPage />);
-    expect(screen.getByRole('heading', { level: 1, name: /r12 cfpa detailed data extract/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: /r12 - cfpa detailed data extract/i })).toBeInTheDocument();
   });
 
   it('renders Report year and Report month selects', () => {
@@ -73,17 +72,17 @@ describe('R12CfpaExtractPage', () => {
     expect(screen.getByRole('combobox', { name: /maturity/i })).toBeInTheDocument();
   });
 
-  it('renders Generate PDF and Export CSV buttons', () => {
+  it('renders the Output format choice and the Generate report button', () => {
     render(<R12CfpaExtractPage />);
-    expect(screen.getByRole('button', { name: /generate pdf/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /export csv/i })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /output format/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /generate report/i })).toBeInTheDocument();
   });
 
-  it('shows loading indicator and hides Export CSV when isPending', () => {
+  it('shows the generating state while the report runs', () => {
     mockUseR12ReportMutation.mockReturnValue({ mutate: vi.fn(), isPending: true });
     render(<R12CfpaExtractPage />);
     expect(screen.getByText(/generating/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /export csv/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /generating report/i })).toBeDisabled();
   });
 
   it('shows inline error when start date is required', async () => {
@@ -97,7 +96,7 @@ describe('R12CfpaExtractPage', () => {
       ]),
     );
     render(<R12CfpaExtractPage />);
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(await screen.findByText('Start date is required when no report year is provided.')).toBeInTheDocument();
   });
 
@@ -112,13 +111,13 @@ describe('R12CfpaExtractPage', () => {
       ]),
     );
     render(<R12CfpaExtractPage />);
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(
       await screen.findByText('End date or time frame is required when no report year is provided.'),
     ).toBeInTheDocument();
   });
 
-  it('calls addNotification with warning when no data is found', async () => {
+  it('shows a no-data warning when no data is found', async () => {
     mockUseR12ReportMutation.mockReturnValue({
       mutate: vi.fn().mockImplementation((_req: unknown, opts: { onError: (e: unknown) => void }) => {
         opts.onError({ response: { status: 404 } });
@@ -126,16 +125,11 @@ describe('R12CfpaExtractPage', () => {
       isPending: false,
     });
     render(<R12CfpaExtractPage />);
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
-    await waitFor(() =>
-      expect(mockAddNotification).toHaveBeenCalledWith({
-        kind: 'warning',
-        title: 'No data found. No records matched the selected criteria.',
-      }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
+    await waitFor(() => expect(screen.getByText('No data found.')).toBeInTheDocument());
   });
 
-  it('calls addNotification with error on general report generation failure', async () => {
+  it('shows an error when report generation fails', async () => {
     mockUseR12ReportMutation.mockReturnValue({
       mutate: vi.fn().mockImplementation((_req: unknown, opts: { onError: (e: unknown) => void }) => {
         opts.onError(new Error('Server error'));
@@ -143,13 +137,8 @@ describe('R12CfpaExtractPage', () => {
       isPending: false,
     });
     render(<R12CfpaExtractPage />);
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
-    await waitFor(() =>
-      expect(mockAddNotification).toHaveBeenCalledWith({
-        kind: 'error',
-        title: 'Report generation failed.',
-      }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
+    await waitFor(() => expect(screen.getByText('Report generation failed.')).toBeInTheDocument());
   });
 
   describe('Clear all', () => {
@@ -169,7 +158,7 @@ describe('R12CfpaExtractPage', () => {
         ]),
       );
       render(<R12CfpaExtractPage />);
-      fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+      fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
       expect(await screen.findByText('Start date is required when no report year is provided.')).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: /clear all/i }));
@@ -194,7 +183,7 @@ describe('R12CfpaExtractPage', () => {
         ]),
       );
       render(<R12CfpaExtractPage />);
-      fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+      fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
       expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
     });
   });

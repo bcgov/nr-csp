@@ -7,10 +7,9 @@ import { ValidationResult } from '@/validations/validationResult';
 
 import { R11AverageMarketValuesPage } from './index';
 
-const mockAddNotification = vi.fn();
-
-vi.mock('@/context/notification/useNotification', () => ({
-  useNotification: () => ({ addNotification: mockAddNotification }),
+// PageTitle uses useNavigate, which needs a Router; a plain heading is enough here.
+vi.mock('@/components/core/PageTitle', () => ({
+  default: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));
 
 vi.mock('@/services/r11.service', () => ({
@@ -37,11 +36,6 @@ describe('R11AverageMarketValuesPage', () => {
   it('renders the page title', () => {
     render(<R11AverageMarketValuesPage />);
     expect(screen.getByRole('heading', { level: 1, name: /r11.*average market values/i })).toBeInTheDocument();
-  });
-
-  it('renders Report range section heading', () => {
-    render(<R11AverageMarketValuesPage />);
-    expect(screen.getByRole('heading', { level: 2, name: 'Report range' })).toBeInTheDocument();
   });
 
   it('renders date inputs', () => {
@@ -71,17 +65,17 @@ describe('R11AverageMarketValuesPage', () => {
     expect(checkbox).toBeChecked();
   });
 
-  it('renders Generate PDF and Export CSV buttons', () => {
+  it('renders the Output format choice and the Generate report button', () => {
     render(<R11AverageMarketValuesPage />);
-    expect(screen.getByRole('button', { name: /generate pdf/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /export csv/i })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /output format/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /generate report/i })).toBeInTheDocument();
   });
 
-  it('shows loading indicator and hides Export CSV when isPending', () => {
+  it('shows the generating state while the report runs', () => {
     mockUseR11ReportMutation.mockReturnValue({ mutate: vi.fn(), isPending: true });
     render(<R11AverageMarketValuesPage />);
     expect(screen.getByText(/generating/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /export csv/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /generating report/i })).toBeDisabled();
   });
 
   it('shows inline error when start date is required', async () => {
@@ -91,7 +85,7 @@ describe('R11AverageMarketValuesPage', () => {
       ]),
     );
     render(<R11AverageMarketValuesPage />);
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(await screen.findByText('Start date is required.')).toBeInTheDocument();
   });
 
@@ -102,11 +96,11 @@ describe('R11AverageMarketValuesPage', () => {
       ]),
     );
     render(<R11AverageMarketValuesPage />);
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(await screen.findByText('Report type is required.')).toBeInTheDocument();
   });
 
-  it('calls addNotification with warning when no data is found', async () => {
+  it('shows a no-data warning when no data is found', async () => {
     mockUseR11ReportMutation.mockReturnValue({
       mutate: vi.fn().mockImplementation((_req: unknown, opts: { onError: (e: unknown) => void }) => {
         opts.onError({ response: { status: 404 } });
@@ -114,16 +108,11 @@ describe('R11AverageMarketValuesPage', () => {
       isPending: false,
     });
     render(<R11AverageMarketValuesPage />);
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
-    await waitFor(() =>
-      expect(mockAddNotification).toHaveBeenCalledWith({
-        kind: 'warning',
-        title: 'No data found. No records matched the selected criteria.',
-      }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
+    await waitFor(() => expect(screen.getByText('No data found.')).toBeInTheDocument());
   });
 
-  it('calls addNotification with error on general report generation failure', async () => {
+  it('shows an error when report generation fails', async () => {
     mockUseR11ReportMutation.mockReturnValue({
       mutate: vi.fn().mockImplementation((_req: unknown, opts: { onError: (e: unknown) => void }) => {
         opts.onError(new Error('Server error'));
@@ -131,13 +120,8 @@ describe('R11AverageMarketValuesPage', () => {
       isPending: false,
     });
     render(<R11AverageMarketValuesPage />);
-    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
-    await waitFor(() =>
-      expect(mockAddNotification).toHaveBeenCalledWith({
-        kind: 'error',
-        title: 'Report generation failed.',
-      }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
+    await waitFor(() => expect(screen.getByText('Report generation failed.')).toBeInTheDocument());
   });
 
   describe('Clear all', () => {
@@ -154,7 +138,7 @@ describe('R11AverageMarketValuesPage', () => {
       );
       render(<R11AverageMarketValuesPage />);
       fireEvent.click(screen.getByRole('checkbox', { name: /blended/i }));
-      fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+      fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
       expect(await screen.findByText('Start date is required.')).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: /clear all/i }));
@@ -176,7 +160,7 @@ describe('R11AverageMarketValuesPage', () => {
         ]),
       );
       render(<R11AverageMarketValuesPage />);
-      fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }));
+      fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
       expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
     });
   });
