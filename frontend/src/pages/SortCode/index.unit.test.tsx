@@ -1,6 +1,7 @@
 import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useMutation } from '@tanstack/react-query';
+import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 
 import * as service from '@/services/sortcode.service';
@@ -17,7 +18,7 @@ vi.mock('@/services/sortcode.service', () => ({
   useUpdateSortCodeMutation: vi.fn(),
   useDeleteSortCodeMutation: vi.fn(),
   useExportSortCodesMutation: vi.fn(),
-  extractApiErrorMessage: vi.fn(),
+  extractApiErrorMessage: (e: unknown) => (e as any)?.message ?? 'Error',
 }));
 
 const mockMutation = () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null, reset: vi.fn() });
@@ -38,6 +39,21 @@ const SAMPLE_ROWS = [
     updateTimestamp: '2024-01-01',
   },
 ];
+
+// Answers the save in flight, as a slow server would.
+let pendingSave: { succeed: () => void; fail: (error: Error) => void } | undefined;
+
+/** A real update mutation whose response waits until the test answers it through `pendingSave`. */
+function useSlowUpdateMutation() {
+  return useMutation({
+    mutationFn: () =>
+      new Promise<void>((resolve, reject) => {
+        pendingSave = { succeed: resolve, fail: reject };
+      }),
+  });
+}
+
+const blockerState = (router: ReturnType<typeof renderPage>['router']) => [...router.state.blockers.values()][0]?.state;
 
 // Closed Carbon modals stay in the DOM, hidden by CSS the test DOM doesn't apply, so scope to the panel.
 const panel = () => within(document.querySelector<HTMLElement>('.detail-side-panel')!);
@@ -249,35 +265,70 @@ describe('SortCodePage', () => {
   });
 
   it('holds a page change made while saving, without asking, and goes once the save succeeds', async () => {
-    let saving = false;
-    let finishSave: (() => void) | undefined;
-    vi.mocked(service.useUpdateSortCodeMutation).mockImplementation(
-      () =>
-        ({
-          ...mockMutation(),
-          isPending: saving,
-          mutate: (_req: unknown, options: { onSuccess: () => void }) => {
-            saving = true;
-            finishSave = options.onSuccess;
-          },
-        }) as any,
-    );
+    vi.mocked(service.useUpdateSortCodeMutation).mockImplementation(useSlowUpdateMutation as any);
     const { router } = renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Edit sort code A' }));
     fireEvent.change(document.querySelector('#edit-description-input')!, { target: { value: 'Cedar lumber' } });
     fireEvent.click(panel().getByRole('button', { name: 'Save sort code' }));
-    expect(panel().getByRole('button', { name: /saving/i })).toBeInTheDocument();
+    expect(await panel().findByRole('button', { name: /saving/i })).toBeInTheDocument();
 
     act(() => void router.navigate('/inbox'));
-    await waitFor(() => expect([...router.state.blockers.values()][0]?.state).toBe('blocked'));
+    await waitFor(() => expect(blockerState(router)).toBe('blocked'));
     expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/sort-code');
 
-    act(() => {
-      saving = false;
-      finishSave!();
-    });
+    await act(async () => pendingSave!.succeed());
     expect(await screen.findByText('Inbox page')).toBeInTheDocument();
+  });
+
+  it('goes on after a held edit saves, though an earlier add failed', async () => {
+    // The add form keeps its failed save after its panel is discarded, until it opens again.
+    vi.mocked(service.useCreateSortCodeMutation).mockReturnValue({
+      ...mockMutation(),
+      isError: true,
+      error: new Error('Request failed with status code 409'),
+    } as any);
+    vi.mocked(service.useUpdateSortCodeMutation).mockImplementation(useSlowUpdateMutation as any);
+    const { router } = renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit sort code A' }));
+    fireEvent.change(document.querySelector('#edit-description-input')!, { target: { value: 'Cedar lumber' } });
+    fireEvent.click(panel().getByRole('button', { name: 'Save sort code' }));
+    expect(await panel().findByRole('button', { name: /saving/i })).toBeInTheDocument();
+    act(() => void router.navigate('/inbox'));
+    await waitFor(() => expect(blockerState(router)).toBe('blocked'));
+
+    await act(async () => pendingSave!.succeed());
+    expect(await screen.findByText('Inbox page')).toBeInTheDocument();
+  });
+
+  it('keeps the fields read-only while saving, and a held save that fails stays in the panel with its error', async () => {
+    vi.mocked(service.useUpdateSortCodeMutation).mockImplementation(useSlowUpdateMutation as any);
+    const user = userEvent.setup();
+    const { router } = renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit sort code A' }));
+    const description = document.querySelector<HTMLInputElement>('#edit-description-input')!;
+    fireEvent.change(description, { target: { value: 'Cedar lumber' } });
+    fireEvent.click(panel().getByRole('button', { name: 'Save sort code' }));
+    expect(await panel().findByRole('button', { name: /saving/i })).toBeInTheDocument();
+
+    // The change can't be reverted, or added to, while its save is in flight.
+    for (const field of ['description', 'effective-date', 'expiry-date']) {
+      expect(document.querySelector(`#edit-${field}-input`)).toHaveAttribute('readonly');
+    }
+    // Typing over the whole value, as a revert would.
+    await user.type(description, 'Lumber - Cedar', { initialSelectionStart: 0, initialSelectionEnd: 12 });
+    expect(description).toHaveValue('Cedar lumber');
+
+    act(() => void router.navigate('/inbox'));
+    await waitFor(() => expect(blockerState(router)).toBe('blocked'));
+    await act(async () => pendingSave!.fail(new Error('Request failed with status code 409')));
+
+    await waitFor(() => expect(blockerState(router)).toBe('unblocked'));
+    expect(router.state.location.pathname).toBe('/sort-code');
+    expect(panel().getByText('Request failed with status code 409')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
+    expect(description).not.toHaveAttribute('readonly');
+    expect(description).toHaveValue('Cedar lumber');
   });
 
   it('asks before discarding changes in the panel', () => {

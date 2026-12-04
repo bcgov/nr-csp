@@ -98,7 +98,9 @@ search: the whole table shows, in code order.
 > **Tip:** While a panel is open, the table's **Edit** and **Delete** buttons
 > are unavailable. **Cancel**, the close icon or Esc closes the panel. If you
 > changed anything, CSP asks **Discard changes?** first, and also before you
-> go to another page.
+> go to another page. While CSP is saving, the panel's fields can't be
+> changed. If you go to another page then, CSP waits: it goes once the save
+> succeeds, or keeps the panel open with the error if the save fails.
 <!-- /roles -->
 
 ### Export a table

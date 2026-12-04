@@ -81,6 +81,8 @@ function FlatPriceConversionFormFields({
   const { values, errors, set, setValue, apiErrorMessage } = form;
   // As in legacy, an existing row's maturity, species, sort and grade can't change.
   const isEdit = mode === 'edit';
+  // Locked while saving, so nothing typed is left out of the save and lost when the panel closes.
+  const isSaving = form.isPending;
 
   const maturityDescriptions = maturityItems.map((m) => m.description);
   const maturityByDescription = Object.fromEntries(maturityItems.map((m) => [m.description, m.code]));
@@ -112,7 +114,7 @@ function FlatPriceConversionFormFields({
         <SearchableSelect
           id={`${mode}-species`}
           titleText={<RequiredLabel>Species</RequiredLabel>}
-          readOnly={isEdit}
+          readOnly={isEdit || isSaving}
           label=""
           items={speciesDescriptions}
           selectedItem={selectedSpeciesDescription}
@@ -126,7 +128,7 @@ function FlatPriceConversionFormFields({
         <SearchableSelect
           id={`${mode}-sort-code`}
           titleText={<RequiredLabel>Sort</RequiredLabel>}
-          readOnly={isEdit}
+          readOnly={isEdit || isSaving}
           label=""
           items={sortCodeOptions}
           selectedItem={values.sortCode || null}
@@ -137,7 +139,7 @@ function FlatPriceConversionFormFields({
         <SearchableSelect
           id={`${mode}-grade`}
           titleText={<RequiredLabel>Grade</RequiredLabel>}
-          readOnly={isEdit}
+          readOnly={isEdit || isSaving}
           label=""
           items={gradeOptions}
           selectedItem={values.grade || null}
@@ -149,7 +151,7 @@ function FlatPriceConversionFormFields({
         <SearchableSelect
           id={`${mode}-maturity`}
           titleText={<RequiredLabel>Maturity</RequiredLabel>}
-          readOnly={isEdit}
+          readOnly={isEdit || isSaving}
           label=""
           items={maturityDescriptions}
           selectedItem={selectedMaturityDescription}
@@ -169,6 +171,7 @@ function FlatPriceConversionFormFields({
           max={999}
           value={values.flatPriceConversion}
           onChange={set('flatPriceConversion')}
+          readOnly={isSaving}
           invalid={!!errors.flatPriceConversion}
           invalidText={errors.flatPriceConversion}
         />
@@ -176,6 +179,7 @@ function FlatPriceConversionFormFields({
           datePickerType="single"
           dateFormat="Y-m-d"
           value={values.effectiveDate}
+          readOnly={isSaving}
           invalid={!!errors.effectiveDate}
           onChange={(_dates, dateStr) => setValue('effectiveDate', dateStr)}
         >
@@ -193,6 +197,7 @@ function FlatPriceConversionFormFields({
           datePickerType="single"
           dateFormat="Y-m-d"
           value={values.expiryDate}
+          readOnly={isSaving}
           invalid={!!errors.expiryDate}
           onChange={(_dates, dateStr) => setValue('expiryDate', dateStr)}
         >
@@ -344,7 +349,9 @@ export function FlatPriceConversionPage() {
   const { requestClose: requestCloseEditor, discardPrompt } = useDiscardChangesPrompt({
     hasChanges: isEditorOpen && editorForm.isDirty,
     isSaving: isEditorOpen && editorForm.isPending,
-    saveFailed: editorForm.saveFailed,
+    // Gated like isSaving: after an edit saves and closes, editorForm is the add form, whose last
+    // failed save may still be recorded.
+    saveFailed: isEditorOpen && editorForm.saveFailed,
     discard: closeModal,
   });
 

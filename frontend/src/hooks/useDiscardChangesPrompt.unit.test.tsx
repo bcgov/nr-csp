@@ -24,6 +24,10 @@ function Editor() {
       <button type="button" onClick={() => setHasChanges(true)}>
         Change
       </button>
+      {/* Puts the form back to its opening values. */}
+      <button type="button" onClick={() => setHasChanges(false)}>
+        Revert
+      </button>
       <button
         type="button"
         onClick={() => {
@@ -99,10 +103,14 @@ describe('useDiscardChangesPrompt', () => {
     expect(await screen.findByText('Inbox page')).toBeInTheDocument();
   });
 
-  it('stays on the page when a held save fails, so its error is seen', async () => {
+  // The save decides, not the form: a failed save stays even when the form matches its opening values.
+  it.each([
+    ['a changed form', ['Change', 'Save']],
+    ['an unchanged form', ['Save']],
+    ['a form reverted during the save', ['Change', 'Save', 'Revert']],
+  ])('stays on the page when a held save of %s fails, so its error is seen', async (_form, steps) => {
     const router = renderEditor();
-    click('Change');
-    click('Save');
+    steps.forEach((name) => click(name));
     act(() => void router.navigate('/inbox'));
     await waitFor(() => expect(blockerState(router)).toBe('blocked'));
 

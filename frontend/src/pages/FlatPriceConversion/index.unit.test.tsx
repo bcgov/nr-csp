@@ -1,6 +1,7 @@
 import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useMutation } from '@tanstack/react-query';
+import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 
 import * as service from '@/services/flatPriceConversion.service';
@@ -52,6 +53,21 @@ const SAMPLE_ROWS: service.FlatPriceConversionResponse[] = [
 ];
 
 const NS = 'csp.table.flatPriceConversion.v2';
+
+// Answers the save in flight, as a slow server would.
+let pendingSave: { succeed: () => void; fail: (error: Error) => void } | undefined;
+
+/** A real update mutation whose response waits until the test answers it through `pendingSave`. */
+function useSlowUpdateMutation() {
+  return useMutation({
+    mutationFn: () =>
+      new Promise<service.FlatPriceConversionResponse>((resolve, reject) => {
+        pendingSave = { succeed: () => resolve(SAMPLE_ROWS[0]), fail: reject };
+      }),
+  });
+}
+
+const blockerState = (router: ReturnType<typeof renderPage>) => [...router.state.blockers.values()][0]?.state;
 
 /** The table only queries once Search has been clicked, so most assertions need a search first. */
 const clickSearch = () => fireEvent.click(screen.getByRole('button', { name: /^search$/i }));
@@ -280,36 +296,65 @@ describe('FlatPriceConversionPage', () => {
   });
 
   it('holds a page change made while saving, without asking, and goes once the save succeeds', async () => {
-    let saving = false;
-    let finishSave: (() => void) | undefined;
-    vi.mocked(service.useUpdateFlatPriceConversionMutation).mockImplementation(
-      () =>
-        ({
-          ...mockMutation(),
-          isPending: saving,
-          mutate: (_req: unknown, options: { onSuccess: (row: service.FlatPriceConversionResponse) => void }) => {
-            saving = true;
-            finishSave = () => options.onSuccess(SAMPLE_ROWS[0]);
-          },
-        }) as any,
-    );
+    vi.mocked(service.useUpdateFlatPriceConversionMutation).mockImplementation(useSlowUpdateMutation as any);
     const router = renderPage();
     clickSearch();
     fireEvent.click(screen.getAllByRole('button', { name: /^edit flat price conversion/i })[0]);
     fireEvent.change(document.querySelector('#edit-flat-price-conversion')!, { target: { value: '90' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save flat price conversion' }));
-    expect(screen.getByRole('button', { name: /saving/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /saving/i })).toBeInTheDocument();
 
     act(() => void router.navigate('/inbox'));
-    await waitFor(() => expect([...router.state.blockers.values()][0]?.state).toBe('blocked'));
+    await waitFor(() => expect(blockerState(router)).toBe('blocked'));
     expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/flat-price-conversion');
 
-    act(() => {
-      saving = false;
-      finishSave!();
-    });
+    await act(async () => pendingSave!.succeed());
     expect(await screen.findByText('Inbox page')).toBeInTheDocument();
+  });
+
+  it('stays in the panel with the error when a held save of an unchanged row fails', async () => {
+    vi.mocked(service.useUpdateFlatPriceConversionMutation).mockImplementation(useSlowUpdateMutation as any);
+    const router = renderPage();
+    clickSearch();
+    fireEvent.click(screen.getAllByRole('button', { name: /^edit flat price conversion/i })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Save flat price conversion' }));
+    expect(await screen.findByRole('button', { name: /saving/i })).toBeInTheDocument();
+    act(() => void router.navigate('/inbox'));
+    await waitFor(() => expect(blockerState(router)).toBe('blocked'));
+
+    await act(async () => pendingSave!.fail(new Error('Request failed with status code 409')));
+
+    await waitFor(() => expect(blockerState(router)).toBe('unblocked'));
+    expect(router.state.location.pathname).toBe('/flat-price-conversion');
+    expect(screen.getByRole('heading', { name: /^edit flat price conversion$/i })).toBeInTheDocument();
+    expect(screen.getByText('Request failed with status code 409')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Inbox page')).not.toBeInTheDocument();
+  });
+
+  it('keeps the fields read-only while saving, so nothing typed is left out of the save', async () => {
+    vi.mocked(service.useUpdateFlatPriceConversionMutation).mockImplementation(useSlowUpdateMutation as any);
+    const user = userEvent.setup();
+    renderPage();
+    clickSearch();
+    fireEvent.click(screen.getAllByRole('button', { name: /^edit flat price conversion/i })[0]);
+    const price = document.querySelector<HTMLInputElement>('#edit-flat-price-conversion')!;
+    fireEvent.change(price, { target: { value: '90' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save flat price conversion' }));
+    expect(await screen.findByRole('button', { name: /saving/i })).toBeInTheDocument();
+
+    for (const field of ['flat-price-conversion', 'effective-date', 'expiry-date']) {
+      expect(document.querySelector(`#edit-${field}`)).toHaveAttribute('readonly');
+    }
+    await user.type(price, '5');
+    expect(price).toHaveValue(90);
+
+    // A failed save hands the fields back with what was sent.
+    await act(async () => pendingSave!.fail(new Error('Request failed with status code 409')));
+    await waitFor(() => expect(price).not.toHaveAttribute('readonly'));
+    expect(price).toHaveValue(90);
+    expect(document.querySelector('#edit-species')).toHaveAttribute('readonly');
   });
 
   it('opens the edit panel with maturity, species, sort and grade read-only, as in legacy', () => {

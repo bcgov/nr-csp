@@ -9,7 +9,7 @@ interface DiscardChangesPromptOptions {
   hasChanges: boolean;
   /** A save is in flight, so its change is already sent. */
   isSaving: boolean;
-  /** The last save failed, so its error is on screen. */
+  /** The open editor's last save failed, so its error is on screen. */
   saveFailed: boolean;
   /** Closes the editor without saving. */
   discard: () => void;
@@ -37,10 +37,11 @@ export function useDiscardChangesPrompt({ hasChanges, isSaving, saveFailed, disc
 
   useEffect(() => {
     if (!isHeldForSave || isSaving || blocker.state !== 'blocked') return;
-    // Saved and closed: go on to the page. Failed: stay, so the error is seen.
-    if (!hasChanges) blocker.proceed();
-    else if (saveFailed) blocker.reset();
-  }, [blocker, hasChanges, isHeldForSave, isSaving, saveFailed]);
+    // The save decides, not the form: a failed save stays so its error is seen, even when the form
+    // matches its opening values. A saved one goes on to the page.
+    if (saveFailed) blocker.reset();
+    else blocker.proceed();
+  }, [blocker, isHeldForSave, isSaving, saveFailed]);
 
   // The browser asks before a refresh or closing the tab, as LEXIS does.
   useBeforeUnload(

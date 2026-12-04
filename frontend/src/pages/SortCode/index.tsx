@@ -51,6 +51,8 @@ const PendingIcon = () => <Loading small withOverlay={false} description="" />;
 
 function SortCodeFormFields({ form, mode }: { form: ReturnType<typeof useSortCodeForm>; mode: 'add' | 'edit' }) {
   const { values, errors, set, setValue, apiErrorMessage } = form;
+  // Locked while saving, so nothing typed is left out of the save and lost when the panel closes.
+  const isSaving = form.isPending;
   return (
     <>
       <p className="detail-side-panel__description">
@@ -77,7 +79,7 @@ function SortCodeFormFields({ form, mode }: { form: ReturnType<typeof useSortCod
           helperText={mode === 'add' ? 'One letter. It cannot be changed later.' : undefined}
           value={values.sortCode}
           onChange={set('sortCode')}
-          readOnly={mode === 'edit'}
+          readOnly={mode === 'edit' || isSaving}
           maxLength={1}
           invalid={!!errors.sortCode}
           invalidText={errors.sortCode}
@@ -89,6 +91,7 @@ function SortCodeFormFields({ form, mode }: { form: ReturnType<typeof useSortCod
           helperText="Up to 120 characters"
           value={values.description}
           onChange={set('description')}
+          readOnly={isSaving}
           maxLength={120}
           invalid={!!errors.description}
           invalidText={errors.description}
@@ -97,6 +100,7 @@ function SortCodeFormFields({ form, mode }: { form: ReturnType<typeof useSortCod
           datePickerType="single"
           dateFormat="Y-m-d"
           value={values.effectiveDate}
+          readOnly={isSaving}
           invalid={!!errors.effectiveDate}
           onChange={(_dates, dateStr) => setValue('effectiveDate', dateStr)}
         >
@@ -114,6 +118,7 @@ function SortCodeFormFields({ form, mode }: { form: ReturnType<typeof useSortCod
           datePickerType="single"
           dateFormat="Y-m-d"
           value={values.expiryDate}
+          readOnly={isSaving}
           invalid={!!errors.expiryDate}
           onChange={(_dates, dateStr) => setValue('expiryDate', dateStr)}
         >
@@ -209,7 +214,9 @@ export function SortCodePage() {
   const { requestClose: requestCloseEditor, discardPrompt } = useDiscardChangesPrompt({
     hasChanges: isEditorOpen && editorForm.isDirty,
     isSaving: isEditorOpen && editorForm.isPending,
-    saveFailed: editorForm.saveFailed,
+    // Gated like isSaving: after an edit saves and closes, editorForm is the add form, whose last
+    // failed save may still be recorded.
+    saveFailed: isEditorOpen && editorForm.saveFailed,
     discard: closeModal,
   });
 
