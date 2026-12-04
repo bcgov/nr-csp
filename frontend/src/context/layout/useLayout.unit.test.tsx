@@ -11,10 +11,10 @@ function HookConsumer() {
 
 describe('useLayout', () => {
   it('throws when used outside LayoutProvider', () => {
-    const consoleError = console.error;
-    console.error = () => {};
+    // React logs the thrown error; keep it out of the test output.
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(() => render(<HookConsumer />)).toThrow('useLayout must be used within LayoutProvider');
-    console.error = consoleError;
+    consoleError.mockRestore();
   });
 
   it('returns context value when inside provider', () => {
