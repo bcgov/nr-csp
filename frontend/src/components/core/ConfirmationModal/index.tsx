@@ -1,0 +1,87 @@
+import { Button, InlineNotification, Loading, Modal } from '@carbon/react';
+import { useLayoutEffect, type FC, type ReactNode } from 'react';
+
+import './index.scss';
+
+const PendingIcon = () => <Loading small withOverlay={false} description="" />;
+
+interface ConfirmationModalProps {
+  open: boolean;
+  /** The question, e.g. "Are you sure you want to delete this sort code?". */
+  title: string;
+  description: ReactNode;
+  confirmLabel: string;
+  /** Shown on the confirm button while `pending`; defaults to the confirm label and an ellipsis. */
+  pendingLabel?: string;
+  cancelLabel?: string;
+  danger?: boolean;
+  pending?: boolean;
+  errorMessage?: string | null;
+  onConfirm: () => void;
+  onClose: () => void;
+}
+
+/**
+ * A small confirmation dialog in the LEXIS style: Cancel takes focus, and it can't close mid-action.
+ * Like LEXIS, it's mounted only while open and gives focus back to where it was when it closes.
+ */
+const ConfirmationModal: FC<ConfirmationModalProps> = (props) =>
+  props.open ? <OpenConfirmationModal {...props} /> : null;
+
+const OpenConfirmationModal: FC<ConfirmationModalProps> = ({
+  title,
+  description,
+  confirmLabel,
+  pendingLabel,
+  cancelLabel = 'Cancel',
+  danger = false,
+  pending = false,
+  errorMessage,
+  onConfirm,
+  onClose,
+}) => {
+  useLayoutEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => {
+      window.setTimeout(() => {
+        if (opener?.isConnected && document.activeElement === document.body) opener.focus();
+      });
+    };
+  }, []);
+
+  const requestClose = () => {
+    if (!pending) onClose();
+  };
+  return (
+    <Modal
+      open
+      passiveModal
+      size="sm"
+      modalHeading={title}
+      preventCloseOnClickOutside
+      className="confirmation-modal"
+      onRequestClose={requestClose}
+    >
+      <p className="confirmation-modal__description">{description}</p>
+      {errorMessage && (
+        <InlineNotification kind="error" title="Error" subtitle={errorMessage} lowContrast hideCloseButton />
+      )}
+      <div className="confirmation-modal__actions">
+        <Button kind="tertiary" size="md" disabled={pending} data-modal-primary-focus onClick={requestClose}>
+          {cancelLabel}
+        </Button>
+        <Button
+          kind={danger ? 'danger' : 'primary'}
+          size="md"
+          disabled={pending}
+          renderIcon={pending ? PendingIcon : undefined}
+          onClick={onConfirm}
+        >
+          {pending ? (pendingLabel ?? `${confirmLabel}…`) : confirmLabel}
+        </Button>
+      </div>
+    </Modal>
+  );
+};
+
+export default ConfirmationModal;

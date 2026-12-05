@@ -29,7 +29,7 @@ unauthored and listed as coverage gaps.
 |---|---|---|---|
 | Searching by species finds a row, which can be edited to a new relative price | `search-and-edit.feature` | `@p0 @UC-FPCP-001 @S01` | green |
 | Searching with no filters returns production rows | `search-variants.feature` | `@p1 @UC-FPCP-001 @S01` | green |
-| Grade options are narrowed by species in the edit dialog, but not in the filters | `search-variants.feature` | `@p1 @UC-FPCP-001 @S01` | green |
+| Grade options are narrowed by species in the add panel, but not in the filters | `search-variants.feature` | `@p1 @UC-FPCP-001 @S01` | green |
 
 ## Coverage matrix
 
@@ -39,19 +39,19 @@ unauthored and listed as coverage gaps.
 | Navigate to Table Maintenance (Production) → Flat Price Conversion | S01 `:20` | `ROUTES.FLAT_PRICE_CONVERSION`, `modellingCode = 'P'` | `search-and-edit` `@S01 @p0` | covered, re-grounded (one route, no menu drill-down) | — |
 | Select a species and Search | S01 `:21-22` | `#species-filter` → `species` param | `search-and-edit` `@S01 @p0` (asserts every row matches) | covered, strengthened | — |
 | Results panel is visible | S01 `:26` | `ResultsTable` | all three | covered | — |
-| Click the edit icon on a row | S01 `:23` | row `IconButton label="Edit"` → `setModal({kind:'edit'})` | `search-and-edit` `@S01 @p0` | covered | — |
-| Modify a field value in the inline-editable row | S01 `:24` | the "Edit row" **dialog**, `#edit-flat-price-conversion` | `search-and-edit` `@S01 @p0` | covered, re-grounded | **Spec gap #1** |
-| Click the inline save icon (`saveRowEditAction`) | S01 `:25` | the dialog's Save → `PUT /{id}` | `search-and-edit` `@S01 @p0` (dialog closes only on success) | covered, re-grounded | Spec gap #1 |
+| Click the edit icon on a row | S01 `:23` | row Edit button (`TableRowActions`) → `setModal({kind:'edit'})` | `search-and-edit` `@S01 @p0` | covered | — |
+| Modify a field value in the inline-editable row | S01 `:24` | the "Edit flat price conversion" **side panel**, `#edit-flat-price-conversion` | `search-and-edit` `@S01 @p0` | covered, re-grounded | **Spec gap #1** |
+| Click the inline save icon (`saveRowEditAction`) | S01 `:25` | the panel's Save → `PUT /{id}` | `search-and-edit` `@S01 @p0` (panel closes only on success) | covered, re-grounded | Spec gap #1 |
 | A confirmation message is displayed | S01 `:27` (`update.successful.info`, TODO unconfirmed) | toast `Row updated successfully.` | `search-and-edit` `@S01 @p0` | covered, re-grounded | Spec gap #2 |
 | The edit is persisted | implied by "reflect the correct parameters immediately" | `updateFlatPriceConversion` | `search-and-edit` `@S01 @p0` (API read-back of the **whole** row) | covered, strengthened | — |
-| The dialog is bound to the clicked row | not in the Gherkin (new assertion) | `modal.row` → `useFlatPriceConversionForm` | `search-and-edit` `@S01 @p0` (asserts the pre-filled price) | covered (added) | — |
+| The panel is bound to the clicked row | not in the Gherkin (new assertion) | `modal.row` → `useFlatPriceConversionForm` | `search-and-edit` `@S01 @p0` (asserts the pre-filled price) | covered (added) | — |
 | Optimistic locking advances on edit | not in the Gherkin | `revisionCount` check in `update` | `search-and-edit` `@S01 @p0` | covered (added) | Coverage gap #3 |
 | **S01 sc.2** — search with no filters returns all records | S01 `:30-34` | `handleSearch` with every filter null | `search-variants` `@S01 @p1` | covered (no count pinned — see the note below) | — |
-| **S01 sc.3** — Grade dropdown updates when Species is selected | S01 `:36-39` | filter Grade is **not** narrowed; the dialog's is | `search-variants` `@S01 @p1` (asserts **both**) | covered, re-grounded | **Spec gap #3** |
+| **S01 sc.3** — Grade dropdown updates when Species is selected | S01 `:36-39` | filter Grade is **not** narrowed; the Add panel's is | `search-variants` `@S01 @p1` (asserts **both**) | covered, re-grounded | **Spec gap #3** |
 | Grid issues no query until Search is clicked | not in the Gherkin (new-app behaviour) | `hasSearched` gate | all three | covered (+ spec-gap) | Spec gap #4 |
 | Background — WebADE auth + `prodFlatPriceConv/Edit`, `/Save` | S01 Background | `usePermission(PROD_FLAT_PRICE_CONV_EDIT)` + `@PreAuthorize` | — | not-applicable as written | Coverage gap #4 |
 
-Three assertions are **additions**, not re-groundings: that the dialog is bound to the row that was
+Three assertions are **additions**, not re-groundings: that the panel is bound to the row that was
 clicked (a form bound to the wrong row would otherwise pass), that the whole row survives the edit
 (the service rebuilds the record from the request body on every PUT, so a dropped column is a real
 risk), and that `revisionCount` advances.

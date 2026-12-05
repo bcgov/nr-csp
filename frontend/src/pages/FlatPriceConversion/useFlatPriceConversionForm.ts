@@ -71,6 +71,8 @@ export function useFlatPriceConversionForm(
   onSuccess: (row: FlatPriceConversionResponse) => void,
 ) {
   const [values, setValues] = useState<FormValues>(empty);
+  // The values the form opened with, so closing it can tell whether anything changed.
+  const [openingValues, setOpeningValues] = useState<FormValues>(empty);
   const [errors, setErrors] = useState<FormErrors>({});
 
   const createMutation = useCreateFlatPriceConversionMutation();
@@ -79,19 +81,19 @@ export function useFlatPriceConversionForm(
 
   useEffect(() => {
     if (open) {
-      setValues(
-        initialValues
-          ? {
-              species: initialValues.species,
-              grade: initialValues.grade,
-              sortCode: initialValues.sortCode,
-              maturity: initialValues.maturity,
-              flatPriceConversion: String(initialValues.flatPriceConversion),
-              effectiveDate: initialValues.effectiveDate,
-              expiryDate: initialValues.expiryDate ?? '',
-            }
-          : empty,
-      );
+      const opening = initialValues
+        ? {
+            species: initialValues.species,
+            grade: initialValues.grade,
+            sortCode: initialValues.sortCode,
+            maturity: initialValues.maturity,
+            flatPriceConversion: String(initialValues.flatPriceConversion),
+            effectiveDate: initialValues.effectiveDate,
+            expiryDate: initialValues.expiryDate ?? '',
+          }
+        : empty;
+      setValues(opening);
+      setOpeningValues(opening);
       setErrors({});
       createMutation.reset();
       updateMutation.reset();
@@ -139,5 +141,18 @@ export function useFlatPriceConversionForm(
 
   const apiErrorMessage = mutation.isError && mutation.error ? extractApiErrorMessage(mutation.error) : null;
 
-  return { values, errors, set, setValue, handleSubmit, isPending: mutation.isPending, apiErrorMessage };
+  const isDirty = (Object.keys(values) as (keyof FormValues)[]).some((field) => values[field] !== openingValues[field]);
+
+  return {
+    values,
+    errors,
+    set,
+    setValue,
+    handleSubmit,
+    isPending: mutation.isPending,
+    // Any failed save, even one whose error has no message.
+    saveFailed: mutation.isError,
+    apiErrorMessage,
+    isDirty,
+  };
 }

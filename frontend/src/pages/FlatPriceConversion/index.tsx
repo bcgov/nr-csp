@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { usePersistentState } from '@/hooks/usePersistentState';
 import {
   Button,
@@ -6,16 +6,13 @@ import {
   DatePicker,
   DatePickerInput,
   Grid,
-  IconButton,
   InlineNotification,
+  Loading,
   MenuButton,
   MenuItem,
-  Stack,
-  TableToolbar,
-  TableToolbarContent,
   TextInput,
 } from '@carbon/react';
-import { Add, Edit, Search as SearchIcon, TrashCan } from '@carbon/icons-react';
+import { Add, Search as SearchIcon } from '@carbon/icons-react';
 
 import { useNotification } from '@/context/notification/useNotification';
 import {
@@ -37,7 +34,14 @@ import {
   type LookupItemResponse,
 } from '@/services/lookup.service';
 import ResultsTable, { type ResultsTableColumn } from '@/components/Form/ResultsTable';
-import FormModal from '@/components/core/FormModal';
+import ConfirmationModal from '@/components/core/ConfirmationModal';
+import DetailSidePanel from '@/components/core/DetailSidePanel';
+import RequiredFieldsLegend from '@/components/Form/RequiredFieldsLegend';
+import RequiredLabel from '@/components/Form/RequiredLabel';
+import PageTitle from '@/components/core/PageTitle';
+import TableResultsToolbar from '@/components/core/TableResultsToolbar';
+import TableRowActions from '@/components/core/TableRowActions';
+import { useDiscardChangesPrompt } from '@/hooks/useDiscardChangesPrompt';
 import SearchableSelect from '@/components/Form/SearchableSelect';
 import { usePermission } from '@/context/auth/usePermission';
 import {
@@ -58,6 +62,7 @@ type ModalState =
 type FlatPriceConversionTableRow = Omit<FlatPriceConversionResponse, 'id'> & { id: string; numericId: number };
 
 const DEFAULT_PAGE_SIZE = 100;
+const PendingIcon = () => <Loading small withOverlay={false} description="" />;
 
 function FlatPriceConversionFormFields({
   form,
@@ -75,6 +80,10 @@ function FlatPriceConversionFormFields({
   sortCodeOptions: string[];
 }) {
   const { values, errors, set, setValue, apiErrorMessage } = form;
+  // As in legacy, an existing row's maturity, species, sort and grade can't change.
+  const isEdit = mode === 'edit';
+  // Locked while saving, so nothing typed is left out of the save and lost when the panel closes.
+  const isSaving = form.isPending;
 
   const maturityDescriptions = maturityItems.map((m) => m.description);
   const maturityByDescription = Object.fromEntries(maturityItems.map((m) => [m.description, m.code]));
@@ -85,98 +94,125 @@ function FlatPriceConversionFormFields({
   const selectedSpeciesDescription = speciesItems.find((s) => s.code === values.species)?.description ?? null;
 
   return (
-    <Stack gap={5}>
-      {apiErrorMessage && <InlineNotification kind="error" title="Error" subtitle={apiErrorMessage} hideCloseButton />}
-      <SearchableSelect
-        id={`${mode}-species`}
-        titleText="Species *"
-        label=""
-        items={speciesDescriptions}
-        selectedItem={selectedSpeciesDescription}
-        onChange={({ selectedItem }) => {
-          setValue('species', selectedItem ? (speciesByDescription[selectedItem] ?? '') : '');
-          setValue('grade', '');
-        }}
-        invalid={!!errors.species}
-        invalidText={errors.species}
-      />
-      <SearchableSelect
-        id={`${mode}-sort-code`}
-        titleText="Sort *"
-        label=""
-        items={sortCodeOptions}
-        selectedItem={values.sortCode || null}
-        onChange={({ selectedItem }) => setValue('sortCode', selectedItem ?? '')}
-        invalid={!!errors.sortCode}
-        invalidText={errors.sortCode}
-      />
-      <SearchableSelect
-        id={`${mode}-grade`}
-        titleText="Grade *"
-        label=""
-        items={gradeOptions}
-        selectedItem={values.grade || null}
-        onChange={({ selectedItem }) => setValue('grade', selectedItem ?? '')}
-        disabled={!values.species}
-        invalid={!!errors.grade}
-        invalidText={errors.grade}
-      />
-      <SearchableSelect
-        id={`${mode}-maturity`}
-        titleText="Maturity *"
-        label=""
-        items={maturityDescriptions}
-        selectedItem={selectedMaturityDescription}
-        onChange={({ selectedItem }) =>
-          setValue('maturity', selectedItem ? (maturityByDescription[selectedItem] ?? '') : '')
-        }
-        invalid={!!errors.maturity}
-        invalidText={errors.maturity}
-      />
-      <TextInput
-        id={`${mode}-flat-price-conversion`}
-        labelText="Relative price *"
-        type="number"
-        min={1}
-        max={999}
-        value={values.flatPriceConversion}
-        onChange={set('flatPriceConversion')}
-        invalid={!!errors.flatPriceConversion}
-        invalidText={errors.flatPriceConversion}
-      />
-      <DatePicker
-        datePickerType="single"
-        dateFormat="Y-m-d"
-        value={values.effectiveDate}
-        invalid={!!errors.effectiveDate}
-        onChange={(_dates, dateStr) => setValue('effectiveDate', dateStr)}
-      >
-        <DatePickerInput
-          id={`${mode}-effective-date`}
-          labelText="Effective date *"
-          placeholder="yyyy-mm-dd"
+    <>
+      <p className="detail-side-panel__description">
+        {isEdit
+          ? 'Change the relative price or the dates this row is in effect.'
+          : 'Set the relative price for one maturity, species, sort and grade from an effective date.'}
+      </p>
+      {apiErrorMessage && (
+        <InlineNotification
+          kind="error"
+          title="Error"
+          subtitle={apiErrorMessage}
+          lowContrast
+          hideCloseButton
+          className="detail-side-panel__notification"
+        />
+      )}
+      <RequiredFieldsLegend />
+      <div className="detail-side-panel__fields">
+        <SearchableSelect
+          id={`${mode}-species`}
+          titleText={<RequiredLabel>Species</RequiredLabel>}
+          readOnly={isEdit || isSaving}
+          label=""
+          items={speciesDescriptions}
+          selectedItem={selectedSpeciesDescription}
+          onChange={({ selectedItem }) => {
+            setValue('species', selectedItem ? (speciesByDescription[selectedItem] ?? '') : '');
+            setValue('grade', '');
+          }}
+          invalid={!!errors.species}
+          invalidText={errors.species}
+        />
+        <SearchableSelect
+          id={`${mode}-sort-code`}
+          titleText={<RequiredLabel>Sort</RequiredLabel>}
+          readOnly={isEdit || isSaving}
+          label=""
+          items={sortCodeOptions}
+          selectedItem={values.sortCode || null}
+          onChange={({ selectedItem }) => setValue('sortCode', selectedItem ?? '')}
+          invalid={!!errors.sortCode}
+          invalidText={errors.sortCode}
+        />
+        <SearchableSelect
+          id={`${mode}-grade`}
+          titleText={<RequiredLabel>Grade</RequiredLabel>}
+          readOnly={isEdit || isSaving}
+          label=""
+          items={gradeOptions}
+          selectedItem={values.grade || null}
+          onChange={({ selectedItem }) => setValue('grade', selectedItem ?? '')}
+          disabled={!values.species}
+          invalid={!!errors.grade}
+          invalidText={errors.grade}
+        />
+        <SearchableSelect
+          id={`${mode}-maturity`}
+          titleText={<RequiredLabel>Maturity</RequiredLabel>}
+          readOnly={isEdit || isSaving}
+          label=""
+          items={maturityDescriptions}
+          selectedItem={selectedMaturityDescription}
+          onChange={({ selectedItem }) =>
+            setValue('maturity', selectedItem ? (maturityByDescription[selectedItem] ?? '') : '')
+          }
+          invalid={!!errors.maturity}
+          invalidText={errors.maturity}
+        />
+        <TextInput
+          id={`${mode}-flat-price-conversion`}
+          labelText={<RequiredLabel>Relative price</RequiredLabel>}
+          aria-required="true"
+          helperText="Whole numbers from 1 to 999"
+          type="number"
+          min={1}
+          max={999}
+          value={values.flatPriceConversion}
+          onChange={set('flatPriceConversion')}
+          readOnly={isSaving}
+          invalid={!!errors.flatPriceConversion}
+          invalidText={errors.flatPriceConversion}
+        />
+        <DatePicker
+          datePickerType="single"
+          dateFormat="Y-m-d"
+          value={values.effectiveDate}
+          readOnly={isSaving}
           invalid={!!errors.effectiveDate}
-          invalidText={errors.effectiveDate}
-          onChange={set('effectiveDate')}
-        />
-      </DatePicker>
-      <DatePicker
-        datePickerType="single"
-        dateFormat="Y-m-d"
-        value={values.expiryDate}
-        invalid={!!errors.expiryDate}
-        onChange={(_dates, dateStr) => setValue('expiryDate', dateStr)}
-      >
-        <DatePickerInput
-          id={`${mode}-expiry-date`}
-          labelText="Expiry date"
-          placeholder="yyyy-mm-dd"
+          onChange={(_dates, dateStr) => setValue('effectiveDate', dateStr)}
+        >
+          <DatePickerInput
+            id={`${mode}-effective-date`}
+            labelText={<RequiredLabel>Effective date</RequiredLabel>}
+            aria-required="true"
+            placeholder="yyyy-mm-dd"
+            invalid={!!errors.effectiveDate}
+            invalidText={errors.effectiveDate}
+            onChange={set('effectiveDate')}
+          />
+        </DatePicker>
+        <DatePicker
+          datePickerType="single"
+          dateFormat="Y-m-d"
+          value={values.expiryDate}
+          readOnly={isSaving}
           invalid={!!errors.expiryDate}
-          invalidText={errors.expiryDate}
-          onChange={set('expiryDate')}
-        />
-      </DatePicker>
-    </Stack>
+          onChange={(_dates, dateStr) => setValue('expiryDate', dateStr)}
+        >
+          <DatePickerInput
+            id={`${mode}-expiry-date`}
+            labelText="Expiry date"
+            placeholder="yyyy-mm-dd"
+            invalid={!!errors.expiryDate}
+            invalidText={errors.expiryDate}
+            onChange={set('expiryDate')}
+          />
+        </DatePicker>
+      </div>
+    </>
   );
 }
 
@@ -191,6 +227,8 @@ export function FlatPriceConversionPage() {
   const [page, setPage] = usePersistentState(NS, 'page', 1);
   const [pageSize, setPageSize] = usePersistentState(NS, 'pageSize', DEFAULT_PAGE_SIZE);
   const [modal, setModal] = useState<ModalState>({ kind: 'closed' });
+  // The button that opened the editor panel, which takes focus back when the panel closes.
+  const editorLauncherRef = useRef<HTMLElement | null>(null);
   // ResultsTable owns its sort direction internally; bumping this key remounts it so
   // "Clear filters" also returns the column sorting to its default.
   const [tableKey, setTableKey] = useState(0);
@@ -308,6 +346,29 @@ export function FlatPriceConversionPage() {
     if (modal.kind === 'delete') deleteHook.handleConfirm(modal.row.id);
   }, [modal, deleteHook]);
 
+  const isEditorOpen = modal.kind === 'add' || modal.kind === 'edit';
+  const editorForm = modal.kind === 'edit' ? editForm : addForm;
+  const closeModal = () => setModal({ kind: 'closed' });
+  // Closing the editor or leaving the page with changes asks first, and leaving waits for a save, as in LEXIS.
+  const { requestClose: requestCloseEditor, discardPrompt } = useDiscardChangesPrompt({
+    hasChanges: isEditorOpen && editorForm.isDirty,
+    isSaving: isEditorOpen && editorForm.isPending,
+    // Gated like isSaving: after an edit saves and closes, editorForm is the add form, whose last
+    // failed save may still be recorded.
+    saveFailed: isEditorOpen && editorForm.saveFailed,
+    discard: closeModal,
+  });
+
+  // Names a row in words, e.g. "Second Growth Hemlock Sawlog grade H effective January 1, 2026".
+  const describeRow = (row: FlatPriceConversionResponse) =>
+    [
+      maturityDescriptions[row.maturity] ?? row.maturity,
+      speciesDescriptions[row.species] ?? row.species,
+      sortCodeDescriptions[row.sortCode] ?? row.sortCode,
+      `grade ${row.grade}`,
+      `effective ${formatDisplayDate(row.effectiveDate)}`,
+    ].join(' ');
+
   const rows: FlatPriceConversionTableRow[] = hasSearched
     ? (data ?? []).map((r) => ({ ...r, id: String(r.id), numericId: r.id }))
     : [];
@@ -317,49 +378,40 @@ export function FlatPriceConversionPage() {
     { key: 'species', header: 'Species', renderCell: (row) => speciesDescriptions[row.species] ?? row.species },
     { key: 'sortCode', header: 'Sort code', renderCell: (row) => sortCodeDescriptions[row.sortCode] ?? row.sortCode },
     { key: 'grade', header: 'Grade' },
-    { key: 'flatPriceConversion', header: 'Relative price', headerAlign: 'center', cellAlign: 'center' },
+    { key: 'flatPriceConversion', header: 'Relative price' },
     { key: 'effectiveDate', header: 'Effective date', renderCell: (row) => formatDisplayDate(row.effectiveDate) },
     {
       key: 'expiryDate',
       header: 'Expiry date',
       renderCell: (row) => (row.expiryDate ? formatDisplayDate(row.expiryDate) : '-'),
     },
-    {
-      key: 'id',
-      header: 'Actions',
-      sortable: false,
-      renderCell: (row) => {
-        const response: FlatPriceConversionResponse = { ...row, id: row.numericId };
-        return (
-          <div className="flat-price-conversion-page__row-actions">
-            {canEdit && (
-              <IconButton
-                kind="ghost"
-                size="sm"
-                label="Edit"
-                align="top"
-                autoAlign
-                onClick={() => setModal({ kind: 'edit', row: response })}
-              >
-                <Edit />
-              </IconButton>
-            )}
-            {canDelete && (
-              <IconButton
-                kind="ghost"
-                size="sm"
-                label="Delete"
-                align="top"
-                autoAlign
-                onClick={() => setModal({ kind: 'delete', row: response })}
-              >
-                <TrashCan />
-              </IconButton>
-            )}
-          </div>
-        );
-      },
-    },
+    ...(canEdit || canDelete
+      ? [
+          {
+            key: 'id' as const,
+            header: 'Actions',
+            sortable: false,
+            renderCell: (row: FlatPriceConversionTableRow) => {
+              const response: FlatPriceConversionResponse = { ...row, id: row.numericId };
+              return (
+                <TableRowActions
+                  rowLabel={`flat price conversion ${describeRow(response)}`}
+                  disabled={isEditorOpen}
+                  onEdit={
+                    canEdit
+                      ? (event) => {
+                          editorLauncherRef.current = event.currentTarget;
+                          setModal({ kind: 'edit', row: response });
+                        }
+                      : undefined
+                  }
+                  onDelete={canDelete ? () => setModal({ kind: 'delete', row: response }) : undefined}
+                />
+              );
+            },
+          },
+        ]
+      : []),
   ];
 
   const renderTable = () => {
@@ -378,8 +430,11 @@ export function FlatPriceConversionPage() {
         key={tableKey}
         rows={rows}
         columns={columns}
+        size="md"
         isSortable
         hasSearched={hasSearched}
+        emptyTitle={hasSearched ? 'No flat price conversions found' : undefined}
+        emptyDescription={hasSearched ? 'Try different filters.' : undefined}
         isLoading={isLoading}
         page={page}
         pageSize={pageSize}
@@ -401,9 +456,10 @@ export function FlatPriceConversionPage() {
   return (
     <div className="flat-price-conversion-page">
       <Grid fullWidth>
-        <Column sm={4} md={8} lg={16} className="flat-price-conversion-page__title-col">
-          <h1 className="flat-price-conversion-page__title">Flat price conversion</h1>
-        </Column>
+        <PageTitle
+          title="Flat price conversion"
+          subtitle="The relative prices used to spread a flat price across the species and grades in a sort."
+        />
 
         {/* Filters + Search share one full-width column; the flex row spans the page
             minus its side padding, matching Inbox and Search. */}
@@ -471,82 +527,92 @@ export function FlatPriceConversionPage() {
         </Column>
 
         <Column sm={4} md={8} lg={16}>
-          <TableToolbar>
-            <TableToolbarContent>
-              {/* Export follows the table: with no search run there are no results to export. */}
-              <MenuButton
-                label="Export table"
-                kind="ghost"
-                className="flat-price-conversion-page__export-btn"
-                disabled={!hasSearched}
+          <TableResultsToolbar totalItems={hasSearched && !isLoading && !isError ? rows.length : undefined}>
+            {/* Export follows the table: with no search run there are no results to export. */}
+            <MenuButton
+              label="Export table"
+              kind="ghost"
+              size="md"
+              className="flat-price-conversion-page__export-btn"
+              disabled={!hasSearched}
+            >
+              <MenuItem label="Export as CSV" onClick={() => handleExport('csv')} />
+              <MenuItem label="Export as PDF" onClick={() => handleExport('pdf')} />
+            </MenuButton>
+            {canAdd && (
+              <Button
+                id="flat-price-conversion-add-button"
+                kind="primary"
+                size="md"
+                renderIcon={Add}
+                disabled={isEditorOpen}
+                onClick={(event) => {
+                  editorLauncherRef.current = event.currentTarget;
+                  setModal({ kind: 'add' });
+                }}
               >
-                <MenuItem label="Export as CSV" onClick={() => handleExport('csv')} />
-                <MenuItem label="Export as PDF" onClick={() => handleExport('pdf')} />
-              </MenuButton>
-              {canAdd && (
-                <Button kind="primary" renderIcon={Add} onClick={() => setModal({ kind: 'add' })}>
-                  Add new row
-                </Button>
-              )}
-            </TableToolbarContent>
-          </TableToolbar>
+                Add flat price conversion
+              </Button>
+            )}
+          </TableResultsToolbar>
 
           {renderTable()}
         </Column>
       </Grid>
 
-      <FormModal
-        open={modal.kind === 'add'}
-        title="Add new row"
-        size="lg"
-        submitDisabled={addForm.isPending}
-        onSubmit={addForm.handleSubmit}
-        onClose={() => setModal({ kind: 'closed' })}
+      <DetailSidePanel
+        open={isEditorOpen}
+        title={modal.kind === 'edit' ? 'Edit flat price conversion' : 'Add flat price conversion'}
+        contentSelector=".flat-price-conversion-page"
+        initialFocusSelector={modal.kind === 'edit' ? '#edit-flat-price-conversion' : '#add-species'}
+        launcherRef={editorLauncherRef}
+        fallbackFocusSelector="#flat-price-conversion-add-button"
+        busy={editorForm.isPending}
+        onClose={requestCloseEditor}
+        actions={[
+          { label: 'Cancel', kind: 'tertiary', disabled: editorForm.isPending, onClick: requestCloseEditor },
+          {
+            label: editorForm.isPending ? 'Saving…' : 'Save flat price conversion',
+            kind: 'primary',
+            renderIcon: editorForm.isPending ? PendingIcon : undefined,
+            disabled: editorForm.isPending,
+            onClick: editorForm.handleSubmit,
+          },
+        ]}
       >
         <FlatPriceConversionFormFields
-          form={addForm}
-          mode="add"
+          form={editorForm}
+          mode={modal.kind === 'edit' ? 'edit' : 'add'}
           maturityItems={maturityQuery.data ?? []}
           speciesItems={speciesQuery.data ?? []}
-          gradeOptions={addGradeQuery.data?.map((g) => g.code) ?? []}
+          gradeOptions={(modal.kind === 'edit' ? editGradeQuery : addGradeQuery).data?.map((g) => g.code) ?? []}
           sortCodeOptions={sortCodeOptions}
         />
-      </FormModal>
+      </DetailSidePanel>
 
-      <FormModal
-        open={modal.kind === 'edit'}
-        title="Edit row"
-        size="lg"
-        submitDisabled={editForm.isPending}
-        onSubmit={editForm.handleSubmit}
-        onClose={() => setModal({ kind: 'closed' })}
-      >
-        <FlatPriceConversionFormFields
-          form={editForm}
-          mode="edit"
-          maturityItems={maturityQuery.data ?? []}
-          speciesItems={speciesQuery.data ?? []}
-          gradeOptions={editGradeQuery.data?.map((g) => g.code) ?? []}
-          sortCodeOptions={sortCodeOptions}
-        />
-      </FormModal>
+      {discardPrompt}
 
-      <FormModal
+      <ConfirmationModal
         open={modal.kind === 'delete'}
-        title="Delete row"
         danger
-        submitLabel="Delete"
-        submitDisabled={deleteHook.isPending}
-        onSubmit={handleDeleteSubmit}
-        onClose={() => setModal({ kind: 'closed' })}
-      >
-        <Stack gap={5}>
-          {deleteHook.apiErrorMessage && (
-            <InlineNotification kind="error" title="Error" subtitle={deleteHook.apiErrorMessage} hideCloseButton />
-          )}
-          <p>Are you sure you want to delete this row? This action cannot be undone.</p>
-        </Stack>
-      </FormModal>
+        title="Are you sure you want to delete this flat price conversion?"
+        description={
+          modal.kind === 'delete' && (
+            <>
+              <strong>
+                {describeRow(modal.row)}, relative price {modal.row.flatPriceConversion},
+              </strong>{' '}
+              will be deleted. This action cannot be undone.
+            </>
+          )
+        }
+        confirmLabel="Delete"
+        pendingLabel="Deleting…"
+        pending={deleteHook.isPending}
+        errorMessage={deleteHook.apiErrorMessage}
+        onConfirm={handleDeleteSubmit}
+        onClose={closeModal}
+      />
     </div>
   );
 }

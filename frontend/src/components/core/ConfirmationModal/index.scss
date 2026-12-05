@@ -1,0 +1,55 @@
+// Ported from LEXIS's ConfirmationModal.
+.confirmation-modal .cds--modal-container {
+  border-radius: 0.5rem;
+}
+
+// Confirmations keep one width from tablet up; phones keep Carbon's full-width sheet.
+@media (min-width: 672px) {
+  .confirmation-modal .cds--modal-container {
+    inline-size: 30rem;
+    max-inline-size: 100%;
+  }
+}
+
+.confirmation-modal .cds--modal-content {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding-block-end: 1rem;
+}
+
+.confirmation-modal__description {
+  margin: 0;
+  color: var(--cds-text-primary);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+
+  // Names what the action applies to; Carbon's reset drops the weight.
+  strong {
+    font-weight: 600;
+  }
+}
+
+.confirmation-modal .cds--inline-notification {
+  max-inline-size: none;
+  margin: 0;
+}
+
+.confirmation-modal__actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block-start: 0.5rem;
+
+  .cds--loading--small {
+    margin: 0;
+  }
+}
+
+@media (max-width: 671px) {
+  .confirmation-modal__actions .cds--btn {
+    flex: 1 1 100%;
+    max-inline-size: none;
+  }
+}

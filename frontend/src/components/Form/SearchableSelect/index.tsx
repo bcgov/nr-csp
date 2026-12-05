@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import { ComboBox } from '@carbon/react';
+import { useState } from 'react';
 
 import './index.scss';
 
@@ -11,6 +11,7 @@ type Props = {
   selectedItem?: string | null;
   onChange: (data: { selectedItem: string | null }) => void;
   disabled?: boolean;
+  readOnly?: boolean;
   invalid?: boolean;
   invalidText?: React.ReactNode;
   className?: string;
@@ -37,6 +38,7 @@ const SearchableSelect = ({
   selectedItem,
   onChange,
   disabled,
+  readOnly,
   invalid,
   invalidText,
   className,
@@ -55,6 +57,7 @@ const SearchableSelect = ({
       itemToString={(item) => item ?? ''}
       itemToElement={(item) => <span>{renderWithHighlight(item, inputQuery)}</span>}
       disabled={disabled}
+      readOnly={readOnly}
       invalid={invalid}
       invalidText={invalidText}
       className={`searchable-select${className ? ` ${className}` : ''}`}

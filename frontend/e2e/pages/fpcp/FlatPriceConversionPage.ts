@@ -16,9 +16,10 @@ import { expectToastShown } from '../common/toastRecorder';
  *    Search is clicked, and until then the body holds one EMPTY-STATE row ("Your search results
  *    will appear here."). `resultRows` excludes it; never count `tbody tr` directly.
  *
- * 2. EDITING IS A MODAL, NOT AN INLINE ROW. The legacy screen edited in place — an edit icon, then
- *    editable cells, then a save icon in the row. This app opens an "Edit row" dialog
- *    (`FormModal`) whose fields are `#edit-*`. Nothing about the row itself becomes editable.
+ * 2. EDITING IS A SIDE PANEL, NOT AN INLINE ROW. The legacy screen edited in place — an edit icon,
+ *    then editable cells, then a save icon in the row. This app opens an "Edit flat price conversion"
+ *    side panel (`DetailSidePanel`, as LEXIS uses) whose fields are `#edit-*`. As in legacy, only
+ *    Relative price and the dates can change; Maturity, Species, Sort and Grade are read-only.
  *
  * 3. DROPDOWNS SHOW DESCRIPTIONS, THE API TAKES CODES. Maturity, Species and Sort code all render
  *    their description in both the filters and the grid ("Cants / Export", "Birch", "Deciduous"),
@@ -122,7 +123,7 @@ export class FlatPriceConversionPage {
   }
 
   get addNewRowButton(): Locator {
-    return this.page.getByRole('button', { name: 'Add new row', exact: true });
+    return this.page.getByRole('button', { name: 'Add flat price conversion', exact: true });
   }
 
   /**
@@ -198,68 +199,82 @@ export class FlatPriceConversionPage {
     });
   }
 
-  /** The Edit icon button within a row. Rendered only when the user holds prodFlatPriceConv/Edit. */
+  /**
+   * The Edit button within a row. Rendered only when the user holds prodFlatPriceConv/Edit. Its
+   * accessible name names the row ("Edit flat price conversion Old Growth …").
+   */
   editButtonIn(row: Locator): Locator {
-    return row.getByRole('button', { name: 'Edit', exact: true });
+    return row.getByRole('button', { name: /^Edit flat price conversion / });
   }
 
-  /** The Delete icon button within a row. */
+  /** The Delete button within a row. */
   deleteButtonIn(row: Locator): Locator {
-    return row.getByRole('button', { name: 'Delete', exact: true });
+    return row.getByRole('button', { name: /^Delete flat price conversion / });
   }
 
   // -------------------------------------------------------------------------
-  // Add / Edit modal
+  // Add / Edit side panel
   // -------------------------------------------------------------------------
 
-  get modal(): Locator {
-    return this.page.getByRole('dialog');
+  get editorPanel(): Locator {
+    return this.page.locator('aside.detail-side-panel');
   }
 
-  /** The modal's Save button (FormModal's default submit label). */
-  get modalSaveButton(): Locator {
-    return this.modal.getByRole('button', { name: 'Save', exact: true });
+  /** The panel's Save button. */
+  get editorSaveButton(): Locator {
+    return this.editorPanel.getByRole('button', { name: 'Save flat price conversion', exact: true });
   }
 
   /**
-   * A modal field, by the mode that owns it. The add and edit forms render the SAME field names
+   * A panel field, by the mode that owns it. The add and edit forms render the SAME field names
    * under different id prefixes (`#add-*` vs `#edit-*`), so the mode has to be explicit.
    */
-  modalField(mode: 'add' | 'edit', field: string): Locator {
-    return this.modal.locator(`#${mode}-${field}`);
+  editorField(mode: 'add' | 'edit', field: string): Locator {
+    return this.editorPanel.locator(`#${mode}-${field}`);
   }
 
-  /** Open the Edit dialog for a row and wait for it to be ready. */
+  /** Open the Add panel and wait for it to be ready. */
+  async openAdd(): Promise<void> {
+    await this.addNewRowButton.click();
+    await expect(this.editorPanel.getByText('Add flat price conversion')).toBeVisible();
+  }
+
+  /** Choose a value in one of the Add panel's dropdowns, e.g. `chooseInAdd('species', 'Birch')`. */
+  async chooseInAdd(field: string, optionLabel: string): Promise<void> {
+    await this.selectFilter(`#add-${field}`, optionLabel);
+  }
+
+  /** Open the Edit panel for a row and wait for it to be ready. */
   async openEditFor(row: Locator): Promise<void> {
     await this.editButtonIn(row).click();
-    await expect(this.modal).toBeVisible();
-    await expect(this.modal.getByText('Edit row')).toBeVisible();
+    await expect(this.editorPanel.getByText('Edit flat price conversion')).toBeVisible();
   }
 
   /**
-   * Replace the relative price in the open Edit dialog and save.
+   * Replace the relative price in the open Edit panel and save.
    *
-   * Settles on the dialog closing: `handleEditSuccess` closes it only on a SUCCESSFUL update, so
+   * Settles on the panel closing: `handleEditSuccess` closes it only on a SUCCESSFUL update, so
    * its disappearance is the proof the PUT was accepted rather than rejected back into the form.
    */
   async changeRelativePriceTo(value: number): Promise<void> {
-    const price = this.modalField('edit', 'flat-price-conversion');
+    const price = this.editorField('edit', 'flat-price-conversion');
     await price.fill(String(value));
     await expect(price).toHaveValue(String(value));
-    await this.modalSaveButton.click();
-    await expect(this.modal).toBeHidden({ timeout: 30_000 });
+    await this.editorSaveButton.click();
+    await expect(this.editorPanel).toBeHidden({ timeout: 30_000 });
   }
 
   /**
-   * The option labels currently offered by a modal dropdown.
+   * The option labels currently offered by a panel dropdown.
    *
    * Carbon renders a ComboBox's options only while it is open, so this opens the field, reads the
-   * options, then closes it with Escape — leaving the form as it found it.
+   * options, then closes it with Escape — leaving the form as it found it. Escape closes only the
+   * menu; the panel closes on Escape only once no menu is open.
    */
-  async modalDropdownOptions(mode: 'add' | 'edit', field: string): Promise<string[]> {
-    const input = this.modalField(mode, field);
+  async editorDropdownOptions(mode: 'add' | 'edit', field: string): Promise<string[]> {
+    const input = this.editorField(mode, field);
     await input.click();
-    const options = await this.modal.getByRole('option').allInnerTexts();
+    const options = await this.editorPanel.getByRole('option').allInnerTexts();
     await this.page.keyboard.press('Escape');
     return options.map((t) => t.trim());
   }

@@ -1,14 +1,18 @@
-import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useMutation } from '@tanstack/react-query';
+import userEvent from '@testing-library/user-event';
+import { createMemoryRouter, RouterProvider } from 'react-router';
 
 import * as service from '@/services/sortcode.service';
 import { NotificationContext } from '@/context/notification/NotificationContext';
+import PageTitleProvider from '@/context/pageTitle/PageTitleProvider';
+import { usePermission } from '@/context/auth/usePermission';
 import { downloadBlob } from '@/utils/report';
 import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
 import { SortCodePage } from './index';
 
-vi.mock('@/context/auth/usePermission', () => ({ usePermission: () => true }));
+vi.mock('@/context/auth/usePermission', () => ({ usePermission: vi.fn() }));
 
 vi.mock('@/services/sortcode.service', () => ({
   useListSortCodesQuery: vi.fn(),
@@ -16,7 +20,7 @@ vi.mock('@/services/sortcode.service', () => ({
   useUpdateSortCodeMutation: vi.fn(),
   useDeleteSortCodeMutation: vi.fn(),
   useExportSortCodesMutation: vi.fn(),
-  extractApiErrorMessage: vi.fn(),
+  extractApiErrorMessage: (e: unknown) => (e as any)?.message ?? 'Error',
 }));
 
 vi.mock('@/utils/report', async (importActual) => ({
@@ -50,22 +54,52 @@ const SAMPLE_ROWS = [
   },
 ];
 
+// Answers the save in flight, as a slow server would.
+let pendingSave: { succeed: () => void; fail: (error: Error) => void } | undefined;
+
+/** A real update mutation whose response waits until the test answers it through `pendingSave`. */
+function useSlowUpdateMutation() {
+  return useMutation({
+    mutationFn: () =>
+      new Promise<void>((resolve, reject) => {
+        pendingSave = { succeed: resolve, fail: reject };
+      }),
+  });
+}
+
+const blockerState = (router: ReturnType<typeof renderPage>['router']) => [...router.state.blockers.values()][0]?.state;
+
+// Closed Carbon modals stay in the DOM, hidden by CSS the test DOM doesn't apply, so scope to the panel.
+const panel = () => within(document.querySelector<HTMLElement>('.detail-side-panel')!);
+
+// A data router, as in the app, so the page can hold a navigation away from unsaved changes.
 const renderPage = () => {
   const qc = new QueryClient();
-  return render(
+  const router = createMemoryRouter(
+    [
+      { path: '/sort-code', element: <SortCodePage /> },
+      { path: '/inbox', element: <p>Inbox page</p> },
+    ],
+    { initialEntries: ['/sort-code'] },
+  );
+  const result = render(
     <QueryClientProvider client={qc}>
-      <NotificationContext.Provider
-        value={{ notifications: [], addNotification: mockAddNotification, removeNotification: vi.fn() }}
-      >
-        <SortCodePage />
-      </NotificationContext.Provider>
+      <PageTitleProvider>
+        <NotificationContext.Provider
+          value={{ notifications: [], addNotification: mockAddNotification, removeNotification: vi.fn() }}
+        >
+          <RouterProvider router={router} />
+        </NotificationContext.Provider>
+      </PageTitleProvider>
     </QueryClientProvider>,
   );
+  return { ...result, router };
 };
 
 describe('SortCodePage', () => {
   beforeEach(() => {
     window.sessionStorage.clear();
+    vi.mocked(usePermission).mockReturnValue(true);
     vi.mocked(service.useListSortCodesQuery).mockReturnValue({
       data: { content: SAMPLE_ROWS, totalElements: SAMPLE_ROWS.length },
       isLoading: false,
@@ -94,6 +128,8 @@ describe('SortCodePage', () => {
     expect(screen.getByText('Effective date')).toBeInTheDocument();
     expect(screen.getByText('Expiry date')).toBeInTheDocument();
     expect(screen.getByText('Actions')).toBeInTheDocument();
+    // Legacy showed no audit columns.
+    expect(screen.queryByText('Update timestamp')).not.toBeInTheDocument();
   });
 
   it('renders toolbar actions', () => {
@@ -103,7 +139,7 @@ describe('SortCodePage', () => {
     fireEvent.click(exportButton);
     expect(screen.getByRole('menuitem', { name: /csv/i })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: /pdf/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /add new row/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^add sort code$/i })).toBeInTheDocument();
   });
 
   describe('table export', () => {
@@ -215,22 +251,167 @@ describe('SortCodePage', () => {
     expect(screen.getByText(/no sort codes found/i)).toBeInTheDocument();
   });
 
-  it('opens the add modal when Add new row is clicked', () => {
+  it('shows the result count above the table', () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /add new row/i }));
-    expect(screen.getByRole('heading', { name: /add new sort code/i })).toBeInTheDocument();
+    expect(screen.getByText('2 results found')).toBeInTheDocument();
   });
 
-  it('opens the edit modal when Edit is clicked', () => {
+  it('names each row in its Edit and Delete labels', () => {
     renderPage();
-    fireEvent.click(screen.getAllByRole('button', { name: /edit/i })[0]);
+    expect(screen.getByRole('button', { name: 'Edit sort code A' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete sort code B' })).toBeInTheDocument();
+  });
+
+  it('leaves out the Actions column for a user who cannot change sort codes', () => {
+    vi.mocked(usePermission).mockReturnValue(false);
+    renderPage();
+    expect(screen.queryByText('Actions')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^add sort code$/i })).not.toBeInTheDocument();
+  });
+
+  it('opens the add panel when Add sort code is clicked', () => {
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: /^add sort code$/i }));
+    expect(screen.getByRole('heading', { name: /^add sort code$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save sort code' })).toBeInTheDocument();
+    expect(screen.getByText('Required fields')).toBeInTheDocument();
+  });
+
+  it('opens the edit panel with the code read-only', () => {
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit sort code A' }));
     expect(screen.getByRole('heading', { name: /edit sort code/i })).toBeInTheDocument();
+    expect(document.querySelector('#edit-sort-code-input')).toHaveAttribute('readonly');
+    expect(document.querySelector('#edit-description-input')).toHaveValue('Lumber - Cedar');
+  });
+
+  it('disables the add button and row actions while the panel is open', () => {
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: /^add sort code$/i }));
+    expect(screen.getByRole('button', { name: /^add sort code$/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Edit sort code A' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Delete sort code B' })).toBeDisabled();
+  });
+
+  it('closes an unchanged panel without asking', () => {
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: /^add sort code$/i }));
+    fireEvent.click(panel().getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('heading', { name: /^add sort code$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
+  });
+
+  it('asks before leaving the page with changes in the panel, and leaves freely without them', async () => {
+    const { router } = renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit sort code A' }));
+    fireEvent.change(document.querySelector('#edit-description-input')!, { target: { value: 'Cedar lumber' } });
+
+    act(() => void router.navigate('/inbox'));
+    expect(await screen.findByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument());
+    expect(router.state.location.pathname).toBe('/sort-code');
+    expect(document.querySelector('#edit-description-input')).toHaveValue('Cedar lumber');
+
+    act(() => void router.navigate('/inbox'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    expect(await screen.findByText('Inbox page')).toBeInTheDocument();
+
+    // Back on the page with an unchanged panel, leaving doesn't ask.
+    await act(() => router.navigate('/sort-code'));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit sort code A' }));
+    await act(() => router.navigate('/inbox'));
+    expect(await screen.findByText('Inbox page')).toBeInTheDocument();
+  });
+
+  it('holds a page change made while saving, without asking, and goes once the save succeeds', async () => {
+    vi.mocked(service.useUpdateSortCodeMutation).mockImplementation(useSlowUpdateMutation as any);
+    const { router } = renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit sort code A' }));
+    fireEvent.change(document.querySelector('#edit-description-input')!, { target: { value: 'Cedar lumber' } });
+    fireEvent.click(panel().getByRole('button', { name: 'Save sort code' }));
+    expect(await panel().findByRole('button', { name: /saving/i })).toBeInTheDocument();
+
+    act(() => void router.navigate('/inbox'));
+    await waitFor(() => expect(blockerState(router)).toBe('blocked'));
+    expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/sort-code');
+
+    await act(async () => pendingSave!.succeed());
+    expect(await screen.findByText('Inbox page')).toBeInTheDocument();
+  });
+
+  it('goes on after a held edit saves, though an earlier add failed', async () => {
+    // The add form keeps its failed save after its panel is discarded, until it opens again.
+    vi.mocked(service.useCreateSortCodeMutation).mockReturnValue({
+      ...mockMutation(),
+      isError: true,
+      error: new Error('Request failed with status code 409'),
+    } as any);
+    vi.mocked(service.useUpdateSortCodeMutation).mockImplementation(useSlowUpdateMutation as any);
+    const { router } = renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit sort code A' }));
+    fireEvent.change(document.querySelector('#edit-description-input')!, { target: { value: 'Cedar lumber' } });
+    fireEvent.click(panel().getByRole('button', { name: 'Save sort code' }));
+    expect(await panel().findByRole('button', { name: /saving/i })).toBeInTheDocument();
+    act(() => void router.navigate('/inbox'));
+    await waitFor(() => expect(blockerState(router)).toBe('blocked'));
+
+    await act(async () => pendingSave!.succeed());
+    expect(await screen.findByText('Inbox page')).toBeInTheDocument();
+  });
+
+  it('keeps the fields read-only while saving, and a held save that fails stays in the panel with its error', async () => {
+    vi.mocked(service.useUpdateSortCodeMutation).mockImplementation(useSlowUpdateMutation as any);
+    const user = userEvent.setup();
+    const { router } = renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit sort code A' }));
+    const description = document.querySelector<HTMLInputElement>('#edit-description-input')!;
+    fireEvent.change(description, { target: { value: 'Cedar lumber' } });
+    fireEvent.click(panel().getByRole('button', { name: 'Save sort code' }));
+    expect(await panel().findByRole('button', { name: /saving/i })).toBeInTheDocument();
+
+    // The change can't be reverted, or added to, while its save is in flight.
+    for (const field of ['description', 'effective-date', 'expiry-date']) {
+      expect(document.querySelector(`#edit-${field}-input`)).toHaveAttribute('readonly');
+    }
+    // Typing over the whole value, as a revert would.
+    await user.type(description, 'Lumber - Cedar', { initialSelectionStart: 0, initialSelectionEnd: 12 });
+    expect(description).toHaveValue('Cedar lumber');
+
+    act(() => void router.navigate('/inbox'));
+    await waitFor(() => expect(blockerState(router)).toBe('blocked'));
+    await act(async () => pendingSave!.fail(new Error('Request failed with status code 409')));
+
+    await waitFor(() => expect(blockerState(router)).toBe('unblocked'));
+    expect(router.state.location.pathname).toBe('/sort-code');
+    expect(panel().getByText('Request failed with status code 409')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
+    expect(description).not.toHaveAttribute('readonly');
+    expect(description).toHaveValue('Cedar lumber');
+  });
+
+  it('asks before discarding changes in the panel', () => {
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit sort code A' }));
+    fireEvent.change(document.querySelector('#edit-description-input')!, { target: { value: 'Cedar lumber' } });
+    fireEvent.click(panel().getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.getByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
+    expect(document.querySelector('#edit-description-input')).toHaveValue('Cedar lumber');
+
+    fireEvent.click(panel().getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(screen.queryByRole('heading', { name: /edit sort code/i })).not.toBeInTheDocument();
   });
 
   it('opens the delete modal when Delete is clicked', () => {
     renderPage();
     fireEvent.click(screen.getAllByRole('button', { name: /delete/i })[0]);
-    expect(screen.getByRole('heading', { name: /delete sort code/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /delete this sort code/i })).toBeInTheDocument();
+    expect(screen.getByText('Sort code A (Lumber - Cedar)')).toBeInTheDocument();
   });
 
   it('keeps the pagination control while the query is in flight', () => {

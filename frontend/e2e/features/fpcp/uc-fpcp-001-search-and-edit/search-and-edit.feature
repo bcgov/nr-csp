@@ -16,10 +16,10 @@
 #   * auth      'prodFlatPriceConv/Edit' + '/Save' -> CSP mock auth as CSP_ADMIN, which holds them
 #
 # TWO RE-GROUNDINGS THAT CHANGE AN ASSERTION, both in defects.md:
-#   * SPEC-001  EDITING IS A DIALOG, NOT AN INLINE ROW. The legacy screen edited in place — edit
+#   * SPEC-001  EDITING IS A SIDE PANEL, NOT AN INLINE ROW. The legacy screen edited in place — edit
 #               icon, editable cells, then a save icon in the row, triggering `saveRowEditAction`.
-#               This app opens an "Edit row" modal; no part of the row becomes editable. So "click
-#               the inline save icon" becomes "save the dialog", and the dialog closing is itself
+#               This app opens an "Edit flat price conversion" side panel; no part of the row becomes editable. So "click
+#               the inline save icon" becomes "save the panel", and the panel closing is itself
 #               the proof the update was accepted (it closes only on success).
 #   * SPEC-002  The confirmation text differs — a toast reading "Row updated successfully." rather
 #               than the growl's "Record has been updated successfully." (which the slice's own
@@ -32,7 +32,7 @@
 # same first four. It works in Birch, while the SUBM journey's invoices use Balsam, so the two
 # writing domains never touch the same pricing data.
 #
-# NOT COVERED here (see coverage.md): adding a row through the dialog (S02), deleting one (S03),
+# NOT COVERED here (see coverage.md): adding a row through the panel (S02), deleting one (S03),
 # and every validation slice (S04-S11) — including the relative-price range and the duplicate
 # checks, which the edit path enforces and which are the highest-value things to author next.
 

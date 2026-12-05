@@ -30,7 +30,7 @@ export type FpcpFixtures = {
   /**
    * Create this worker's own production row via the API and register it for cleanup.
    *
-   * Arranged over HTTP rather than through the "Add new row" dialog on purpose: UC-FPCP-001-S01 is
+   * Arranged over HTTP rather than through the "Add flat price conversion" panel on purpose: UC-FPCP-001-S01 is
    * about SEARCHING and EDITING an existing row, and adding one through the UI is its own slice
    * (S02). Driving the add form here would make the scenario test two things and obscure which one
    * failed.

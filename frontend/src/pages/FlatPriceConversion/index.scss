@@ -12,21 +12,15 @@
 
   // Apply horizontal padding only to the filter-side content so it keeps its
   // inset look. The table column has no padding and therefore stretches edge to edge.
-  &__title-col,
+  .page-title-col,
   &__filter-row,
   &__clear-col {
     padding-left: $spacing-07;
     padding-right: $spacing-07;
   }
 
-  &__title-col {
-    padding-bottom: $spacing-09;
-  }
-
-  &__title {
-    // Match the R07 report screen's title (heading-05).
-    @include type.type-style('heading-05');
-    margin-bottom: 0;
+  .page-title-col {
+    padding-bottom: $spacing-07;
   }
 
   // --cds-grid-gutter is 0 globally, so the row spaces its own children.
@@ -76,66 +70,25 @@
     padding-bottom: $spacing-08;
   }
 
-  &__results-count {
-    @include type.type-style('body-short-01');
-    flex: 1;
-    align-self: center;
-    padding-left: $spacing-05;
-    color: var(--cds-text-primary);
-  }
-
   // Prevent the ComboBox field from adding its own bottom border on top of the
   // underline that SearchableSelect component SCSS applies at the outer level.
   .cds--list-box__field {
     border-bottom: none !important;
   }
 
-  .cds--table-toolbar {
-    background-color: var(--cds-layer) !important;
-  }
-
-  :root[data-carbon-theme='g10'] & {
-    .cds--table-toolbar {
-      background-color: #f4f4f4 !important;
-    }
-  }
-
-  &__actions-header {
-    width: 7rem;
-  }
-
-  &__row-actions {
-    display: flex;
-    align-items: center;
-    gap: $spacing-02;
-  }
-
   .cds--table-header-label {
     font-weight: 700;
   }
 
+  // Each row stays one line tall; headers wrap between words instead.
+  .cds--data-table tbody tr:not(.results-table__empty-row) td {
+    white-space: nowrap;
+  }
+
   // Prevent isSortable sorted-column highlight from tinting body cell text.
-  // Scoped off the empty-state row: `td *` matched ResultsTable's pictogram
-  // and description, and the !important forced them to text-primary.
-  .cds--data-table tbody tr:not(.results-table__empty-row) td,
-  .cds--data-table tbody tr:not(.results-table__empty-row) td * {
+  // Scoped off the empty-state row and the row actions, which keep their own colours.
+  .cds--data-table tbody tr:not(.results-table__empty-row) td:not(:has(> .table-row-actions)),
+  .cds--data-table tbody tr:not(.results-table__empty-row) td:not(:has(> .table-row-actions)) * {
     color: var(--cds-text-primary) !important;
-  }
-
-  // The rule above overrides the tooltip text colour. Re-apply Carbon's own
-  // popover text token so the high-contrast tooltip (dark bg, white text) works.
-  .cds--data-table tbody tr td .cds--popover-content {
-    color: var(--cds-popover-text-color) !important;
-    background-color: var(--cds-popover-background-color) !important;
-  }
-
-  &__row-actions .cds--btn--ghost svg,
-  &__row-actions .cds--btn--ghost svg * {
-    fill: var(--cds-link-primary) !important;
-  }
-
-  &__empty-state {
-    padding: $spacing-05;
-    color: var(--cds-text-secondary);
   }
 }

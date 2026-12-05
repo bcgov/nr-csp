@@ -1,10 +1,13 @@
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useMutation } from '@tanstack/react-query';
+import userEvent from '@testing-library/user-event';
+import { createMemoryRouter, RouterProvider } from 'react-router';
 
 import * as service from '@/services/flatPriceConversion.service';
 import * as lookup from '@/services/lookup.service';
 import { NotificationContext } from '@/context/notification/NotificationContext';
+import PageTitleProvider from '@/context/pageTitle/PageTitleProvider';
 import { openOrDownloadPdf } from '@/utils/reportDelivery';
 import { FlatPriceConversionPage } from './index';
 
@@ -57,20 +60,46 @@ const SAMPLE_ROWS: service.FlatPriceConversionResponse[] = [
 
 const NS = 'csp.table.flatPriceConversion.v2';
 
+// Answers the save in flight, as a slow server would.
+let pendingSave: { succeed: () => void; fail: (error: Error) => void } | undefined;
+
+/** A real update mutation whose response waits until the test answers it through `pendingSave`. */
+function useSlowUpdateMutation() {
+  return useMutation({
+    mutationFn: () =>
+      new Promise<service.FlatPriceConversionResponse>((resolve, reject) => {
+        pendingSave = { succeed: () => resolve(SAMPLE_ROWS[0]), fail: reject };
+      }),
+  });
+}
+
+const blockerState = (router: ReturnType<typeof renderPage>) => [...router.state.blockers.values()][0]?.state;
+
 /** The table only queries once Search has been clicked, so most assertions need a search first. */
 const clickSearch = () => fireEvent.click(screen.getByRole('button', { name: /^search$/i }));
 
+// A data router, as in the app, so the page can hold a navigation away from unsaved changes.
 const renderPage = () => {
   const qc = new QueryClient();
+  const router = createMemoryRouter(
+    [
+      { path: '/flat-price-conversion', element: <FlatPriceConversionPage /> },
+      { path: '/inbox', element: <p>Inbox page</p> },
+    ],
+    { initialEntries: ['/flat-price-conversion'] },
+  );
   render(
     <QueryClientProvider client={qc}>
-      <NotificationContext.Provider
-        value={{ notifications: [], addNotification: vi.fn(), removeNotification: vi.fn() }}
-      >
-        <FlatPriceConversionPage />
-      </NotificationContext.Provider>
+      <PageTitleProvider>
+        <NotificationContext.Provider
+          value={{ notifications: [], addNotification: vi.fn(), removeNotification: vi.fn() }}
+        >
+          <RouterProvider router={router} />
+        </NotificationContext.Provider>
+      </PageTitleProvider>
     </QueryClientProvider>,
   );
+  return router;
 };
 
 describe('FlatPriceConversionPage', () => {
@@ -99,12 +128,12 @@ describe('FlatPriceConversionPage', () => {
 
   it('renders the page title', () => {
     renderPage();
-    expect(screen.getByRole('heading', { name: /flat price conversion/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^flat price conversion$/i })).toBeInTheDocument();
   });
 
-  it('renders Add new row button', () => {
+  it('renders Add flat price conversion button', () => {
     renderPage();
-    expect(screen.getByRole('button', { name: /add new row/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^add flat price conversion$/i })).toBeInTheDocument();
   });
 
   it('renders filter dropdowns', () => {
@@ -126,6 +155,8 @@ describe('FlatPriceConversionPage', () => {
     expect(within(table).getByText('Relative price')).toBeInTheDocument();
     expect(within(table).getByText('Effective date')).toBeInTheDocument();
     expect(within(table).getByText('Expiry date')).toBeInTheDocument();
+    // Legacy showed no audit columns.
+    expect(within(table).queryByText('Update timestamp')).not.toBeInTheDocument();
     expect(within(table).getByText('Actions')).toBeInTheDocument();
   });
 
@@ -176,7 +207,8 @@ describe('FlatPriceConversionPage', () => {
     renderPage();
     clickSearch();
 
-    expect(screen.getByText(/no results found/i)).toBeInTheDocument();
+    expect(screen.getByText(/no flat price conversions found/i)).toBeInTheDocument();
+    expect(screen.getByText('0 results found')).toBeInTheDocument();
     expect(screen.getByLabelText(/page of \d+ page/i)).toBeInTheDocument();
     expect(screen.getByText(/0 – 0 of 0 results/i)).toBeInTheDocument();
   });
@@ -221,7 +253,14 @@ describe('FlatPriceConversionPage', () => {
     } as any);
     renderPage();
     clickSearch();
-    expect(screen.getByText(/no results found/i)).toBeInTheDocument();
+    expect(screen.getByText(/no flat price conversions found/i)).toBeInTheDocument();
+  });
+
+  it('counts the results only once a search has run', () => {
+    renderPage();
+    expect(screen.queryByText(/results? found/i)).not.toBeInTheDocument();
+    clickSearch();
+    expect(screen.getByText('1 result found')).toBeInTheDocument();
   });
 
   it('shows error notification when query fails', () => {
@@ -236,24 +275,113 @@ describe('FlatPriceConversionPage', () => {
     expect(screen.getByText(/failed to load flat price conversions/i)).toBeInTheDocument();
   });
 
-  it('opens add modal when Add new row is clicked', () => {
+  it('opens the add panel when Add flat price conversion is clicked', () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /add new row/i }));
-    expect(screen.getByRole('heading', { name: /add new row/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^add flat price conversion$/i }));
+    expect(screen.getByRole('heading', { name: /^add flat price conversion$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save flat price conversion' })).toBeInTheDocument();
+    expect(document.querySelector('#add-species')).not.toHaveAttribute('readonly');
   });
 
-  it('opens edit modal when Edit is clicked', () => {
+  it('asks before leaving the page with changes in the panel', async () => {
+    const router = renderPage();
+    clickSearch();
+    fireEvent.click(screen.getAllByRole('button', { name: /^edit flat price conversion/i })[0]);
+    fireEvent.change(document.querySelector('#edit-flat-price-conversion')!, { target: { value: '90' } });
+
+    act(() => void router.navigate('/inbox'));
+    expect(await screen.findByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument());
+    expect(router.state.location.pathname).toBe('/flat-price-conversion');
+    expect(document.querySelector('#edit-flat-price-conversion')).toHaveValue(90);
+
+    act(() => void router.navigate('/inbox'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    expect(await screen.findByText('Inbox page')).toBeInTheDocument();
+  });
+
+  it('holds a page change made while saving, without asking, and goes once the save succeeds', async () => {
+    vi.mocked(service.useUpdateFlatPriceConversionMutation).mockImplementation(useSlowUpdateMutation as any);
+    const router = renderPage();
+    clickSearch();
+    fireEvent.click(screen.getAllByRole('button', { name: /^edit flat price conversion/i })[0]);
+    fireEvent.change(document.querySelector('#edit-flat-price-conversion')!, { target: { value: '90' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save flat price conversion' }));
+    expect(await screen.findByRole('button', { name: /saving/i })).toBeInTheDocument();
+
+    act(() => void router.navigate('/inbox'));
+    await waitFor(() => expect(blockerState(router)).toBe('blocked'));
+    expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/flat-price-conversion');
+
+    await act(async () => pendingSave!.succeed());
+    expect(await screen.findByText('Inbox page')).toBeInTheDocument();
+  });
+
+  it('stays in the panel with the error when a held save of an unchanged row fails', async () => {
+    vi.mocked(service.useUpdateFlatPriceConversionMutation).mockImplementation(useSlowUpdateMutation as any);
+    const router = renderPage();
+    clickSearch();
+    fireEvent.click(screen.getAllByRole('button', { name: /^edit flat price conversion/i })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Save flat price conversion' }));
+    expect(await screen.findByRole('button', { name: /saving/i })).toBeInTheDocument();
+    act(() => void router.navigate('/inbox'));
+    await waitFor(() => expect(blockerState(router)).toBe('blocked'));
+
+    await act(async () => pendingSave!.fail(new Error('Request failed with status code 409')));
+
+    await waitFor(() => expect(blockerState(router)).toBe('unblocked'));
+    expect(router.state.location.pathname).toBe('/flat-price-conversion');
+    expect(screen.getByRole('heading', { name: /^edit flat price conversion$/i })).toBeInTheDocument();
+    expect(screen.getByText('Request failed with status code 409')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Inbox page')).not.toBeInTheDocument();
+  });
+
+  it('keeps the fields read-only while saving, so nothing typed is left out of the save', async () => {
+    vi.mocked(service.useUpdateFlatPriceConversionMutation).mockImplementation(useSlowUpdateMutation as any);
+    const user = userEvent.setup();
     renderPage();
     clickSearch();
-    fireEvent.click(screen.getAllByRole('button', { name: /edit/i })[0]);
-    expect(screen.getByRole('heading', { name: /edit row/i })).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: /^edit flat price conversion/i })[0]);
+    const price = document.querySelector<HTMLInputElement>('#edit-flat-price-conversion')!;
+    fireEvent.change(price, { target: { value: '90' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save flat price conversion' }));
+    expect(await screen.findByRole('button', { name: /saving/i })).toBeInTheDocument();
+
+    for (const field of ['flat-price-conversion', 'effective-date', 'expiry-date']) {
+      expect(document.querySelector(`#edit-${field}`)).toHaveAttribute('readonly');
+    }
+    await user.type(price, '5');
+    expect(price).toHaveValue(90);
+
+    // A failed save hands the fields back with what was sent.
+    await act(async () => pendingSave!.fail(new Error('Request failed with status code 409')));
+    await waitFor(() => expect(price).not.toHaveAttribute('readonly'));
+    expect(price).toHaveValue(90);
+    expect(document.querySelector('#edit-species')).toHaveAttribute('readonly');
+  });
+
+  it('opens the edit panel with maturity, species, sort and grade read-only, as in legacy', () => {
+    renderPage();
+    clickSearch();
+    fireEvent.click(screen.getAllByRole('button', { name: /^edit flat price conversion/i })[0]);
+    expect(screen.getByRole('heading', { name: /^edit flat price conversion$/i })).toBeInTheDocument();
+    for (const field of ['species', 'sort-code', 'grade', 'maturity']) {
+      expect(document.querySelector(`#edit-${field}`)).toHaveAttribute('readonly');
+    }
+    expect(document.querySelector('#edit-flat-price-conversion')).not.toHaveAttribute('readonly');
+    expect(document.querySelector('#edit-flat-price-conversion')).toHaveValue(100);
   });
 
   it('opens delete modal when Delete is clicked', () => {
     renderPage();
     clickSearch();
     fireEvent.click(screen.getAllByRole('button', { name: /delete/i })[0]);
-    expect(screen.getByRole('heading', { name: /delete row/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /delete this flat price conversion/i })).toBeInTheDocument();
+    // No lookups are loaded in these tests, so the row is named by its codes.
+    expect(screen.getByText(/O FD C grade D effective January 1, 1990, relative price 100,/)).toBeInTheDocument();
   });
 
   it('renders Export table menu button', () => {

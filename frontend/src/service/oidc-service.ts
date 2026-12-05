@@ -43,6 +43,10 @@ class SessionNotRenewableError extends Error {
 const isRefreshTokenRejected = (error: unknown): boolean =>
   error instanceof ErrorResponse && error.error === 'invalid_grant';
 
+// Set synchronously when sign-out starts (user, idle timeout or session expiry), before the page leaves.
+// Unsaved-changes guards check it so a signed-out user is never held on the page.
+export const hasSignOutStarted = (): boolean => signedOut;
+
 // Whether a renewal failure means the session is over. Anything else, such as a
 // network failure or an OAuth error like temporarily_unavailable or server_error,
 // may succeed on a later attempt and must not sign the user out.

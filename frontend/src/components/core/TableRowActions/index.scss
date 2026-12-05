@@ -1,0 +1,21 @@
+@use '@carbon/react/scss/spacing' as *;
+
+.table-row-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: $spacing-02;
+  white-space: nowrap;
+
+  // The buttons fill the row less its border, so the row keeps the height of the others.
+  .cds--btn {
+    min-block-size: 0;
+    block-size: calc(2.5rem - 1px);
+  }
+}
+
+// The md buttons fill the cell, so their labels sit on the same line as the row's text.
+.cds--data-table tbody td:has(> .table-row-actions) {
+  padding-block: 0;
+  vertical-align: middle;
+}

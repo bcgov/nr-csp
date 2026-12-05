@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { lazy, Suspense } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { lazy, Suspense, useState } from 'react';
+import { createBrowserRouter, Navigate, Route, RouterProvider, Routes } from 'react-router';
 
 import { LoadingScreen } from '@/components/core/LoadingScreen';
 import Layout from '@/components/Layout';
@@ -64,7 +64,167 @@ const ReactQueryDevtools = import.meta.env.DEV
     )
   : () => null;
 
+// The app's routes, rendered under one catch-all route of a data router (see App) so that pages
+// can use data router hooks such as useBlocker.
+const appRoutes = (
+  <Suspense fallback={<LoadingScreen />}>
+    <Routes>
+      {/* The welcome screen — accessible without authentication, and
+            rendered outside the app shell (it has no header or side nav
+            of the shell's kind) */}
+      <Route path={ROUTES.LANDING} element={<WelcomePage />} />
+
+      {/* Older /logout bookmarks return to the welcome screen. CSS logout returns directly to root. */}
+      <Route path={ROUTES.LOGOUT} element={<Navigate to={ROUTES.LANDING} replace />} />
+
+      {/* All other routes share the shell layout and require authentication */}
+      <Route
+        element={
+          <ProtectedRoute>
+            <Layout />
+          </ProtectedRoute>
+        }
+      >
+        <Route
+          path={ROUTES.SEARCH}
+          element={
+            <ProtectedRoute page={ROUTE_PAGES[ROUTES.SEARCH]}>
+              <SearchPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.SUBMISSION_HISTORY}
+          element={
+            <ProtectedRoute page={ROUTE_PAGES[ROUTES.SUBMISSION_HISTORY]}>
+              <SubmissionHistoryPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={`${ROUTES.SUBMISSION_HISTORY}/:submissionId`}
+          element={
+            <ProtectedRoute page={ROUTE_PAGES[ROUTES.SUBMISSION_HISTORY]}>
+              <ViewSubmissionPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.UPLOAD_SUBMISSION}
+          element={
+            <ProtectedRoute page={ROUTE_PAGES[ROUTES.UPLOAD_SUBMISSION]}>
+              <UploadSubmissionPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.INBOX}
+          element={
+            <ProtectedRoute page={ROUTE_PAGES[ROUTES.INBOX]}>
+              <InboxPage />
+            </ProtectedRoute>
+          }
+        />
+        {/* New invoice (no id) and existing invoice (/:id) both
+            render InvoicePage; it branches on the presence of the
+            route param. */}
+        <Route
+          path={ROUTES.INVOICE}
+          element={
+            <ProtectedRoute page={ROUTE_PAGES[ROUTES.INVOICE]}>
+              <InvoicePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={`${ROUTES.INVOICE}/:id`}
+          element={
+            <ProtectedRoute page={ROUTE_PAGES[ROUTES.INVOICE]}>
+              <InvoicePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.SORT_CODE}
+          element={
+            <ProtectedRoute page={ROUTE_PAGES[ROUTES.SORT_CODE]}>
+              <SortCodePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.FLAT_PRICE_CONVERSION}
+          element={
+            <ProtectedRoute page={ROUTE_PAGES[ROUTES.FLAT_PRICE_CONVERSION]}>
+              <FlatPriceConversionPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.R06_INVOICE_PRINT_OUT}
+          element={
+            <ProtectedRoute page={ROUTE_PAGES[ROUTES.R06_INVOICE_PRINT_OUT]}>
+              <R06InvoicePrintOutPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.R07_RECONCILIATION}
+          element={
+            <ProtectedRoute page={ROUTE_PAGES[ROUTES.R07_RECONCILIATION]}>
+              <R07ReconciliationPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.R08_INVOICE_AUDIT}
+          element={
+            <ProtectedRoute page={ROUTE_PAGES[ROUTES.R08_INVOICE_AUDIT]}>
+              <R08InvoiceAuditPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.R10_LOG_SALES_SPECIES}
+          element={
+            <ProtectedRoute page={ROUTE_PAGES[ROUTES.R10_LOG_SALES_SPECIES]}>
+              <R10LogSalesSpeciesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.R11_AMV}
+          element={
+            <ProtectedRoute page={ROUTE_PAGES[ROUTES.R11_AMV]}>
+              <R11AverageMarketValuesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.R12_CFPA_EXTRACT}
+          element={
+            <ProtectedRoute page={ROUTE_PAGES[ROUTES.R12_CFPA_EXTRACT]}>
+              <R12CfpaExtractPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.R13_AD_HOC}
+          element={
+            <ProtectedRoute page={ROUTE_PAGES[ROUTES.R13_AD_HOC]}>
+              <R13AdHocReportingPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route path={ROUTES.NOT_FOUND} element={<NotFoundPage />} />
+      </Route>
+    </Routes>
+  </Suspense>
+);
+
 export default function App() {
+  // Made once per mount, after tests set the starting URL.
+  const [router] = useState(() => createBrowserRouter([{ path: '*', element: appRoutes }]));
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
@@ -72,161 +232,7 @@ export default function App() {
           <AuthProvider>
             <IdleTimeoutWatcher />
             <PageTitleProvider>
-              <BrowserRouter>
-                <Suspense fallback={<LoadingScreen />}>
-                  <Routes>
-                    {/* The welcome screen — accessible without authentication, and
-                        rendered outside the app shell (it has no header or side nav
-                        of the shell's kind) */}
-                    <Route path={ROUTES.LANDING} element={<WelcomePage />} />
-
-                    {/* Older /logout bookmarks return to the welcome screen. CSS logout returns directly to root. */}
-                    <Route path={ROUTES.LOGOUT} element={<Navigate to={ROUTES.LANDING} replace />} />
-
-                    {/* All other routes share the shell layout and require authentication */}
-                    <Route
-                      element={
-                        <ProtectedRoute>
-                          <Layout />
-                        </ProtectedRoute>
-                      }
-                    >
-                      <Route
-                        path={ROUTES.SEARCH}
-                        element={
-                          <ProtectedRoute page={ROUTE_PAGES[ROUTES.SEARCH]}>
-                            <SearchPage />
-                          </ProtectedRoute>
-                        }
-                      />
-                      <Route
-                        path={ROUTES.SUBMISSION_HISTORY}
-                        element={
-                          <ProtectedRoute page={ROUTE_PAGES[ROUTES.SUBMISSION_HISTORY]}>
-                            <SubmissionHistoryPage />
-                          </ProtectedRoute>
-                        }
-                      />
-                      <Route
-                        path={`${ROUTES.SUBMISSION_HISTORY}/:submissionId`}
-                        element={
-                          <ProtectedRoute page={ROUTE_PAGES[ROUTES.SUBMISSION_HISTORY]}>
-                            <ViewSubmissionPage />
-                          </ProtectedRoute>
-                        }
-                      />
-                      <Route
-                        path={ROUTES.UPLOAD_SUBMISSION}
-                        element={
-                          <ProtectedRoute page={ROUTE_PAGES[ROUTES.UPLOAD_SUBMISSION]}>
-                            <UploadSubmissionPage />
-                          </ProtectedRoute>
-                        }
-                      />
-                      <Route
-                        path={ROUTES.INBOX}
-                        element={
-                          <ProtectedRoute page={ROUTE_PAGES[ROUTES.INBOX]}>
-                            <InboxPage />
-                          </ProtectedRoute>
-                        }
-                      />
-                      {/* New invoice (no id) and existing invoice (/:id) both
-                        render InvoicePage; it branches on the presence of the
-                        route param. */}
-                      <Route
-                        path={ROUTES.INVOICE}
-                        element={
-                          <ProtectedRoute page={ROUTE_PAGES[ROUTES.INVOICE]}>
-                            <InvoicePage />
-                          </ProtectedRoute>
-                        }
-                      />
-                      <Route
-                        path={`${ROUTES.INVOICE}/:id`}
-                        element={
-                          <ProtectedRoute page={ROUTE_PAGES[ROUTES.INVOICE]}>
-                            <InvoicePage />
-                          </ProtectedRoute>
-                        }
-                      />
-                      <Route
-                        path={ROUTES.SORT_CODE}
-                        element={
-                          <ProtectedRoute page={ROUTE_PAGES[ROUTES.SORT_CODE]}>
-                            <SortCodePage />
-                          </ProtectedRoute>
-                        }
-                      />
-                      <Route
-                        path={ROUTES.FLAT_PRICE_CONVERSION}
-                        element={
-                          <ProtectedRoute page={ROUTE_PAGES[ROUTES.FLAT_PRICE_CONVERSION]}>
-                            <FlatPriceConversionPage />
-                          </ProtectedRoute>
-                        }
-                      />
-                      <Route
-                        path={ROUTES.R06_INVOICE_PRINT_OUT}
-                        element={
-                          <ProtectedRoute page={ROUTE_PAGES[ROUTES.R06_INVOICE_PRINT_OUT]}>
-                            <R06InvoicePrintOutPage />
-                          </ProtectedRoute>
-                        }
-                      />
-                      <Route
-                        path={ROUTES.R07_RECONCILIATION}
-                        element={
-                          <ProtectedRoute page={ROUTE_PAGES[ROUTES.R07_RECONCILIATION]}>
-                            <R07ReconciliationPage />
-                          </ProtectedRoute>
-                        }
-                      />
-                      <Route
-                        path={ROUTES.R08_INVOICE_AUDIT}
-                        element={
-                          <ProtectedRoute page={ROUTE_PAGES[ROUTES.R08_INVOICE_AUDIT]}>
-                            <R08InvoiceAuditPage />
-                          </ProtectedRoute>
-                        }
-                      />
-                      <Route
-                        path={ROUTES.R10_LOG_SALES_SPECIES}
-                        element={
-                          <ProtectedRoute page={ROUTE_PAGES[ROUTES.R10_LOG_SALES_SPECIES]}>
-                            <R10LogSalesSpeciesPage />
-                          </ProtectedRoute>
-                        }
-                      />
-                      <Route
-                        path={ROUTES.R11_AMV}
-                        element={
-                          <ProtectedRoute page={ROUTE_PAGES[ROUTES.R11_AMV]}>
-                            <R11AverageMarketValuesPage />
-                          </ProtectedRoute>
-                        }
-                      />
-                      <Route
-                        path={ROUTES.R12_CFPA_EXTRACT}
-                        element={
-                          <ProtectedRoute page={ROUTE_PAGES[ROUTES.R12_CFPA_EXTRACT]}>
-                            <R12CfpaExtractPage />
-                          </ProtectedRoute>
-                        }
-                      />
-                      <Route
-                        path={ROUTES.R13_AD_HOC}
-                        element={
-                          <ProtectedRoute page={ROUTE_PAGES[ROUTES.R13_AD_HOC]}>
-                            <R13AdHocReportingPage />
-                          </ProtectedRoute>
-                        }
-                      />
-                      <Route path={ROUTES.NOT_FOUND} element={<NotFoundPage />} />
-                    </Route>
-                  </Routes>
-                </Suspense>
-              </BrowserRouter>
+              <RouterProvider router={router} />
             </PageTitleProvider>
           </AuthProvider>
         </NotificationProvider>
