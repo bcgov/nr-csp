@@ -642,7 +642,9 @@ Every PR builds both images from its head commit. The Merge workflow deploys the
 with the merged PR's head SHA, and only when that head has the merged commit's exact tree, which
 a squash merge gives only when the PR was up to date with `main`. A PR merged while behind `main`
 fails the Merge run before TEST changes, so TEST and the release candidate never run code older
-than the commit they are recorded for.
+than the commit they are recorded for. The candidate records that commit's tree, and Release PROD
+refuses a candidate whose tree is missing or differs, which rules out every candidate recorded
+before this check.
 
 `Release PROD` refuses a tag whose commit has no successful TEST run. The Merge workflow ignores
 root-level Markdown files (`*.md`) and `.github/graphics/**`, so a merge that changes only those

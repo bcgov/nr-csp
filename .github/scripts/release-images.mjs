@@ -63,6 +63,8 @@ function main() {
       }
       const manifest = { ...identity, backend_image: env.BACKEND_IMAGE, frontend_image: env.FRONTEND_IMAGE }
       validateManifest(manifest, identity)
+      // capture passed in this attempt, so these images were built from this tree; validate requires it.
+      manifest.tree = run('git', ['rev-parse', `${env.GITHUB_SHA}^{tree}`])
       writeFileSync(process.argv[3], `${JSON.stringify(manifest, null, 2)}\n`)
       break
     }
@@ -93,6 +95,14 @@ function main() {
         run_id: env.TEST_RUN_ID,
         run_attempt: env.TEST_RUN_ATTEMPT,
       })
+      // Candidates recorded before Merge checked the images against the commit carry no tree and may be stale.
+      if (!manifest.tree) {
+        throw new Error('This release candidate was recorded before Merge checked its images against the commit, ' +
+          'so they may be older than it. Release a later commit whose Merge run passed.')
+      }
+      if (manifest.tree !== run('git', ['rev-parse', `${env.RELEASE_SHA}^{tree}`])) {
+        throw new Error('Release manifest tree does not match the release commit')
+      }
       output(images)
       appendFileSync(env.GITHUB_STEP_SUMMARY,
         `Release commit: ${manifest.sha}\n\nTEST run: https://github.com/${manifest.repository}/actions/runs/${manifest.run_id}\n\n` +

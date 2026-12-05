@@ -143,6 +143,27 @@ test('captures only the images built for the PR head commit', t => {
   assert.match(readFileSync(f.env.GITHUB_OUTPUT, 'utf8'), new RegExp(`backend_image=${images.backend_image}\\n`))
 })
 
+test('records the merged tree and releases only a candidate whose tree matches the commit', t => {
+  const f = fixture(t)
+  const file = join(f.dir, 'candidate.json')
+  const recorded = { BACKEND_IMAGE: images.backend_image, FRONTEND_IMAGE: images.frontend_image }
+  assert.equal(f.execute('record', recorded, file).status, 0)
+  const manifest = JSON.parse(readFileSync(file, 'utf8'))
+  assert.equal(manifest.tree, f.git('rev-parse', 'HEAD^{tree}'))
+
+  const release = { RELEASE_SHA: f.env.GITHUB_SHA, TEST_RUN_ID: '123', TEST_RUN_ATTEMPT: '2' }
+  assert.equal(f.execute('validate', release, file).status, 0)
+
+  // Recorded before Merge checked images against the commit, e.g. the candidates for #248 to #254.
+  writeFileSync(file, JSON.stringify({ ...manifest, tree: undefined }))
+  const old = f.execute('validate', release, file)
+  assert.notEqual(old.status, 0)
+  assert.match(old.stderr, /recorded before Merge checked its images/)
+
+  writeFileSync(file, JSON.stringify({ ...manifest, tree: 'f'.repeat(40) }))
+  assert.notEqual(f.execute('validate', release, file).status, 0)
+})
+
 test('captures, records and validates the same digests without resolving mutable tags again', t => {
   const f = fixture(t)
   assert.equal(f.execute('capture').status, 0)
