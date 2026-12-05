@@ -15,7 +15,7 @@ export type ManualResponse = {
 export const SAMPLE_INVOICE_ID = 9107;
 export const SAMPLE_SUBMISSION_ID = 1042;
 /** The forest client the industry edition's Submitter holds. */
-export const OWN_CLIENT = '00000001';
+const OWN_CLIENT = '00000001';
 
 const lookup = (entries: [string, string][]) => entries.map(([code, description]) => ({ code, description }));
 
@@ -228,6 +228,7 @@ const SAMPLE_INVOICE = {
   reviewComments: null,
   submitComments: 'Second boom delivered under the November contract.',
   entryUserID: 'JSAMPLE',
+  entryDate: '2026-11-04',
   version: 'manual-1',
   lineItems: SAMPLE_LINES,
   warnings: [],

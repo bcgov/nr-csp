@@ -130,6 +130,8 @@ export interface InvoiceResponse {
   reviewComments: string | null;
   submitComments: string | null;
   entryUserID: string;
+  // Date the invoice was entered or received; not the invoice date.
+  entryDate: string | null;
   // Opaque version of the invoice and its lines. Send it back as expectedVersion on the next
   // change; a stale version gets a 409.
   version: string;

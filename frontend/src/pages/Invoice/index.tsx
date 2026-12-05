@@ -941,10 +941,9 @@ export function InvoicePage() {
   // Legacy also showed the stored header totals beside the group totals (details_info.xhtml, group_summary.xhtml).
   const showDeclaredTotals = isExisting && !isManual;
 
-  // Read-only meta values (not yet returned from any endpoint). For a brand-new
-  // invoice created from scratch there's no stored received date, so default the
-  // "Date entered/received" to today (local yyyy-MM-dd).
-  const dateInvoiceReceived = isExisting ? (loadedInvoice?.invoiceDate ?? '—') : formatIsoDate(new Date());
+  // "Date entered/received" is the stored entry date, as in legacy. A brand-new invoice
+  // has none yet, so it previews today (local yyyy-MM-dd).
+  const dateInvoiceReceived = isExisting ? (loadedInvoice?.entryDate ?? '—') : formatIsoDate(new Date());
   // Same idea for "Entered/Submitted by": an existing invoice shows its stored
   // entryUserID, while a brand-new one previews the signed-in user's IDIR, which
   // the backend stamps on save as "IDIR\JSMITH" (it takes the user from the token,

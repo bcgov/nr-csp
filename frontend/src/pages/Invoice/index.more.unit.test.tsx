@@ -180,6 +180,7 @@ const makeInvoice = (overrides: Record<string, any> = {}) => ({
   reviewComments: '',
   submitComments: '',
   entryUserID: 'user1',
+  entryDate: '2026-01-20',
   version: 'v4',
   lineItems: [{ ...LINE_ITEM }],
   warnings: [],

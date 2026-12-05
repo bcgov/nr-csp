@@ -73,6 +73,8 @@ public record InvoiceResponse(
         String submitComments,
         @Schema(description = "User id that entered the invoice")
         String entryUserID,
+        @Schema(description = "Date the invoice was entered or received (its entry date, not the invoice date)", example = "2026-05-20")
+        LocalDate entryDate,
         @Schema(description = "Opaque version of the invoice and its line items. Send it back as expectedVersion on the next change to this invoice.", example = "3.20261117141623.4.6")
         String version,
         @Schema(description = "Line items belonging to the invoice")

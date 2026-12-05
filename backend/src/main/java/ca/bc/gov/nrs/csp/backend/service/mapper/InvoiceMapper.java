@@ -16,6 +16,7 @@ import org.springframework.context.MessageSource;
 import org.springframework.context.NoSuchMessageException;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 
@@ -202,7 +203,7 @@ public class InvoiceMapper {
     }
 
     public InvoiceResponse toResponse(InvoiceDetails details, Long submissionId, Long submissionNumber, List<LineItem> lineItems,
-                                      ValidationResult validationSource, String version) {
+                                      ValidationResult validationSource, String version, LocalDate entryDate) {
         return new InvoiceResponse(
                 details.invID(),
                 submissionId,
@@ -236,6 +237,7 @@ public class InvoiceMapper {
                 details.reviewComments(),
                 details.submitComments(),
                 details.entryUserID(),
+                entryDate,
                 version,
                 toLineItemResponses(lineItems),
                 toWarningResponses(validationSource),

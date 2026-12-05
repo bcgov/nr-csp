@@ -70,7 +70,7 @@ class InvoiceControllerTest {
                 "1234", "00", "Seller", "1234", "00",
                 "5678", "00", "ABC Logging", "Nanaimo", "BC",
                 List.of(), List.of(), List.of(),
-                null, null, null, null, "user1", "v4",
+                null, null, null, null, "user1", LocalDate.of(2026, Month.JANUARY, 20), "v4",
                 List.of(), List.of(), List.of());
     }
 
@@ -91,7 +91,8 @@ class InvoiceControllerTest {
         mockMvc.perform(get("/api/invoices/1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.invID").value(1))
-                .andExpect(jsonPath("$.invStatus").value("DFT"));
+                .andExpect(jsonPath("$.invStatus").value("DFT"))
+                .andExpect(jsonPath("$.entryDate").value("2026-01-20"));
     }
 
     @Test
