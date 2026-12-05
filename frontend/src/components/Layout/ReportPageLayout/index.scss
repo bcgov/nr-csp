@@ -38,7 +38,7 @@
   &__fields {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: $spacing-06 $spacing-05;
+    gap: $spacing-05;
     // Validation text grows a field downwards; keep its row neighbours at the top.
     align-items: start;
     margin-block-start: $spacing-03;
@@ -78,7 +78,7 @@
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: $spacing-05;
-    margin-block-start: $spacing-07;
+    margin-block-start: $spacing-06;
   }
 
   &__actions .cds--btn--tertiary {

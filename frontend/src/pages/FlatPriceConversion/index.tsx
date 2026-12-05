@@ -604,7 +604,8 @@ export function FlatPriceConversionPage() {
               <strong>
                 {describeRow(modal.row)}, relative price {modal.row.flatPriceConversion},
               </strong>{' '}
-              will be deleted. This action cannot be undone.
+              will be deleted.{' '}
+              <span className="confirmation-modal__description-note">This action cannot be undone.</span>
             </>
           )
         }

@@ -371,7 +371,8 @@ export function SortCodePage() {
               <strong>
                 Sort code {modal.row.sortCode} ({modal.row.description})
               </strong>{' '}
-              will be deleted. This action cannot be undone.
+              will be deleted.{' '}
+              <span className="confirmation-modal__description-note">This action cannot be undone.</span>
             </>
           )
         }
