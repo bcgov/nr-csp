@@ -7,9 +7,14 @@
     fill: currentColor;
   }
 
-  &:hover,
-  &.cds--header__action--active {
+  &:hover {
     color: colors.$white;
     background-color: colors.$blue-65;
+  }
+
+  // As in LEXIS, the open panel doesn't fill or outline the button that opened it.
+  &[aria-expanded='true'] {
+    border-color: transparent;
+    background-color: transparent;
   }
 }

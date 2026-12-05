@@ -1,4 +1,4 @@
-import { AsleepFilled, LightFilled } from '@carbon/icons-react';
+import { Moon, Sun } from '@carbon/icons-react';
 import { type FC } from 'react';
 
 import { useTheme } from '@/context/theme/useTheme';
@@ -18,7 +18,7 @@ export const ThemeToggle: FC = () => {
       aria-checked={isDark}
       onClick={toggleTheme}
     >
-      <span className="theme-toggle__thumb">{isDark ? <AsleepFilled /> : <LightFilled />}</span>
+      <span className="theme-toggle__thumb">{isDark ? <Moon size={14} /> : <Sun size={14} />}</span>
     </button>
   );
 };
