@@ -26,11 +26,38 @@
   }
 
   .cds--header__menu-toggle {
+    position: relative;
     flex-shrink: 0;
     color: colors.$white;
 
     svg {
       fill: currentColor;
+    }
+
+    // As in LEXIS, the button names its action below it on hover and keyboard focus.
+    &::after {
+      position: absolute;
+      inset-block-start: calc(100% + 0.5rem);
+      inset-inline-start: 0.5rem;
+      z-index: 9000;
+      padding: 0.375rem 0.625rem;
+      border-radius: 0.25rem;
+      background-color: #131315;
+      box-shadow: 0 2px 6px rgb(0 0 0 / 20%);
+      color: colors.$white;
+      content: attr(aria-label);
+      font-size: 0.75rem;
+      font-weight: 400;
+      line-height: 1;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.15s ease;
+      white-space: nowrap;
+    }
+
+    &:hover::after,
+    &:focus-visible::after {
+      opacity: 1;
     }
   }
 

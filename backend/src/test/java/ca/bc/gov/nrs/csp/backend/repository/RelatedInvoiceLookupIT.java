@@ -11,9 +11,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import javax.sql.DataSource;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,7 +38,7 @@ class RelatedInvoiceLookupIT {
     private static final long UPLOAD_SUBMISSION = 9203L;
     private static final long UPLOADED_ID = 932L;
 
-    private static DriverManagerDataSource dataSource;
+    private static DataSource dataSource;
     private static NamedParameterJdbcTemplate jdbc;
     private static InvoiceRepository invoiceRepo;
 
@@ -46,8 +47,7 @@ class RelatedInvoiceLookupIT {
         RequiresOracle.assumeDockerAvailable();
         OracleTestContainer.start();
         OracleTestContainer.bootstrap();
-        dataSource = new DriverManagerDataSource(
-                OracleTestContainer.getJdbcUrl(), OracleTestContainer.getUsername(), OracleTestContainer.getPassword());
+        dataSource = OracleTestContainer.dataSource();
         jdbc = new NamedParameterJdbcTemplate(dataSource);
         invoiceRepo = new InvoiceRepository(jdbc);
     }
@@ -134,9 +134,8 @@ class RelatedInvoiceLookupIT {
 
     @Test
     void originalThatStopsMatchingBeforeTheLinkIsWritten_rollsBackTheWholeSubmission() {
-        NamedParameterJdbcTemplate otherSession = new NamedParameterJdbcTemplate(new DriverManagerDataSource(
-                OracleTestContainer.getJdbcUrl(), OracleTestContainer.getUsername(),
-                OracleTestContainer.getPassword()));
+        // Another DataSource object, so it takes its own pooled session instead of joining the upload transaction.
+        NamedParameterJdbcTemplate otherSession = new NamedParameterJdbcTemplate(new DelegatingDataSource(dataSource));
         TransactionTemplate upload = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
 
         // Same order as the upload save: submission, invoice, then its replace links.

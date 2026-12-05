@@ -1,7 +1,10 @@
 package ca.bc.gov.nrs.csp.backend.testsupport;
 
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
 import org.testcontainers.oracle.OracleContainer;
 
+import javax.sql.DataSource;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -24,7 +27,7 @@ import java.util.List;
  *       RequiresOracle.assumeDockerAvailable();
  *       OracleTestContainer.start();
  *       OracleTestContainer.bootstrap();
- *       // wire datasource URL/user/password from OracleTestContainer.getJdbcUrl() etc.
+ *       // JdbcTemplate tests use OracleTestContainer.dataSource(); Spring tests wire getJdbcUrl() etc.
  *   }
  * </pre>
  */
@@ -40,7 +43,24 @@ public final class OracleTestContainer {
 
     private static volatile boolean bootstrapped;
 
+    private static HikariDataSource dataSource;
+
     private OracleTestContainer() {}
+
+    // One small pool for the JdbcTemplate ITs: a new Oracle session per statement made the
+    // Oracle Free listener refuse connections (ORA-12516) as the suites grew.
+    public static synchronized DataSource dataSource() {
+        if (dataSource == null) {
+            HikariConfig config = new HikariConfig();
+            config.setPoolName("oracle-it");
+            config.setJdbcUrl(getJdbcUrl());
+            config.setUsername(getUsername());
+            config.setPassword(getPassword());
+            config.setMaximumPoolSize(4);
+            dataSource = new HikariDataSource(config);
+        }
+        return dataSource;
+    }
 
     public static void start() {
         if (!CONTAINER.isRunning()) {

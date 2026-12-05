@@ -2,6 +2,7 @@
 @use '@carbon/react/scss/type' as type;
 
 .table-results-toolbar {
+  border-block-start: 1px solid var(--cds-border-subtle-01);
   background-color: var(--cds-layer);
 
   .cds--table-toolbar,

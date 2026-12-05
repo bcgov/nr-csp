@@ -1,5 +1,11 @@
 import type { Role } from '@/context/auth/permissions';
 
+// The team that supports LEXIS also supports CSP.
+const SUPPORT_EMAIL = 'Heartwood@gov.bc.ca';
+
+/** Where "Report an issue" in the side navigation leads. */
+export const REPORT_ISSUE_HREF = `mailto:${SUPPORT_EMAIL}`;
+
 // Built from docs/manual by `npm run manual:pdf`.
 const USER_MANUALS: { name: string; href: string; role: Role }[] = [
   { name: 'Admin', href: '/manuals/CSP-Admin-User-Manual.pdf', role: 'ADMIN' },
