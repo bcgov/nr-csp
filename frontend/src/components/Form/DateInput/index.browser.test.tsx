@@ -38,7 +38,7 @@ describe('DateInput', () => {
   it('renders the label and default placeholder', () => {
     const { input } = setup();
     expect(input).toBeInTheDocument();
-    expect(input).toHaveAttribute('placeholder', 'yyyy-mm-dd');
+    expect(input).toHaveAttribute('placeholder', 'YYYY-MM-DD');
   });
 
   it('emits a local-midnight date for a valid typed value', async () => {
@@ -57,9 +57,9 @@ describe('DateInput', () => {
     expect(screen.getByText('Invalid date')).toBeInTheDocument();
   });
 
-  it('uses the yyyy-mm placeholder for the Y-m format', () => {
+  it('uses the YYYY-MM placeholder for the Y-m format', () => {
     const { input } = setup({ dateFormat: 'Y-m' });
-    expect(input).toHaveAttribute('placeholder', 'yyyy-mm');
+    expect(input).toHaveAttribute('placeholder', 'YYYY-MM');
   });
 
   it('shows an externally provided ISO value in the field', () => {
