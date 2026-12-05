@@ -535,8 +535,10 @@ PR/TEST deployments run through GitHub Actions. PROD requires a manual tested-ta
 
 **PROD releases**
 
-PR images are built once and promoted by digest. Before merging a PR after `main` has moved,
-sync it with `main` and wait for its checks, so its images include every earlier merge.
+PR images are built once, from the PR head, and promoted by digest. The Merge run deploys them
+only if the PR was up to date with `main` when merged; otherwise it fails and TEST keeps its
+current images. Before merging a PR after `main` has moved, sync it with `main` and wait for its
+checks. To deploy after a refused merge, sync the next PR and merge it.
 
 1. Wait for the commit's push-triggered **Merge** run to succeed, including TEST tests and
    **Record tested release candidate**. If it fails, use **Re-run all jobs**; a partial rerun

@@ -37,11 +37,20 @@ function main() {
   switch (process.argv[2]) {
     case 'capture': {
       if (!/^[1-9][0-9]*$/.test(env.PR_NUMBER ?? '')) throw new Error('Missing merged PR number')
+      // PR images are built from the PR head. They match this commit only if the head has the same
+      // tree, which a squash merge gives only when the PR was up to date with main.
+      run('git', ['fetch', '--quiet', '--no-tags', '--depth=1', 'origin', `refs/pull/${env.PR_NUMBER}/head`])
+      const head = run('git', ['rev-parse', 'FETCH_HEAD^{commit}'])
+      if (run('git', ['rev-parse', 'FETCH_HEAD^{tree}']) !== run('git', ['rev-parse', `${env.GITHUB_SHA}^{tree}`])) {
+        throw new Error(`PR #${env.PR_NUMBER} was behind main when merged, so its images miss earlier merges. ` +
+          'Nothing was deployed. Sync the next PR with main, wait for its checks and merge it to deploy main.')
+      }
       const images = {}
       for (const component of ['backend', 'frontend']) {
         const repository = `ghcr.io/${env.GITHUB_REPOSITORY.toLowerCase()}/${component}`
+        // The head SHA tag comes only from a build of that exact commit; the PR tag moves with every push.
         const digest = run('docker', ['buildx', 'imagetools', 'inspect',
-          `${repository}:${env.PR_NUMBER}`, '--format', '{{json .Manifest}}'])
+          `${repository}:${head}`, '--format', '{{json .Manifest}}'])
         images[`${component}_image`] = `${repository}@${JSON.parse(digest).digest}`
       }
       output({ ...validateManifest({ ...identity, ...images }, identity), capture_attempt: env.GITHUB_RUN_ATTEMPT })
