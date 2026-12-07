@@ -14,8 +14,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
+import javax.sql.DataSource;
 import java.sql.Types;
 import java.util.List;
 import java.util.Optional;
@@ -43,8 +43,7 @@ class SubmissionHistoryScopeIT {
         RequiresOracle.assumeDockerAvailable();
         OracleTestContainer.start();
         OracleTestContainer.bootstrap();
-        DriverManagerDataSource dataSource = new DriverManagerDataSource(
-                OracleTestContainer.getJdbcUrl(), OracleTestContainer.getUsername(), OracleTestContainer.getPassword());
+        DataSource dataSource = OracleTestContainer.dataSource();
         jdbc = new NamedParameterJdbcTemplate(dataSource);
         repo = new SubmissionHistoryRepository(jdbc);
     }

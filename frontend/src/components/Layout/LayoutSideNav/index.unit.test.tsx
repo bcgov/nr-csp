@@ -6,6 +6,7 @@ import { useAuth } from '@/context/auth/useAuth';
 import { LayoutProvider } from '@/context/layout/LayoutProvider';
 import { useLayout } from '@/context/layout/useLayout';
 import { ROUTES } from '@/routes/routePaths';
+import { REPORT_ISSUE_HREF } from '@/utils/support';
 
 import { LayoutSideNav } from './index';
 
@@ -143,6 +144,7 @@ describe('LayoutSideNav', () => {
       'Upload Submission',
       'Submission History',
       'User manual',
+      'Report an issue',
     ]);
     // Groups left with nothing the user may open are dropped.
     const menu = within(screen.getByRole('navigation', { name: 'Side navigation' }));
@@ -154,12 +156,22 @@ describe('LayoutSideNav', () => {
     const support = screen.getByRole('group', { name: 'Support' });
     expect(screen.getByRole('navigation', { name: 'Side navigation' })).not.toContainElement(support);
 
-    const manuals = within(support).getAllByRole('link');
+    const manuals = within(support).getAllByRole('link', { name: /^User manual/ });
     expect(manuals.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
       ['User manual (Approver)', '/manuals/CSP-Approver-User-Manual.pdf'],
       ['User manual (Viewer)', '/manuals/CSP-Viewer-User-Manual.pdf'],
     ]);
     manuals.forEach((link) => expect(link).toHaveAttribute('download'));
+  });
+
+  it('ends Support with Report an issue, an email to the support team', () => {
+    arrange(ROUTES.SEARCH, ['APPROVE']);
+    const links = within(screen.getByRole('group', { name: 'Support' })).getAllByRole('link');
+
+    const reportIssue = links.at(-1);
+    expect(reportIssue).toHaveTextContent('Report an issue');
+    expect(reportIssue).toHaveAttribute('href', REPORT_ISSUE_HREF);
+    expect(reportIssue).not.toHaveAttribute('download');
   });
 
   it('collapses to an icon rail that still names every link, and remembers it', () => {
@@ -171,7 +183,20 @@ describe('LayoutSideNav', () => {
     expect(sideNav).toHaveClass('is-collapsed');
     expect(screen.getByRole('link', { name: 'Inbox' })).toHaveAttribute('aria-label', 'Inbox');
     expect(screen.getByRole('link', { name: 'User manual' })).toHaveAttribute('aria-label', 'User manual');
+    expect(screen.getByRole('link', { name: 'Report an issue' })).toHaveAttribute('aria-label', 'Report an issue');
     expect(window.localStorage.getItem('csp.sideNavCollapsed')).toBe('true');
+  });
+
+  it('names Report an issue in a tooltip on the rail', () => {
+    arrange(ROUTES.SEARCH);
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
+    const reportIssue = screen.getByRole('link', { name: 'Report an issue' });
+
+    act(() => reportIssue.focus());
+
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Report an issue');
+    expect(reportIssue).toHaveAttribute('aria-describedby', tooltip.id);
   });
 
   it('opens only the selected group with the menu from the rail, but every open group from the menu button', () => {
@@ -296,10 +321,9 @@ describe('LayoutSideNav', () => {
     expect(window.localStorage.getItem('csp.sideNavCollapsed')).toBeNull();
   });
 
-  it('shows nothing to a user without a CSP role', () => {
+  it('shows a user without a CSP role only Report an issue', () => {
     arrange('/', []);
 
-    expect(screen.queryAllByRole('link')).toHaveLength(0);
-    expect(screen.queryByRole('group', { name: 'Support' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Report an issue']);
   });
 });

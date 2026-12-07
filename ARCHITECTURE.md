@@ -619,9 +619,9 @@ anywhere: the SPA and the API share an origin.
 (including `config.js`) and NetworkPolicies; the two deploy templates follow.
 
 Image rollout differs by zone. PR deploys pass the immutable head SHA as the image tag, so
-every push changes the pod spec and forces a rollout. Test and prod use the mutable PR-number
-tag, where `oc apply` would see an unchanged Deployment and keep serving a stale image despite
-`imagePullPolicy: Always` — so a commit stamp on the pod template forces the rollout instead.
+every push changes the pod spec and forces a rollout. Test and prod pin images by digest, and
+redeploying the same digest would leave the Deployment unchanged under `oc apply` — so a commit
+stamp on the pod template forces the rollout instead.
 
 ### Release flow
 
@@ -637,6 +637,14 @@ flowchart LR
     Candidate --> Release
     Release -->|"Same digests,<br/>vanity route + TLS"| Prod["PROD"]
 ```
+
+Every PR builds both images from its head commit. The Merge workflow deploys the images tagged
+with the merged PR's head SHA, and only when that head has the merged commit's exact tree, which
+a squash merge gives only when the PR was up to date with `main`. A PR merged while behind `main`
+fails the Merge run before TEST changes, so TEST and the release candidate never run code older
+than the commit they are recorded for. The candidate records that commit's tree, and Release PROD
+refuses a candidate whose tree is missing or differs, which rules out every candidate recorded
+before this check.
 
 `Release PROD` refuses a tag whose commit has no successful TEST run. The Merge workflow ignores
 root-level Markdown files (`*.md`) and `.github/graphics/**`, so a merge that changes only those

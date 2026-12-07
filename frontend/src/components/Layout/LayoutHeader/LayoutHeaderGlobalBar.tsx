@@ -26,7 +26,6 @@ const LayoutHeaderGlobalBar: FC = () => {
       aria-expanded={isHeaderPanelOpen}
       tooltipAlignment="end"
       onClick={toggleHeaderPanel}
-      isActive={isHeaderPanelOpen}
       className="profile-action-button"
     >
       <UserAvatar size={20} />

@@ -43,7 +43,8 @@ remembers your choice in this browser. Select **CSP Coast Selling Price
 System** in the header to return to **Upload Submission**.
 
 Under **Support**, at the bottom of the menu, **User manual** downloads this
-manual.
+manual. **Report an issue** opens an email to the CSP support team in your
+email app.
 
 ![Upload Submission with the menu open](images/01-home.png)
 

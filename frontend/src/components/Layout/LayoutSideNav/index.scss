@@ -59,8 +59,24 @@
   white-space: nowrap;
 }
 
+// As in LEXIS: rows in regular weight, the current page in semibold, and a hover on every row.
+// Carbon's own hover needs the link to be a direct child of its item, which the tooltip wrapper breaks.
+.csp-side-nav .csp-side-nav__link,
+.csp-side-nav .csp-side-nav__group {
+  font-weight: 400;
+
+  &:not([aria-current='page']):hover,
+  &:not([aria-current='page']):focus-visible {
+    background-color: theme.$background-hover;
+
+    .csp-side-nav__link-text {
+      color: theme.$text-primary;
+    }
+  }
+}
+
 .csp-side-nav a[aria-current='page'] .cds--side-nav__link-text {
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .csp-side-nav__icon {

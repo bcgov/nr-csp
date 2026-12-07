@@ -8,9 +8,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import javax.sql.DataSource;
 import java.time.LocalDate;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
@@ -35,8 +35,7 @@ class InvoiceVersionIT {
         RequiresOracle.assumeDockerAvailable();
         OracleTestContainer.start();
         OracleTestContainer.bootstrap();
-        DriverManagerDataSource dataSource = new DriverManagerDataSource(
-                OracleTestContainer.getJdbcUrl(), OracleTestContainer.getUsername(), OracleTestContainer.getPassword());
+        DataSource dataSource = OracleTestContainer.dataSource();
         jdbc = new NamedParameterJdbcTemplate(dataSource);
         repo = new InvoiceRepository(jdbc);
         transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
