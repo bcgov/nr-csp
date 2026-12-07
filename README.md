@@ -293,7 +293,7 @@ for that identity provider. Everything else is denied, by the API and, to match 
   `CSP_SUBMITTER_FOREST_CLIENT-00012345` for each client granted, never the bare code. CSP parses
   it as FAM's `CssRoleNaming.parse` does (suffixes stripped from the right), and accepts only that
   exact base, a single forest-client scope and an 8-digit client number. A Business BCeID user
-  without one gets **No CSP access**.
+  without one gets **Access not granted**.
 - A submitter may call only the four `/api/submissions/*` endpoints and the three
   `/api/submission-history` reads (`SecurityConfig`); every other endpoint and page stays staff-only.
   Validating or submitting XML returns 403 (`CLIENT_NOT_AUTHORIZED`), before any business rule

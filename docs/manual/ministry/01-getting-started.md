@@ -30,8 +30,9 @@ If you open a link to a CSP page while logged out, CSP asks you to log in
 first and then takes you to that page. If your role can't open that page, you
 land on **Invoice search** instead.
 
-If your IDIR has no CSP role, CSP shows **No CSP access** and a **Sign out**
-button. Ask the CSP application administrator for a role.
+If your IDIR has no CSP role, CSP shows **Access not granted** with the IDIR
+you signed in as, and a **Log out** button. Ask the CSP application
+administrator for a role.
 
 ### Find your way around
 

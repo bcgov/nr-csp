@@ -57,8 +57,8 @@ you add one.
   `submissionUpload`/`submissionHistory` action and the caller's `ClientScope`: a submitter can
   validate, submit and read only their own clients' submissions, and a scope is never empty.
   Write endpoints also use `@PreAuthorize` through `PermissionService` for action-level checks.
-  The frontend's route, navigation and No CSP access gates match these checks for usability; the
-  API enforces authorization.
+  The frontend's route, navigation and Access not granted gates match these checks for usability;
+  the API enforces authorization.
 - `ENTRY` grants invoice search, detail reads and reference lookups. Its write permissions cover
   manual invoice creation, draft or unapproved invoice and line-item changes, and submission for
   review. A replacement it saves may cancel only a manual draft. Approval decisions, cancellations

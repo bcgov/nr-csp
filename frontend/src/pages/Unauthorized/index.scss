@@ -1,0 +1,88 @@
+@use '../../styles/variables' as vars;
+@use '@carbon/react/scss/breakpoint' as *;
+@use '@carbon/react/scss/type' as type;
+
+// LEXIS's "Access not granted" page: its spacing and type, with the welcome page's logo and photo.
+// The panel is LEXIS's rather than the welcome page's, which is spaced for two sign-in buttons.
+.unauthorized-page {
+  display: flex;
+  min-block-size: 100vh;
+  // Theme-aware, unlike the welcome page: the reverse logo needs the g100 layer behind it.
+  background-color: var(--cds-layer-01);
+
+  // LEXIS's padding, plus on the inline sides the 1rem margin its Carbon grid column adds.
+  &__panel {
+    flex: 1 1 50%;
+    min-inline-size: 0;
+    padding: 5.5rem 6.375rem;
+  }
+
+  // The logo's transparent border matches LEXIS's asset, so LEXIS's 10rem box draws the same mark.
+  &__logo {
+    display: block;
+    inline-size: 10rem;
+    block-size: auto;
+  }
+
+  &__title-group {
+    display: grid;
+    gap: 0.375rem;
+    max-inline-size: 56rem;
+    margin-block-start: 4rem;
+  }
+
+  &__title {
+    @include type.type-style('fluid-display-01', true);
+
+    font-weight: 400;
+    color: var(--cds-text-primary);
+  }
+
+  &__description {
+    @include type.type-style('fluid-paragraph-01', true);
+
+    font-weight: 400;
+    color: var(--cds-text-primary);
+  }
+
+  &__actions {
+    margin-block-start: 4rem;
+  }
+
+  &__action.#{vars.$bcgov-prefix}--btn {
+    inline-size: 18rem;
+    max-inline-size: 100%;
+  }
+
+  // LEXIS stacks its photo below the panel here; this keeps the welcome page's narrower photo instead.
+  @include breakpoint-down(lg) {
+    &__panel {
+      flex: 0 1 60%;
+      padding: 2rem 3rem;
+    }
+
+    &__title-group {
+      margin-block-start: 3rem;
+    }
+  }
+
+  // The welcome page's photo frame hides itself here, so the panel takes the full width.
+  @include breakpoint-down(md) {
+    &__panel {
+      flex: 1 1 auto;
+      padding: 1.5rem 2.5rem;
+    }
+
+    &__logo {
+      inline-size: 8rem;
+    }
+
+    &__title-group {
+      margin-block-start: 2rem;
+    }
+
+    &__action.#{vars.$bcgov-prefix}--btn {
+      inline-size: 100%;
+    }
+  }
+}
