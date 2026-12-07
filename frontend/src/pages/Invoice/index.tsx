@@ -1024,8 +1024,10 @@ export function InvoicePage() {
   // A manual invoice has no business submission number; an ESF invoice does.
   // (A brand-new invoice entered here is manual by definition.)
   const isManual = submissionNumber == null;
-  // An other party saved by name only (from an XML file, with no location) can't be changed, as in legacy.
-  const isOtherPartyParticipant = !!loadedInvoice && !loadedInvoice.otherClientLocation?.trim();
+  // An other party saved by name only (from an XML file, with no client number or location) shows its
+  // stored name and can't be changed, as in legacy.
+  const isOtherPartyParticipant =
+    !!loadedInvoice && (!loadedInvoice.otherClientNum?.trim() || !loadedInvoice.otherClientLocation?.trim());
 
   // Permission flags
   const canSavePerm = usePermission(INVOICE_DETAILS_SAVE);
@@ -1053,6 +1055,10 @@ export function InvoicePage() {
   const canEdit = canChangeInvoice && (!isExisting || (!!loadedInvoice && EDITABLE_STATUSES.has(currentStatus)));
   // A header this user can't save shows its values as text instead of disabled inputs.
   const isHeaderEditable = canEdit && canSavePerm;
+  // The reviewer comment is editable for a user who can send it: with Save (not Data Entry) or with a
+  // decision. Legacy showed a Viewer a box that nothing could save.
+  const canEditReviewerComment =
+    (canSavePerm && !isDataEntryOnly) || canApprovePerm || canRejectPerm || canCancelPerm || canUnapprovePerm;
   const canChangeStatus = STATUS_CHANGEABLE.has(currentStatus);
   // Unapprove reverts an APPROVED invoice back to UNAPPROVED — only offered in APP.
   const canUnapprove = isExisting && currentStatus === 'APP';
@@ -2478,7 +2484,7 @@ export function InvoicePage() {
                   label="Reviewer comment"
                   value={reviewerComment}
                   edit={
-                    isDataEntryOnly ? undefined : (
+                    canEditReviewerComment ? (
                       <TextArea
                         id="reviewer-comment"
                         labelText="Reviewer comment"
@@ -2488,7 +2494,7 @@ export function InvoicePage() {
                         invalid={!!reviewerCommentError || !!displayFieldErrors.reviewerComment}
                         invalidText={reviewerCommentError || displayFieldErrors.reviewerComment}
                       />
-                    )
+                    ) : undefined
                   }
                 />
               </RecordFieldRow>

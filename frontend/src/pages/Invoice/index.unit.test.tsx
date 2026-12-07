@@ -480,6 +480,22 @@ describe('InvoicePage — unsaved changes', () => {
     expect(h.blocker.proceed).not.toHaveBeenCalled();
   });
 
+  it('holds a page change made during Submit, then goes on once it is submitted', async () => {
+    h.params.id = '1';
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT' }), isLoading: false };
+    const rerender = renderRerenderable();
+    await screen.findByRole('button', { name: 'Submit' }, { timeout: 5000 });
+    await userEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    h.mutations.submit.isPending = true;
+    h.blocker.state = 'blocked';
+    rerender();
+    expect(screen.queryByText('Your changes will be lost.')).not.toBeInTheDocument();
+    expect(document.querySelector('.invoice-page__cards')).toHaveAttribute('inert');
+    h.mutations.submit.isPending = false;
+    rerender();
+    expect(h.blocker.proceed).toHaveBeenCalled();
+  });
+
   it('locks the header during Save, then shows what the server saved', async () => {
     const { rerender } = await editAndSave();
     expect(document.querySelector('.invoice-page__cards')).toHaveAttribute('inert');
@@ -539,6 +555,17 @@ describe('InvoicePage — unsaved changes', () => {
       expect.objectContaining({ body: expect.objectContaining({ submitterLocation: '00' }) }),
       expect.any(Object),
     );
+  });
+
+  it('shows an other party without a client number by its stored name', async () => {
+    await renderLoaded({
+      invStatus: 'DFT',
+      otherClientNum: null,
+      otherClientLocation: '00',
+      otherClientName: 'COASTAL MILLS',
+    });
+    expect(readOnlyValue('Other party name')).toHaveTextContent('COASTAL MILLS');
+    expect(screen.queryByRole('combobox', { name: /Other party name/ })).not.toBeInTheDocument();
   });
 
   // Legacy disables the other party's fields when it was saved by name only (InvoiceBean.initPage).
@@ -741,6 +768,8 @@ describe('InvoicePage — permission gating (viewer)', () => {
     await renderLoaded({ invStatus: 'DFT' });
     // A header the user can't save reads as text, even in an editable status.
     expect(readOnlyValue('Invoice number')).toHaveTextContent('INV-001');
+    // So does the reviewer comment: nothing this user can do would send it.
+    expect(screen.queryByLabelText('Reviewer comment')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Duplicate' })).toBeDisabled();
