@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -14,12 +14,21 @@ const h = vi.hoisted(() => {
   const makeMutation = () => ({
     mutate: vi.fn(),
     isPending: false,
+    isError: false,
     variables: undefined as unknown,
   });
   return {
     addNotification: vi.fn(),
     openOrDownloadPdf: vi.fn(() => true),
     navigate: vi.fn(),
+    setPageTitle: vi.fn(),
+    locationState: null as unknown,
+    shouldBlock: (() => false) as (args: {
+      currentLocation: { pathname: string };
+      nextLocation: { pathname: string };
+    }) => boolean,
+    beforeUnload: (() => {}) as (event: BeforeUnloadEvent) => void,
+    blocker: { state: 'unblocked', reset: vi.fn(), proceed: vi.fn() },
     downloadBlob: vi.fn(),
     getClientsByNumber: vi.fn(),
     getClientsByName: vi.fn(),
@@ -48,10 +57,23 @@ const h = vi.hoisted(() => {
   };
 });
 
+// The unsaved-changes prompt registers its check with useBlocker; tests call `h.shouldBlock` directly.
 vi.mock('react-router', () => ({
   useParams: () => h.params,
   useNavigate: () => h.navigate,
-  useLocation: () => ({ pathname: '/invoice', search: '', state: null }),
+  useLocation: () => ({ pathname: '/invoice', search: '', state: h.locationState }),
+  useBlocker: (shouldBlock: typeof h.shouldBlock) => {
+    h.shouldBlock = shouldBlock;
+    return h.blocker;
+  },
+  useBeforeUnload: (onBeforeUnload: typeof h.beforeUnload) => {
+    h.beforeUnload = onBeforeUnload;
+  },
+  Link: ({ to, className, children }: { to: string; className?: string; children?: React.ReactNode }) => (
+    <a href={to} className={className}>
+      {children}
+    </a>
+  ),
 }));
 
 vi.mock('@/context/notification/useNotification', () => ({
@@ -81,10 +103,8 @@ vi.mock('@/services/search.service', () => ({
   getClientsByName: (...a: unknown[]) => h.getClientsByName(...a),
 }));
 
-// PageTitle pulls in the PageTitle context/provider; stub it to a passthrough
-// that still renders its children (the status tag lives inside it).
-vi.mock('@/components/core/PageTitle', () => ({
-  default: ({ children }: { children?: React.ReactNode }) => <div data-testid="page-title">{children}</div>,
+vi.mock('@/context/pageTitle/usePageTitle', () => ({
+  usePageTitle: () => ({ setPageTitle: h.setPageTitle }),
 }));
 
 vi.mock('@/services/lookup.service', () => ({
@@ -196,9 +216,14 @@ const renderLoaded = async (overrides: Record<string, any> = {}) => {
   return utils;
 };
 
+// A read-only field's value, found by its label: the dd beside the dt.
+const readOnlyValue = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling as HTMLElement;
+
 beforeEach(() => {
   vi.clearAllMocks();
   h.params.id = undefined;
+  h.locationState = null;
+  h.blocker = { state: 'unblocked', reset: vi.fn(), proceed: vi.fn() };
   h.invoiceQuery = { data: undefined, isLoading: false };
   h.usePermission.mockReturnValue(true);
   h.authUser = { username: 'keycloak-sub', idirUsername: 'TESTUSER', privileges: ['ADMIN'] };
@@ -207,6 +232,7 @@ beforeEach(() => {
   Object.values(h.mutations).forEach((m) => {
     m.mutate.mockReset();
     m.isPending = false;
+    m.isError = false;
     m.variables = undefined;
   });
 });
@@ -249,8 +275,8 @@ describe('InvoicePage — rendering', () => {
   it('shows a dash for "Entered/Submitted by" when there is no signed-in user', () => {
     h.authUser = null;
     const { container } = renderPage();
-    const metaValues = Array.from(container.querySelectorAll('.invoice-page__meta-value'));
-    expect(metaValues.some((el) => el.textContent === '—')).toBe(true);
+    const subtitleValues = Array.from(container.querySelectorAll('.invoice-page__subtitle-value'));
+    expect(subtitleValues.map((el) => el.textContent)).toEqual(['—', '—', expect.any(String)]);
   });
 
   it('shows the stored entryUserID, not the signed-in user, on an existing invoice', async () => {
@@ -261,9 +287,10 @@ describe('InvoicePage — rendering', () => {
 
   it('shows the stored entry date, not the invoice date, as Date entered/received', async () => {
     const { container } = await renderLoaded();
-    const metaValues = Array.from(container.querySelectorAll('.invoice-page__meta-value')).map((el) => el.textContent);
-    expect(metaValues).toContain('2026-01-20');
-    expect(metaValues).not.toContain('2026-01-15');
+    const subtitleValues = Array.from(container.querySelectorAll('.invoice-page__subtitle-value')).map(
+      (el) => el.textContent,
+    );
+    expect(subtitleValues).toEqual(['67890', 'user1', '2026-01-20']);
   });
 
   it('strips the domain qualifier from a legacy entryUserID', async () => {
@@ -285,19 +312,293 @@ describe('InvoicePage — rendering', () => {
     expect(screen.getByLabelText(/Invoice number/)).toHaveValue('INV-ABC');
   });
 
-  it('disables the submitted comment on a manual invoice (no submission number)', async () => {
-    await renderLoaded({ invStatus: 'DFT', submissionNumber: null });
-    expect(screen.getByLabelText('Submitted comment')).toBeDisabled();
+  it('shows the submitted comment as text on a manual invoice (no submission number)', async () => {
+    await renderLoaded({ invStatus: 'DFT', submissionNumber: null, submitComments: 'Keyed by staff' });
+    expect(screen.queryByLabelText('Submitted comment')).not.toBeInTheDocument();
+    expect(readOnlyValue('Submitted comment')).toHaveTextContent('Keyed by staff');
   });
 
-  it('disables the submitted comment on a NEW invoice', () => {
+  it('shows the submitted comment as text on a NEW invoice', () => {
     renderPage();
-    expect(screen.getByLabelText('Submitted comment')).toBeDisabled();
+    expect(screen.queryByLabelText('Submitted comment')).not.toBeInTheDocument();
+    expect(readOnlyValue('Submitted comment')).toHaveTextContent('Not provided');
   });
 
-  it('keeps the submitted comment editable on an ESF invoice in draft', async () => {
+  // Legacy disables the submitter's note on every invoice (details_info.xhtml).
+  it('shows the submitted comment as text on an ESF invoice in draft', async () => {
+    await renderLoaded({ invStatus: 'DFT', submitComments: 'From the XML file' });
+    expect(screen.queryByLabelText('Submitted comment')).not.toBeInTheDocument();
+    expect(readOnlyValue('Submitted comment')).toHaveTextContent('From the XML file');
+  });
+});
+
+describe('InvoicePage — LEXIS record layout', () => {
+  it('titles a new invoice "Create invoice" and says line items come after the first save', () => {
+    renderPage();
+    expect(screen.getByRole('heading', { level: 1, name: 'Create invoice' })).toBeInTheDocument();
+    expect(h.setPageTitle).toHaveBeenCalledWith('Create invoice', 2);
+    expect(screen.getByText('The invoice is created when you save.')).toBeInTheDocument();
+    expect(screen.getByText('Line items can be added after that.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'No line items yet' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Back to/ })).not.toBeInTheDocument();
+  });
+
+  it('stacks the header in cards, each with its title and the required-fields legend while editable', async () => {
     await renderLoaded({ invStatus: 'DFT' });
-    expect(screen.getByLabelText('Submitted comment')).toBeEnabled();
+    const cardTitles = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
+    expect(cardTitles).toEqual(['Invoice', 'Parties', 'Log details', 'Comments', 'Line items']);
+    expect(screen.getAllByText('Required fields')).toHaveLength(3);
+    expect(screen.getByRole('heading', { level: 3, name: 'Submitting client' })).toBeInTheDocument();
+    expect(screen.queryByText('The invoice is created when you save.')).not.toBeInTheDocument();
+  });
+
+  it('titles a saved invoice with its saved number, not one being typed, and shows its status', async () => {
+    await renderLoaded({ invStatus: 'DFT' });
+    fireEvent.change(screen.getByLabelText(/Invoice number/), { target: { value: 'INV-002' } });
+    expect(screen.getByRole('heading', { level: 1, name: 'Invoice INV-001' })).toBeInTheDocument();
+    expect(h.setPageTitle).toHaveBeenLastCalledWith('Invoice INV-001', 2);
+    expect(screen.getByText('DFT').closest('.invoice-page__status-tag')).not.toBeNull();
+  });
+
+  it('links back to Invoice search when opened from the results', async () => {
+    h.locationState = { fromSearch: true };
+    await renderLoaded();
+    expect(screen.getByRole('link', { name: 'Back to Invoice search' })).toHaveAttribute('href', '/search');
+  });
+});
+
+describe('InvoicePage — unsaved changes', () => {
+  const leavingTo = (pathname: string) =>
+    h.shouldBlock({ currentLocation: { pathname: '/invoice/1' }, nextLocation: { pathname } });
+  const unload = () => {
+    const event = { preventDefault: vi.fn(), returnValue: undefined as unknown } as unknown as BeforeUnloadEvent;
+    h.beforeUnload(event);
+    return event.preventDefault as ReturnType<typeof vi.fn>;
+  };
+
+  beforeEach(() => {
+    // Each client lookup finds the number it was asked for, as the API does.
+    h.getClientsByNumber.mockImplementation(async (clientNumber: string) => [{ ...CLIENT, clientNumber }]);
+  });
+
+  it('lets a loaded invoice go untouched, even after its clients fill in their names', async () => {
+    await renderLoaded({ invStatus: 'DFT' });
+    expect(leavingTo('/search')).toBe(false);
+    expect(unload()).not.toHaveBeenCalled();
+  });
+
+  it('asks before leaving an edited header for another page, and before the browser unloads it', async () => {
+    await renderLoaded({ invStatus: 'DFT' });
+    fireEvent.change(screen.getByLabelText(/FOB/), { target: { value: 'NEW FOB' } });
+    expect(leavingTo('/search')).toBe(true);
+    expect(leavingTo('/invoice/1')).toBe(false);
+    expect(unload()).toHaveBeenCalled();
+    expect(await screen.findByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
+  it('counts a reviewer comment typed on a locked invoice as unsaved', async () => {
+    await renderLoaded({ invStatus: 'APP' });
+    fireEvent.change(screen.getByLabelText('Reviewer comment'), { target: { value: 'Reverting' } });
+    expect(leavingTo('/search')).toBe(true);
+  });
+
+  it('compares a new invoice with its defaults', () => {
+    renderPage();
+    expect(leavingTo('/search')).toBe(false);
+    const invoiceNumber = screen.getByRole('textbox', { name: /Invoice number$/i });
+    fireEvent.change(invoiceNumber, { target: { value: 'NEW-1' } });
+    expect(leavingTo('/search')).toBe(true);
+    fireEvent.change(invoiceNumber, { target: { value: '' } });
+    expect(leavingTo('/search')).toBe(false);
+  });
+
+  it("doesn't hold the page's own move to the invoice it just created", async () => {
+    h.invoiceQuery = { data: makeInvoice(), isLoading: false };
+    h.mutations.create.mutate.mockImplementation((_body: unknown, opts: { onSuccess?: (data: unknown) => void }) =>
+      opts.onSuccess?.(makeInvoice({ invID: 42 })),
+    );
+    renderPage();
+    expect(leavingTo('/invoice/42')).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(h.navigate).toHaveBeenCalledWith('/invoice/42', { replace: true, state: null });
+    expect(leavingTo('/invoice/42')).toBe(false);
+  });
+
+  // A page change made during Save is held without asking, as the side panels' prompt does.
+  const renderRerenderable = () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => (
+      <QueryClientProvider client={qc}>
+        <InvoicePage />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(tree());
+    return () => rerender(tree());
+  };
+
+  type MutateOpts = { onSuccess?: (data: unknown) => void; onError?: (err: unknown) => void };
+
+  // Edits FOB on a loaded draft and clicks Save, whose reply the test sends with the returned options.
+  const editAndSave = async () => {
+    let saveOpts: MutateOpts = {};
+    h.params.id = '1';
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT' }), isLoading: false };
+    h.mutations.update.mutate.mockImplementation((_vars: unknown, opts: MutateOpts) => {
+      saveOpts = opts;
+    });
+    const rerender = renderRerenderable();
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    fireEvent.change(screen.getByLabelText(/FOB/), { target: { value: 'NEW FOB' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    h.mutations.update.isPending = true;
+    rerender();
+    return { rerender, reply: () => saveOpts };
+  };
+
+  const leaveDuringSave = async () => {
+    const save = await editAndSave();
+    h.blocker.state = 'blocked';
+    save.rerender();
+    expect(screen.queryByText('Your changes will be lost.')).not.toBeInTheDocument();
+    return save;
+  };
+
+  it('holds a page change made during Save, then goes on once it is saved', async () => {
+    const { rerender } = await leaveDuringSave();
+    h.mutations.update.isPending = false;
+    rerender();
+    expect(h.blocker.proceed).toHaveBeenCalled();
+    expect(h.blocker.reset).not.toHaveBeenCalled();
+  });
+
+  it('stays on the page when the held Save fails, so its error is seen', async () => {
+    const { rerender, reply } = await leaveDuringSave();
+    h.mutations.update.isPending = false;
+    act(() => reply().onError?.(new Error('Save failed')));
+    rerender();
+    expect(h.blocker.reset).toHaveBeenCalled();
+    expect(h.blocker.proceed).not.toHaveBeenCalled();
+  });
+
+  it('holds a page change made during Submit, then goes on once it is submitted', async () => {
+    h.params.id = '1';
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT' }), isLoading: false };
+    const rerender = renderRerenderable();
+    await screen.findByRole('button', { name: 'Submit' }, { timeout: 5000 });
+    await userEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    h.mutations.submit.isPending = true;
+    h.blocker.state = 'blocked';
+    rerender();
+    expect(screen.queryByText('Your changes will be lost.')).not.toBeInTheDocument();
+    expect(document.querySelector('.invoice-page__cards')).toHaveAttribute('inert');
+    h.mutations.submit.isPending = false;
+    rerender();
+    expect(h.blocker.proceed).toHaveBeenCalled();
+  });
+
+  it('locks the header during Save, then shows what the server saved', async () => {
+    const { rerender } = await editAndSave();
+    expect(document.querySelector('.invoice-page__cards')).toHaveAttribute('inert');
+    h.mutations.update.isPending = false;
+    h.invoiceQuery = {
+      data: makeInvoice({ invStatus: 'DFT', fobCode: 'NEW FOB (SAVED)', version: 'v5' }),
+      isLoading: false,
+    };
+    rerender();
+    expect(document.querySelector('.invoice-page__cards')).not.toHaveAttribute('inert');
+    expect(screen.getByLabelText(/FOB/)).toHaveValue('NEW FOB (SAVED)');
+    expect(leavingTo('/search')).toBe(false);
+  });
+
+  it('keeps unsaved edits when the invoice reloads after a failed Save', async () => {
+    const { rerender, reply } = await editAndSave();
+    h.mutations.update.isPending = false;
+    act(() => reply().onError?.(new Error('Save failed')));
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT', version: 'v5' }), isLoading: false };
+    rerender();
+    expect(screen.getByLabelText(/FOB/)).toHaveValue('NEW FOB');
+    expect(leavingTo('/search')).toBe(true);
+  });
+
+  // A line save reloads the invoice. Legacy kept header edits across line changes (updateButtonStatus).
+  it('keeps header edits when the invoice reloads, and takes the server value for untouched fields', async () => {
+    h.params.id = '1';
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT' }), isLoading: false };
+    const rerender = renderRerenderable();
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    fireEvent.change(screen.getByLabelText(/FOB/), { target: { value: 'NEW FOB' } });
+    const lookups = h.getClientsByNumber.mock.calls.length;
+    h.invoiceQuery = {
+      data: makeInvoice({ invStatus: 'DFT', clientPrimarySortCode: 'CPS-NEW', version: 'v5' }),
+      isLoading: false,
+    };
+    rerender();
+    expect(screen.getByLabelText(/FOB/)).toHaveValue('NEW FOB');
+    expect(screen.getByLabelText('Client primary sort code')).toHaveValue('CPS-NEW');
+    expect(h.getClientsByNumber.mock.calls.length).toBe(lookups);
+    expect(leavingTo('/search')).toBe(true);
+  });
+
+  // Another location would move the whole submission to it on the next save.
+  it('keeps the stored location when the client lookup has no row for it', async () => {
+    h.getClientsByNumber.mockImplementation(async (clientNumber: string) => [
+      { ...CLIENT, clientNumber, clientLocnCode: '01', city: 'Nanaimo' },
+    ]);
+    await renderLoaded({ invStatus: 'DFT', submitterLocation: '00' });
+    expect(screen.getByLabelText(/^\* Location$/)).toHaveValue('00');
+    // The submitting client's city isn't known for a location the lookup doesn't have.
+    const [submittingCity] = screen.getAllByText('City', { selector: 'dt' });
+    expect(submittingCity.nextElementSibling).toHaveTextContent('Not provided');
+    expect(leavingTo('/search')).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(h.mutations.update.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ body: expect.objectContaining({ submitterLocation: '00' }) }),
+      expect.any(Object),
+    );
+  });
+
+  it('shows an other party without a client number by its stored name', async () => {
+    await renderLoaded({
+      invStatus: 'DFT',
+      otherClientNum: null,
+      otherClientLocation: '00',
+      otherClientName: 'COASTAL MILLS',
+    });
+    expect(readOnlyValue('Other party name')).toHaveTextContent('COASTAL MILLS');
+    expect(screen.queryByRole('combobox', { name: /Other party name/ })).not.toBeInTheDocument();
+  });
+
+  // Legacy disables the other party's fields when it was saved by name only (InvoiceBean.initPage).
+  it('shows an other party saved by name only as text', async () => {
+    await renderLoaded({
+      invStatus: 'DFT',
+      otherClientNum: null,
+      otherClientLocation: null,
+      otherClientName: 'COASTAL MILLS',
+    });
+    expect(readOnlyValue('Other party name')).toHaveTextContent('COASTAL MILLS');
+    expect(screen.queryByRole('combobox', { name: /Other party name/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /Submitting client name/ })).toBeInTheDocument();
+  });
+
+  it('lets a page change held for a create go where the user asked, not to the new invoice', async () => {
+    h.invoiceQuery = { data: makeInvoice(), isLoading: false };
+    let finishCreate = () => {};
+    h.mutations.create.mutate.mockImplementation((_body: unknown, opts: { onSuccess?: (data: unknown) => void }) => {
+      finishCreate = () => opts.onSuccess?.(makeInvoice({ invID: 42 }));
+    });
+    const rerender = renderRerenderable();
+    const save = screen.getByRole('button', { name: 'Save' });
+    await waitFor(() => expect(save).toBeEnabled(), { timeout: 5000 });
+    await userEvent.click(save);
+    h.mutations.create.isPending = true;
+    h.blocker.state = 'blocked';
+    rerender();
+    h.mutations.create.isPending = false;
+    act(() => finishCreate());
+    rerender();
+    expect(h.blocker.proceed).toHaveBeenCalled();
+    expect(h.navigate).not.toHaveBeenCalled();
   });
 });
 
@@ -389,17 +690,24 @@ describe('InvoicePage — button enablement by status', () => {
 
   it('REJ: header is locked (Save + fields disabled) but line items can still be added', async () => {
     await renderLoaded({ invStatus: 'REJ' });
-    expect(screen.getByDisplayValue('INV-001')).toBeDisabled(); // header field locked
+    // The locked header shows its values as text, not as disabled inputs.
+    expect(screen.queryByRole('textbox', { name: /Invoice number/ })).not.toBeInTheDocument();
+    expect(readOnlyValue('Invoice number')).toHaveTextContent('INV-001');
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     // Lines remain editable: "Add new item" is offered on a rejected invoice.
     expect(screen.getByRole('button', { name: 'Add new item' })).toBeInTheDocument();
   });
 
-  it('APP: every invoice information field is disabled except the reviewer comment', async () => {
-    await renderLoaded({ invStatus: 'APP' });
-    expect(screen.getByDisplayValue('INV-001')).toBeDisabled(); // invoice number
-    expect(screen.getByLabelText('Submitted comment')).toBeDisabled();
-    expect(screen.getByLabelText('Client primary sort code')).toBeDisabled();
+  it('APP: every invoice information field is read-only except the reviewer comment', async () => {
+    await renderLoaded({ invStatus: 'APP', submitComments: 'From the file', clientPrimarySortCode: 'CPS-1' });
+    expect(readOnlyValue('Invoice number')).toHaveTextContent('INV-001');
+    expect(readOnlyValue('Invoice type')).toHaveTextContent('Original');
+    expect(readOnlyValue('Maturity')).toHaveTextContent('Old growth');
+    expect(readOnlyValue('Boom numbers')).toHaveTextContent('BM001');
+    expect(readOnlyValue('Submitted comment')).toHaveTextContent('From the file');
+    expect(readOnlyValue('Client primary sort code')).toHaveTextContent('CPS-1');
+    expect(screen.queryByRole('textbox', { name: /Invoice number/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('* Required fields')).not.toBeInTheDocument();
     // The reviewer comment stays editable so the invoice can be unapproved.
     expect(screen.getByLabelText('Reviewer comment')).toBeEnabled();
   });
@@ -421,7 +729,7 @@ describe('InvoicePage — Data Entry', () => {
 
   it('omits the stored reviewer note when saving a manual draft', async () => {
     await renderLoaded({ invStatus: 'DFT', submissionNumber: null, reviewComments: 'Stored reviewer note' });
-    expect(screen.getByLabelText('Reviewer comment')).toHaveValue('Stored reviewer note');
+    expect(readOnlyValue('Reviewer comment')).toHaveTextContent('Stored reviewer note');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(h.mutations.update.mutate).toHaveBeenCalledWith(
       expect.objectContaining({ body: expect.objectContaining({ reviewComments: null }) }),
@@ -436,7 +744,8 @@ describe('InvoicePage — Data Entry', () => {
     expect(screen.getByRole('button', { name: 'Add new item' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Delete', exact: true })).toBeDisabled();
-    expect(screen.getByLabelText('Reviewer comment')).toBeDisabled();
+    expect(screen.queryByLabelText('Reviewer comment')).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /Invoice number/ })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Export table' })).not.toBeInTheDocument();
   });
 
@@ -445,7 +754,8 @@ describe('InvoicePage — Data Entry', () => {
     { invStatus: 'PRO', submissionNumber: null },
   ])('shows read-only invoice details for $invStatus and submission $submissionNumber', async (invoice) => {
     await renderLoaded(invoice);
-    expect(screen.getByDisplayValue('INV-001')).toBeDisabled();
+    expect(readOnlyValue('Invoice number')).toHaveTextContent('INV-001');
+    expect(screen.queryByRole('textbox', { name: /Invoice number/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Add new item' })).not.toBeInTheDocument();
@@ -456,6 +766,10 @@ describe('InvoicePage — permission gating (viewer)', () => {
   it('disables action buttons and hides "Add new item" without permissions', async () => {
     h.usePermission.mockReturnValue(false);
     await renderLoaded({ invStatus: 'DFT' });
+    // A header the user can't save reads as text, even in an editable status.
+    expect(readOnlyValue('Invoice number')).toHaveTextContent('INV-001');
+    // So does the reviewer comment: nothing this user can do would send it.
+    expect(screen.queryByLabelText('Reviewer comment')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Duplicate' })).toBeDisabled();
@@ -602,12 +916,6 @@ describe('InvoicePage — field length validation', () => {
     await renderLoaded({ invStatus: 'DFT' });
     fireEvent.change(screen.getByLabelText('Client primary sort code'), { target: { value: 'A'.repeat(101) } });
     expect(screen.getByText('Client primary sort code must be at most 100 characters.')).toBeInTheDocument();
-  });
-
-  it('shows an inline error when the submitted comment exceeds 4000 characters', async () => {
-    await renderLoaded({ invStatus: 'DFT' });
-    fireEvent.change(screen.getByLabelText('Submitted comment'), { target: { value: 'A'.repeat(4001) } });
-    expect(screen.getByText('Submitted comment must be at most 4000 characters.')).toBeInTheDocument();
   });
 });
 

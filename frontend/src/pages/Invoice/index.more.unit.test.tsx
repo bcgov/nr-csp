@@ -16,11 +16,20 @@ const h = vi.hoisted(() => {
   const makeMutation = () => ({
     mutate: vi.fn(),
     isPending: false,
+    isError: false,
     variables: undefined as unknown,
   });
   return {
     addNotification: vi.fn(),
     navigate: vi.fn(),
+    setPageTitle: vi.fn(),
+    locationState: null as unknown,
+    shouldBlock: (() => false) as (args: {
+      currentLocation: { pathname: string };
+      nextLocation: { pathname: string };
+    }) => boolean,
+    beforeUnload: (() => {}) as (event: BeforeUnloadEvent) => void,
+    blocker: { state: 'unblocked', reset: vi.fn(), proceed: vi.fn() },
     downloadBlob: vi.fn(),
     getClientsByNumber: vi.fn(),
     getClientsByName: vi.fn(),
@@ -50,10 +59,23 @@ const h = vi.hoisted(() => {
   };
 });
 
+// The unsaved-changes prompt registers its check with useBlocker; tests call `h.shouldBlock` directly.
 vi.mock('react-router', () => ({
   useParams: () => h.params,
   useNavigate: () => h.navigate,
-  useLocation: () => ({ pathname: '/invoice', search: '', state: null }),
+  useLocation: () => ({ pathname: '/invoice', search: '', state: h.locationState }),
+  useBlocker: (shouldBlock: typeof h.shouldBlock) => {
+    h.shouldBlock = shouldBlock;
+    return h.blocker;
+  },
+  useBeforeUnload: (onBeforeUnload: typeof h.beforeUnload) => {
+    h.beforeUnload = onBeforeUnload;
+  },
+  Link: ({ to, className, children }: { to: string; className?: string; children?: React.ReactNode }) => (
+    <a href={to} className={className}>
+      {children}
+    </a>
+  ),
 }));
 
 vi.mock('@/context/notification/useNotification', () => ({
@@ -78,8 +100,8 @@ vi.mock('@/services/search.service', () => ({
   getClientsByName: (...a: unknown[]) => h.getClientsByName(...a),
 }));
 
-vi.mock('@/components/core/PageTitle', () => ({
-  default: ({ children }: { children?: React.ReactNode }) => <div data-testid="page-title">{children}</div>,
+vi.mock('@/context/pageTitle/usePageTitle', () => ({
+  usePageTitle: () => ({ setPageTitle: h.setPageTitle }),
 }));
 
 vi.mock('@/services/lookup.service', () => ({
@@ -232,6 +254,8 @@ const iconButton = (scope: ParentNode, label: string): HTMLElement => {
 beforeEach(() => {
   vi.clearAllMocks();
   h.params.id = undefined;
+  h.locationState = null;
+  h.blocker = { state: 'unblocked', reset: vi.fn(), proceed: vi.fn() };
   h.invoiceQuery = { data: undefined, isLoading: false };
   h.usePermission.mockReturnValue(true);
   h.authUser = { username: 'keycloak-sub', idirUsername: 'TESTUSER', privileges: ['ADMIN'] };
@@ -242,6 +266,7 @@ beforeEach(() => {
   Object.values(h.mutations).forEach((m) => {
     m.mutate.mockReset();
     m.isPending = false;
+    m.isError = false;
     m.variables = undefined;
   });
 });

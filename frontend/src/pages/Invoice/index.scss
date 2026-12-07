@@ -1,133 +1,133 @@
 @use 'sass:color';
 @use '@carbon/react/scss/spacing' as *;
 @use '@carbon/react/scss/colors' as *;
+@use '@carbon/react/scss/type' as type;
 
 .invoice-page {
-  padding-top: $spacing-07;
-  padding-bottom: $spacing-07;
-  padding-left: $spacing-07;
-  padding-right: $spacing-07;
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  padding: $spacing-07;
 
-  // Kill Carbon's grid side padding so columns are flush with .invoice-page edges.
+  // Kill Carbon's grid side padding so the modals' field columns line up with their edges.
   .cds--css-grid {
     padding-left: 0 !important;
     padding-right: 0 !important;
   }
 
-  // `.title-container` (from PageTitle) is a flex row, so vertically centre the
-  // tag against the h1's line box. The container already supplies a column-gap,
-  // so no extra margin is needed. Carbon's Tag ships with intrinsic margins that
-  // need to be reset for true centring.
-  .page-title-col {
-    padding-bottom: $spacing-06;
+  // LEXIS puts the back link 1.5rem above the title.
+  .back-link + &__header {
+    margin-block-start: -0.5rem;
   }
 
-  &__error-col {
-    margin-top: $spacing-05;
+  &__subtitle {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.5rem;
   }
 
+  &__subtitle-item {
+    white-space: nowrap;
+  }
+
+  &__subtitle-separator {
+    margin-inline-start: 0.5rem;
+  }
+
+  // Notices span the page, as LEXIS's do.
+  &__context-notice,
+  &__notification,
   &__error {
-    max-width: 100%;
+    inline-size: 100%;
+    max-inline-size: none;
+    margin: 0;
   }
 
-  &__status-tag {
-    display: inline-flex;
-    align-items: center;
-    align-self: center;
-    line-height: 1;
-    margin-left: $spacing-05;
-    // Nudge down so the tag centres on the x-height of "Invoice" (the body of
-    // the "n") instead of the cap-height (the top of the "I").
-    transform: translateY(0.25rem);
-
-    .cds--tag {
-      margin: 0;
-    }
+  // LEXIS leads the notice with its point in bold.
+  &__context-notice .cds--inline-notification__title {
+    font-weight: 600;
   }
 
-  &__accordion {
-    margin-bottom: $spacing-07;
-
-    .cds--accordion__title {
-      font-weight: 600;
-      font-size: 1rem;
-    }
-
-    // Roomier header — more vertical breathing room around the title text
-    // and more left padding so the title pulls away from the box edge.
-    .cds--accordion__heading {
-      padding-top: $spacing-06;
-      padding-bottom: $spacing-06;
-      padding-left: $spacing-01;
-      padding-right: $spacing-06;
-    }
-
-    // Wrap each section in a definable box rather than relying on Carbon's
-    // default single top-border-per-item look.
-    .cds--accordion__item {
-      border: 1px solid var(--cds-border-subtle);
-      border-radius: 4px;
-      background-color: var(--cds-layer);
-      margin-bottom: $spacing-05;
-
-      &:last-child {
-        margin-bottom: 0;
-      }
-    }
-  }
-
-  &__section-grid {
-    row-gap: $spacing-05;
-  }
-
-  &__meta-col {
+  &__notifications {
     display: flex;
     flex-direction: column;
-    padding-bottom: $spacing-05;
+    gap: $spacing-05;
   }
 
-  &__meta-label {
-    display: block;
-    font-size: 0.75rem;
-    margin-bottom: $spacing-04;
+  &__cards {
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-06;
   }
 
-  &__meta-value {
-    display: block;
-    font-size: 0.875rem;
-  }
+  // LEXIS's record card: white with a soft shadow, a 2rem inset and a 2rem rhythm between its title,
+  // "* Required fields" and the fields. Menus inside it may overflow its edge.
+  &__card.cds--tile {
+    min-block-size: 0;
+    min-inline-size: 0;
+    padding: $spacing-07;
+    overflow: visible;
+    border-radius: 0.5rem;
+    background-color: var(--cds-layer-01);
+    box-shadow:
+      0 1px 3px rgb(0 0 0 / 8%),
+      0 1px 2px rgb(0 0 0 / 4%);
 
-  // Stack the page-level warning / error notifications with breathing room
-  // so consecutive ones don't read as a single block of text.
-  &__notification {
-    margin-bottom: $spacing-05;
+    > .detail-tile-title {
+      margin-block-end: $spacing-07;
+    }
 
-    &:last-child {
-      margin-bottom: 0;
+    > .required-fields-legend {
+      margin: 0 0 $spacing-07;
+    }
+
+    .cds--label {
+      margin-block-end: 0.25rem;
+      color: var(--cds-text-primary);
+      font-size: 0.875rem;
+      line-height: 1.125rem;
+      letter-spacing: 0.01rem;
+    }
+
+    .cds--text-area {
+      min-inline-size: 0;
     }
   }
 
-  // Push the next section (the accordion) away from the notification stack
-  // so the warnings/errors aren't visually glued to the form below.
-  &__notification-col {
-    margin-bottom: $spacing-06;
+  // A titled group inside a card, below a divider.
+  &__subsection {
+    margin-block-start: $spacing-07;
+    padding-block-start: $spacing-07;
+    border-block-start: 1px solid var(--cds-border-subtle-01);
   }
 
+  &__subsection-title {
+    margin: 0 0 $spacing-06;
+    color: var(--cds-text-primary);
+    @include type.type-style('heading-compact-02');
+    font-weight: 600;
+  }
+
+  &__skeleton-fields {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: $spacing-06;
+    margin-block-start: $spacing-07;
+  }
+
+  &__skeleton-input.cds--skeleton__placeholder {
+    inline-size: 100%;
+    block-size: 2.5rem;
+  }
+
+  // Field columns inside the line-item modals.
   &__field-col {
     padding-right: $spacing-05;
     padding-bottom: $spacing-05;
-
-    &--left {
-      padding-right: $spacing-05;
-    }
   }
 
   // The one-of-three source-document rule. Reads as quiet helper text until it is unmet, at which
   // point it carries the same colour as a Carbon field error so a disabled Save has a visible cause.
-  &__field-note-col {
-    margin-bottom: 0.5rem;
-  }
-
   &__field-note {
     margin: 0;
     font-size: 0.75rem;
@@ -137,33 +137,6 @@
     &--unmet {
       color: var(--cds-text-error);
     }
-  }
-
-  &__subsection-heading-col {
-    padding-bottom: $spacing-04;
-  }
-
-  &__subsection-heading {
-    font-size: 0.875rem;
-    font-weight: 600;
-    margin: 0;
-  }
-
-  // Date pickers / inputs must respect their column width — Carbon's defaults
-  // hard-code widths that bleed into adjacent columns.
-  .cds--date-picker-container,
-  .cds--date-picker--single,
-  .cds--date-picker-input__wrapper {
-    width: 100%;
-    min-width: unset !important;
-  }
-
-  .cds--date-picker__input {
-    width: 100% !important;
-  }
-
-  .cds--label {
-    display: block;
   }
 
   &__group-actions {
@@ -185,17 +158,6 @@
           fill: var(--cds-link-primary-hover) !important;
         }
       }
-    }
-  }
-
-  // Trim the accordion's default content padding for the Invoice group summary
-  // so the toolbar + table stretch wider — keep a small inset on each side to
-  // separate them from the accordion border. (Paired-zebra + --row-bg cascade
-  // are now built into ResultsTable's `expandable` variant.)
-  &__group-summary-section {
-    .cds--accordion__content {
-      padding-inline-start: $spacing-04;
-      padding-inline-end: $spacing-04;
     }
   }
 
@@ -274,9 +236,6 @@
     display: flex;
     flex-wrap: nowrap;
     gap: $spacing-05;
-    padding-top: $spacing-05;
-    padding-left: $spacing-07;
-    padding-right: $spacing-07;
     width: 100%;
   }
 
@@ -381,33 +340,40 @@
       }
     }
   }
+}
 
-  // Accordion clips its children's overflow by default — opt out so the
-  // ResultsTable's portal tooltips can float out of the accordion content.
-  // (Data-table-level overflow + tooltip z-index now live in ResultsTable.)
-  .cds--accordion__item--active .cds--accordion__content,
-  .cds--accordion__item[open] .cds--accordion__content {
-    overflow: visible;
+// On a phone the page and its cards keep LEXIS's 1rem inset, and the subtitle stacks.
+@media (max-width: 671px) {
+  .invoice-page {
+    padding: $spacing-05;
+
+    &__card.cds--tile {
+      padding: $spacing-05 $spacing-05 $spacing-06;
+    }
+
+    &__subtitle {
+      flex-direction: column;
+    }
+
+    &__subtitle-separator {
+      display: none;
+    }
   }
 }
 
-// Dark-theme overrides — use a *lighter* grey than the accordion surface so the
-// toolbar/header bars read as elevated chrome rather than blending in. The
-// accordion sections themselves match the page background so the cards blend
-// into the page rather than floating as separate tiles.
+// Dark-theme overrides. The group-summary toolbar uses a lighter grey than the card so it reads as
+// raised chrome. Fields sit below the card, on the page background, as in LEXIS.
 :root[data-carbon-theme='g90'] .invoice-page {
-  .invoice-page__accordion .cds--accordion__item {
-    background-color: var(--cds-background);
-  }
-
   .invoice-page__group-summary-toolbar .cds--table-toolbar {
     background-color: #6f6f6f;
   }
 }
 
 :root[data-carbon-theme='g100'] .invoice-page {
-  .invoice-page__accordion .cds--accordion__item {
-    background-color: var(--cds-background);
+  .invoice-page__card {
+    --cds-field: var(--cds-background);
+    --cds-field-01: var(--cds-background);
+    --cds-field-hover: var(--cds-layer-hover-01);
   }
 
   .invoice-page__group-summary-toolbar .cds--table-toolbar {

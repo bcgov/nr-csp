@@ -1,0 +1,26 @@
+@use '@carbon/react/scss/type' as type;
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  inline-size: fit-content;
+  padding: 0.25rem 0;
+  color: var(--cds-link-primary);
+  text-decoration: none;
+  @include type.type-style('body-02');
+
+  > svg {
+    fill: currentColor;
+  }
+
+  &:hover {
+    color: var(--cds-link-primary-hover);
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: 1px;
+  }
+}

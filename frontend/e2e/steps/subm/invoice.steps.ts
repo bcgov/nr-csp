@@ -62,11 +62,11 @@ Given('I am signed in to the Invoice screen as a CSP {word}', async ({ invoicePa
 });
 
 Given('I start a new invoice', async ({ invoicePage }) => {
-  // The blank form is the `/invoice` route with no id. Proving the page opened in the "New" state
+  // The blank form is the `/invoice` route with no id. Proving the page opened as a new invoice
   // FIRST is what makes the later "DFT" assertion meaningful — otherwise a stale loaded invoice
   // could satisfy it.
   await invoicePage.waitForFormReady();
-  await expect(invoicePage.statusTag).toHaveText('New');
+  await expect(invoicePage.pageTitle).toHaveText('Create invoice');
   expect(
     await invoicePage.currentInvoiceId(),
     'Expected the blank /invoice route, but the URL already carries an invoice id.',
@@ -184,7 +184,7 @@ Then('the Submission ID stays blank because the invoice is manual', async ({ inv
   // `InvoiceResponse.submissionNumber`, the BUSINESS submission number, which only an ESF
   // submission has — a manually-entered invoice has none and renders an em-dash. The surrogate
   // `csp_submission_id` the legacy field showed is an internal join key that is no longer exposed.
-  await expect(invoicePage.metaValue('Submission ID')).toHaveText('—');
+  await expect(invoicePage.subtitleValue('Submission ID')).toHaveText('—');
 });
 
 // ---------------------------------------------------------------------------
@@ -222,13 +222,13 @@ Then('the group summary shows one group for the added line item', async ({ invoi
 });
 
 Then('the invoice totals reflect the added line item', async ({ invoicePage }) => {
-  // Two independent renderings of the same totals: the header meta values (derived from the
+  // Two independent renderings of the same totals: the header total fields (derived from the
   // page's `lineItems` state) and the table's bold footer row (derived from the grouped rows).
   // Both must agree, which is what catches a grouping bug that leaves the header right and the
   // summary wrong.
-  await expect(invoicePage.metaValue('Total pieces')).toHaveText(singleLineItem.rendered.pieces);
-  await expect(invoicePage.metaValue('Total volume (m3)')).toHaveText(singleLineItem.rendered.volume);
-  await expect(invoicePage.metaValue('Total amount')).toHaveText(singleLineItem.rendered.amount);
+  await expect(invoicePage.fieldValue('Total pieces')).toHaveText(singleLineItem.rendered.pieces);
+  await expect(invoicePage.fieldValue('Total volume (m3)')).toHaveText(singleLineItem.rendered.volume);
+  await expect(invoicePage.fieldValue('Total amount')).toHaveText(singleLineItem.rendered.amount);
 
   const totals = await invoicePage.rowCells(invoicePage.invoiceTotalsRow);
   expect(totals, 'Invoice totals footer row').toContain(singleLineItem.rendered.pieces);

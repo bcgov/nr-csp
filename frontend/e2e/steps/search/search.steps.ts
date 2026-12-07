@@ -212,27 +212,29 @@ Then('the invoice header matches the record I picked', async ({ invoicePage, req
   // Read the expected number from the record rather than from a committed literal.
   const res = await request.get(`/api/invoices/${viewTargetInvoice.invoiceId}`);
   const { invNumber } = (await res.json()) as { invNumber: string };
-  await expect(invoicePage.invoiceNumberInput).toHaveValue(invNumber);
+  // An approved invoice's header is read-only, so the number is in the title and as text.
+  await expect(invoicePage.pageTitle).toHaveText(`Invoice ${invNumber}`);
+  await expect(invoicePage.fieldValue('Invoice number')).toHaveText(invNumber);
   // Manual invoice, so "Submission ID" is an em-dash — the same re-grounding as UC-SUBM-001
   // (the field shows the BUSINESS submission number, which only an ESF submission has).
-  await expect(invoicePage.metaValue('Submission ID')).toHaveText('—');
+  await expect(invoicePage.subtitleValue('Submission ID')).toHaveText('—');
 });
 
 Then('the invoice shows a Back route to the search results', async ({ invoicePage }) => {
-  // RE-GROUNDED from "the Back button is visible". This app has no Back button; arriving from
-  // search sets `state: { fromSearch: true }`, which adds an "Invoice search" breadcrumb. That
-  // breadcrumb only appears on that route, so asserting it also proves the navigation carried its
-  // state rather than the scenario having jumped straight to the URL.
-  await expect(invoicePage.breadcrumb('Invoice search')).toBeVisible();
+  // RE-GROUNDED from "the Back button is visible". Arriving from search sets
+  // `state: { fromSearch: true }`, which adds a "Back to Invoice search" link. That link only
+  // appears on that route, so asserting it also proves the navigation carried its state rather
+  // than the scenario having jumped straight to the URL.
+  await expect(invoicePage.backLink('Invoice search')).toBeVisible();
 });
 
 Then('the group summary and totals match the record', async ({ invoicePage }) => {
   await expect(invoicePage.groupSummaryTable).toBeVisible();
   await expect(invoicePage.groupRows).toHaveCount(viewTargetInvoice.groupCount);
 
-  await expect(invoicePage.metaValue('Total pieces')).toHaveText(viewTargetInvoice.rendered.pieces);
-  await expect(invoicePage.metaValue('Total volume (m3)')).toHaveText(viewTargetInvoice.rendered.volume);
-  await expect(invoicePage.metaValue('Total amount')).toHaveText(viewTargetInvoice.rendered.amount);
+  await expect(invoicePage.fieldValue('Total pieces')).toHaveText(viewTargetInvoice.rendered.pieces);
+  await expect(invoicePage.fieldValue('Total volume (m3)')).toHaveText(viewTargetInvoice.rendered.volume);
+  await expect(invoicePage.fieldValue('Total amount')).toHaveText(viewTargetInvoice.rendered.amount);
 
   // The bold footer row is derived from the grouped rows while the meta values come from the
   // page's line-item state — two independent renderings that must agree.

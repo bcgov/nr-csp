@@ -5,7 +5,7 @@
 # WHY ONE SCENARIO. UC-SRCH-002's Background is "I have performed a search and the results show a
 # non-NEW invoice" — it begins where UC-SRCH-001 ends. Running the search for real and clicking
 # through is the point: it also proves the link carries `state: { fromSearch: true }`, which is
-# what gives the invoice page its "Invoice search" breadcrumb.
+# what gives the invoice page its "Back to Invoice search" link.
 #
 # This also closes the gap logged as Coverage gap #3 in
 # features/inbox/uc-inbox-004-reject/defects.md — the Search -> invoice path had no coverage; the
@@ -28,9 +28,9 @@
 #               has ONE invoice screen for viewing and acting, so the buttons are present and
 #               gated by status. The scenario asserts they are DISABLED — stronger than absence,
 #               since it would catch an action being re-enabled on an approved record.
-#   * SPEC-002  There is no Back button. Arriving from search sets `fromSearch`, which adds an
-#               "Invoice search" breadcrumb; that is the route back, and asserting it also proves
-#               the navigation carried its state rather than the test jumping to the URL.
+#   * SPEC-002  Arriving from search sets `fromSearch`, which adds a "Back to Invoice search"
+#               link; that is the route back, and asserting it also proves the navigation carried
+#               its state rather than the test jumping to the URL.
 #   * SPEC-003  "Submission ID" is blank — the pinned record is a manual invoice, and that field
 #               shows the BUSINESS submission number, which only an ESF submission has.
 #

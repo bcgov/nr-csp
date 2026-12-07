@@ -31,6 +31,8 @@ logging in.
 
 3. Select **Search**.
 4. Select an invoice number to open the invoice. See [Invoices](04-invoices.md).
+5. Select **Back to Invoice search** above the invoice's title to return to
+   your results.
 
 ![Invoice search results](images/02-search.png)
 

@@ -1,0 +1,87 @@
+@use '@carbon/react/scss/type' as type;
+
+// LEXIS's RecordFieldGrid on a plain CSS grid: CSP's themes set Carbon's grid gutter to 0, so the
+// Carbon columns LEXIS uses would put fields edge to edge.
+.record-field-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.record-field-grid + .record-field-grid {
+  margin-block-start: 1.5rem;
+}
+
+.record-field-grid__row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.5rem;
+  // Validation text grows a field downwards; its row neighbours stay at the top.
+  align-items: start;
+}
+
+.record-field {
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.record-field--wide {
+  grid-column: span 2;
+}
+
+.record-field--full {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 1055px) {
+  .record-field-grid__row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .record-field--wide {
+    grid-column: span 1;
+  }
+}
+
+@media (max-width: 671px) {
+  .record-field-grid__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .record-field--wide {
+    grid-column: 1 / -1;
+  }
+}
+
+.detail-field-label {
+  margin: 0 0 0.25rem;
+  color: var(--cds-text-secondary);
+  @include type.type-style('label-02');
+}
+
+.detail-field-value {
+  max-inline-size: 100%;
+  margin: 0;
+  color: var(--cds-text-primary);
+  overflow-wrap: anywhere;
+  @include type.type-style('body-compact-02');
+}
+
+// A text area's value keeps its line breaks.
+.record-field--multiline .detail-field-value {
+  white-space: pre-wrap;
+}
+
+// Date pickers take their field's width instead of Carbon's fixed one.
+.record-field {
+  .cds--date-picker,
+  .cds--date-picker-container,
+  .cds--date-picker-input__wrapper,
+  .cds--date-picker-input__wrapper > span,
+  .cds--date-picker--single .cds--date-picker__input,
+  .cds--date-picker-input__wrapper input {
+    inline-size: 100%;
+    max-inline-size: 100%;
+    min-inline-size: 0;
+  }
+}

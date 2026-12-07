@@ -1,7 +1,18 @@
-import { Add, Checkmark, Download, Edit, Save, TrashCan } from '@carbon/icons-react';
 import {
-  Accordion,
-  AccordionItem,
+  Add,
+  Chat,
+  Checkmark,
+  Download,
+  Edit,
+  ListBulleted,
+  Partnership,
+  Receipt,
+  Save,
+  Tree,
+  TrashCan,
+  type CarbonIconType,
+} from '@carbon/icons-react';
+import {
   Button,
   ButtonSkeleton,
   Column,
@@ -18,13 +29,17 @@ import {
   TableToolbar,
   TableToolbarContent,
   TextInput,
+  Tile,
 } from '@carbon/react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { useLocation, useNavigate, useParams, type NavigateOptions } from 'react-router';
 
+import DetailBreadcrumb from '@/components/core/DetailBreadcrumb';
+import DetailCardTitle from '@/components/core/DetailCardTitle';
+import EmptyState from '@/components/core/EmptyState';
 import FormModal from '@/components/core/FormModal';
-import PageTitle from '@/components/core/PageTitle';
-import InvoiceDetailsTag from '@/components/core/Tags/InvoiceDetailsTag';
+import PageHeader from '@/components/core/PageHeader';
+import { RecordField, RecordFieldCell, RecordFieldGrid, RecordFieldRow } from '@/components/core/RecordFieldGrid';
 import InvoiceStatusTag from '@/components/core/Tags/InvoiceStatusTag';
 import ClientAutocomplete, { type ClientLocationResponse } from '@/components/Form/ClientAutocomplete';
 import ClientNumberAutocomplete from '@/components/Form/ClientNumberAutocomplete';
@@ -33,12 +48,14 @@ import EditableLineItemsTable, {
   type EditableLineItemDraft,
   type EditableLineItemRow,
 } from '@/components/Form/EditableLineItemsTable';
+import RequiredFieldsLegend from '@/components/Form/RequiredFieldsLegend';
 import RequiredLabel from '@/components/Form/RequiredLabel';
 import ResultsTable, { type ResultsTableColumn } from '@/components/Form/ResultsTable';
 import SingleSelect from '@/components/Form/SingleSelect';
 import TagInput from '@/components/Form/TagInput';
 import TextArea from '@/components/Form/TextArea';
 import { useNotification } from '@/context/notification/useNotification';
+import { useDiscardChangesPrompt } from '@/hooks/useDiscardChangesPrompt';
 import { ROUTES } from '@/routes/routePaths';
 import { useAuth } from '@/context/auth/useAuth';
 import { usePermission } from '@/context/auth/usePermission';
@@ -59,6 +76,7 @@ import {
 } from '@/context/auth/permissions';
 import {
   type CreateInvoiceRequest,
+  type InvoiceResponse,
   type LineItemRequest,
   type LineItemResponse,
   type ValidationMessageResponse,
@@ -155,6 +173,129 @@ const mergeWarnings = (
 
 const findByCode = (items: LookupItemResponse[], code: string | null | undefined): LookupItemResponse | null =>
   code ? (items.find((i) => i.code === code) ?? null) : null;
+
+const sortCodeLabel = (item: LookupItemResponse | null | undefined): string =>
+  item ? `${item.code} - ${item.description}` : '';
+
+/** The header fields the form holds and a save sends. */
+type InvoiceHeaderValues = {
+  invNumber: string;
+  invType: string;
+  invDate: string;
+  replaceInvNum: string[];
+  adjustInvNum: string[];
+  submittedBy: string;
+  submitterClientNum: string;
+  submitterLocation: string;
+  otherClientNum: string;
+  otherClientLocation: string;
+  otherClientName: string;
+  maturity: string;
+  fobCode: string;
+  primarySortCode: string;
+  clientPrimarySortCode: string;
+  boomNumbers: string[];
+  timberMarks: string[];
+  weighSlips: string[];
+  reviewComments: string;
+  submitComments: string;
+};
+
+const EMPTY_HEADER_VALUES: InvoiceHeaderValues = {
+  invNumber: '',
+  invType: '',
+  invDate: '',
+  replaceInvNum: [],
+  adjustInvNum: [],
+  submittedBy: '',
+  submitterClientNum: '',
+  submitterLocation: '',
+  otherClientNum: '',
+  otherClientLocation: '',
+  otherClientName: '',
+  maturity: '',
+  fobCode: '',
+  primarySortCode: '',
+  clientPrimarySortCode: '',
+  boomNumbers: [],
+  timberMarks: [],
+  weighSlips: [],
+  reviewComments: '',
+  submitComments: '',
+};
+
+// A new invoice starts at location 00 for both parties, and Old growth.
+const NEW_INVOICE_HEADER_VALUES: InvoiceHeaderValues = {
+  ...EMPTY_HEADER_VALUES,
+  submitterLocation: '00',
+  otherClientLocation: '00',
+  maturity: 'O',
+};
+
+const splitInvoiceNumbers = (value: string | null | undefined): string[] =>
+  value
+    ?.split(',')
+    .map((s) => s.trim())
+    .filter(Boolean) ?? [];
+
+const headerValuesFromInvoice = (invoice: InvoiceResponse): InvoiceHeaderValues => ({
+  invNumber: invoice.invNumber ?? '',
+  invType: invoice.invType ?? '',
+  invDate: invoice.invoiceDate ?? '',
+  replaceInvNum: splitInvoiceNumbers(invoice.replaceInvNum),
+  adjustInvNum: splitInvoiceNumbers(invoice.adjustInvNum),
+  submittedBy: invoice.submittedBy ?? '',
+  submitterClientNum: invoice.submitterClientNum ?? '',
+  submitterLocation: invoice.submitterLocation ?? '',
+  otherClientNum: invoice.otherClientNum ?? '',
+  otherClientLocation: invoice.otherClientLocation ?? '',
+  otherClientName: invoice.otherClientName ?? '',
+  maturity: invoice.maturity ?? '',
+  fobCode: invoice.fobCode ?? '',
+  primarySortCode: invoice.primarySortCode ?? '',
+  clientPrimarySortCode: invoice.clientPrimarySortCode ?? '',
+  boomNumbers: invoice.boomNumbers ?? [],
+  timberMarks: invoice.timberMarks ?? [],
+  weighSlips: invoice.weightSlips ?? [],
+  reviewComments: invoice.reviewComments ?? '',
+  submitComments: invoice.submitComments ?? '',
+});
+
+// A numbered other party's name comes from the client lookup and isn't saved, so it isn't a change.
+const sameHeaderValues = (left: InvoiceHeaderValues, right: InvoiceHeaderValues): boolean => {
+  const saved = (values: InvoiceHeaderValues) => ({
+    ...values,
+    otherClientName: values.otherClientNum ? '' : values.otherClientName,
+  });
+  return JSON.stringify(saved(left)) === JSON.stringify(saved(right));
+};
+
+// The form after the invoice is reloaded: a field changed since the last load or save keeps the change,
+// and the rest take the server's value. Legacy also kept header edits across line item changes.
+const keepHeaderEdits = (
+  current: InvoiceHeaderValues,
+  seeded: InvoiceHeaderValues,
+  server: InvoiceHeaderValues,
+): InvoiceHeaderValues =>
+  Object.fromEntries(
+    (Object.keys(server) as (keyof InvoiceHeaderValues)[]).map((field) => [
+      field,
+      JSON.stringify(current[field]) === JSON.stringify(seeded[field]) ? server[field] : current[field],
+    ]),
+  ) as InvoiceHeaderValues;
+
+// The lookup row for a stored client, keeping its stored location when the lookup has no row for that
+// location. Another location would move the whole submission to it on the next save.
+const storedClient = (
+  results: ClientLocationResponse[],
+  location: string | null | undefined,
+  city: string | null | undefined,
+  province: string | null | undefined,
+): ClientLocationResponse | null => {
+  const exact = results.find((r) => r.clientLocnCode === location);
+  if (exact || !results[0]) return exact ?? null;
+  return { ...results[0], clientLocnCode: location ?? '', city: city ?? '', province: province ?? '' };
+};
 
 // Maps a backend LineItemResponse into the row shape expected by EditableLineItemsTable.
 const toLineItemRow = (line: LineItemResponse): EditableLineItemRow => ({
@@ -329,12 +470,6 @@ export function InvoicePage() {
   const [replaceInvNum, setReplaceInvNum] = useState<string[]>([]);
   const [adjustInvNum, setAdjustInvNum] = useState<string[]>([]);
 
-  const breadCrumbs = [
-    ...(fromSearch ? [{ name: 'Invoice search', path: ROUTES.SEARCH }] : []),
-    { name: 'Invoice', path: '#' },
-    ...(invNumber ? [{ name: invNumber, path: '#' }] : []),
-  ];
-
   // Section 2 — Invoice address information
   const [submittedByCode, setSubmittedByCode] = useState('');
   const [submittingClientNumber, setSubmittingClientNumber] = useState('');
@@ -397,6 +532,35 @@ export function InvoicePage() {
 
   // Section 5 — Line items (the source of truth; group rows are derived)
   const [lineItems, setLineItems] = useState<LineItemResponse[]>([]);
+
+  const currentHeaderValues: InvoiceHeaderValues = {
+    invNumber,
+    invType: invTypeCode,
+    invDate,
+    replaceInvNum,
+    adjustInvNum,
+    submittedBy: submittedByCode,
+    submitterClientNum: submittingClientNumber,
+    submitterLocation: submittingClientLocation,
+    otherClientNum: otherClientNumber,
+    otherClientLocation,
+    otherClientName,
+    maturity: maturityCode,
+    fobCode: fobCodeValue,
+    primarySortCode: primarySortCodeValue,
+    clientPrimarySortCode,
+    boomNumbers,
+    timberMarks,
+    weighSlips,
+    reviewComments: reviewerComment,
+    submitComments: submitterComment,
+  };
+  // The header values the form was last loaded with or sent, which a reload compares against.
+  const seededHeaderRef = useRef<InvoiceHeaderValues | null>(null);
+  // Whether the last Save, Submit or status change failed, for the unsaved-changes prompt.
+  const [headerWriteFailed, setHeaderWriteFailed] = useState(false);
+  // The stored clients already looked up, so a reload doesn't undo a client the user changed.
+  const lookedUpClientsRef = useRef<{ submitter?: string; other?: string }>({});
 
   // Section 6 — Add New Line Item form
   const [newLineSecondarySort, setNewLineSecondarySort] = useState<LookupItemResponse | null>(null);
@@ -663,6 +827,10 @@ export function InvoicePage() {
   type DeleteConfirm = { title: string; message: string; onConfirm: () => void };
   const [deleteConfirm, setDeleteConfirm] = useState<DeleteConfirm | null>(null);
 
+  // Where the page itself goes after a create, duplicate or delete. Set before navigating, so the
+  // unsaved-changes prompt is off when it leaves; cleared once the invoice id changes.
+  const [appNavigation, setAppNavigation] = useState<{ to: string; options: NavigateOptions } | null>(null);
+
   // Disable Save/Submit while ANY field is showing a validation error: the
   // live structural checks, server-returned field errors, or the reviewer-comment check.
   const hasAnyFieldError = hasStructuralErrors || Object.keys(fieldErrors).length > 0 || reviewerCommentError !== '';
@@ -692,6 +860,29 @@ export function InvoicePage() {
   // The hydration effect below then re-fills the form once the new
   // invoice's GET resolves.
   // -----------------------------------------------------------------
+  const applyHeaderValues = (values: InvoiceHeaderValues) => {
+    setInvNumber(values.invNumber);
+    setInvTypeCode(values.invType);
+    setInvDate(values.invDate);
+    setReplaceInvNum(values.replaceInvNum);
+    setAdjustInvNum(values.adjustInvNum);
+    setSubmittedByCode(values.submittedBy);
+    setSubmittingClientNumber(values.submitterClientNum);
+    setSubmittingClientLocation(values.submitterLocation);
+    setOtherClientNumber(values.otherClientNum);
+    setOtherClientLocation(values.otherClientLocation);
+    setOtherClientName(values.otherClientName);
+    setMaturityCode(values.maturity);
+    setFobCodeValue(values.fobCode);
+    setPrimarySortCodeValue(values.primarySortCode);
+    setClientPrimarySortCode(values.clientPrimarySortCode);
+    setBoomNumbers(values.boomNumbers);
+    setTimberMarks(values.timberMarks);
+    setWeighSlips(values.weighSlips);
+    setReviewerComment(values.reviewComments);
+    setSubmitterComment(values.submitComments);
+  };
+
   const prevInvoiceIdRef = useRef<number | undefined>(invoiceId);
   useEffect(() => {
     // Gaining an id for the first time is the post-create redirect: the same invoice, now saved —
@@ -703,32 +894,13 @@ export function InvoicePage() {
     const isPostCreateRedirect = previousInvoiceId === undefined && invoiceId !== undefined;
     if (!isPostCreateRedirect) setSaveWarnings([]);
 
-    setInvNumber('');
-    setInvTypeCode('');
-    setInvDate('');
-    setReplaceInvNum([]);
-    setAdjustInvNum([]);
-    setSubmittedByCode('');
-    setSubmittingClientNumber('');
-    setSubmittingClientLocation(isExisting ? '' : '00');
-    setOtherClientNumber('');
-    setOtherClientLocation(isExisting ? '' : '00');
-    setOtherClientName('');
+    applyHeaderValues(isExisting ? EMPTY_HEADER_VALUES : NEW_INVOICE_HEADER_VALUES);
     setSubmittingClientCity('');
     setSubmittingClientProvState('');
     setOtherClientCity('');
     setOtherClientProvState('');
     setSubmittingClient(null);
     setOtherClient(null);
-    setMaturityCode(isExisting ? '' : 'O');
-    setFobCodeValue('');
-    setPrimarySortCodeValue('');
-    setBoomNumbers([]);
-    setTimberMarks([]);
-    setWeighSlips([]);
-    setClientPrimarySortCode('');
-    setReviewerComment('');
-    setSubmitterComment('');
     setLineItems([]);
     setNewLineSecondarySort(null);
     setNewLineSpecies(null);
@@ -750,6 +922,10 @@ export function InvoicePage() {
     setExpandedGroupIds(new Set());
     hasAutoExpandedGroupsRef.current = false;
     setInitialLoadComplete(false);
+    setAppNavigation(null);
+    seededHeaderRef.current = null;
+    setHeaderWriteFailed(false);
+    lookedUpClientsRef.current = {};
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoiceId]);
 
@@ -759,38 +935,14 @@ export function InvoicePage() {
   // -----------------------------------------------------------------
   useEffect(() => {
     if (!loadedInvoice) return;
-    setInvNumber(loadedInvoice.invNumber ?? '');
-    setInvTypeCode(loadedInvoice.invType ?? '');
-    setInvDate(loadedInvoice.invoiceDate ?? '');
-    setReplaceInvNum(
-      loadedInvoice.replaceInvNum
-        ?.split(',')
-        .map((s) => s.trim())
-        .filter(Boolean) ?? [],
-    );
-    setAdjustInvNum(
-      loadedInvoice.adjustInvNum
-        ?.split(',')
-        .map((s) => s.trim())
-        .filter(Boolean) ?? [],
-    );
-    setSubmittedByCode(loadedInvoice.submittedBy ?? '');
-    setSubmittingClientNumber(loadedInvoice.submitterClientNum ?? '');
-    setSubmittingClientLocation(loadedInvoice.submitterLocation ?? '');
-    setOtherClientNumber(loadedInvoice.otherClientNum ?? '');
-    setOtherClientLocation(loadedInvoice.otherClientLocation ?? '');
-    setOtherClientName(loadedInvoice.otherClientName ?? '');
-    setOtherClientCity(loadedInvoice.otherClientCity ?? '');
-    setOtherClientProvState(loadedInvoice.otherClientProvState ?? '');
-    setMaturityCode(loadedInvoice.maturity ?? '');
-    setFobCodeValue(loadedInvoice.fobCode ?? '');
-    setPrimarySortCodeValue(loadedInvoice.primarySortCode ?? '');
-    setClientPrimarySortCode(loadedInvoice.clientPrimarySortCode ?? '');
-    setBoomNumbers(loadedInvoice.boomNumbers ?? []);
-    setTimberMarks(loadedInvoice.timberMarks ?? []);
-    setWeighSlips(loadedInvoice.weightSlips ?? []);
-    setReviewerComment(loadedInvoice.reviewComments ?? '');
-    setSubmitterComment(loadedInvoice.submitComments ?? '');
+    const server = headerValuesFromInvoice(loadedInvoice);
+    const seeded = seededHeaderRef.current;
+    applyHeaderValues(seeded ? keepHeaderEdits(currentHeaderValues, seeded, server) : server);
+    if (!seeded || currentHeaderValues.otherClientNum === seeded.otherClientNum) {
+      setOtherClientCity(loadedInvoice.otherClientCity ?? '');
+      setOtherClientProvState(loadedInvoice.otherClientProvState ?? '');
+    }
+    seededHeaderRef.current = server;
     const loadedLines = loadedInvoice.lineItems ?? [];
     setLineItems(loadedLines);
     // On first load of this invoice, expand every line-item group. Guarded by a
@@ -818,30 +970,50 @@ export function InvoicePage() {
   useEffect(() => {
     if (!loadedInvoice) return;
     let cancelled = false;
-    const pickMatch = (results: ClientLocationResponse[], locn: string | null | undefined) =>
-      (locn && results.find((r) => r.clientLocnCode === locn)) || results[0] || null;
-    if (loadedInvoice.submitterClientNum) {
+    let submitterPending = false;
+    let otherPending = false;
+    const looked = lookedUpClientsRef.current;
+    const submitterKey = `${loadedInvoice.submitterClientNum}|${loadedInvoice.submitterLocation}`;
+    if (loadedInvoice.submitterClientNum && looked.submitter !== submitterKey) {
+      looked.submitter = submitterKey;
+      submitterPending = true;
       getClientsByNumber(loadedInvoice.submitterClientNum)
         .then((results) => {
+          submitterPending = false;
           if (cancelled) return;
-          const match = pickMatch(results, loadedInvoice.submitterLocation);
+          const match = storedClient(results, loadedInvoice.submitterLocation, null, null);
           if (match) handleSubmittingClientSelect(match);
         })
         .catch(() => {
-          /* swallow — combo box stays empty if lookup fails */
+          // The combo box stays empty if the lookup fails.
+          submitterPending = false;
         });
     }
-    if (loadedInvoice.otherClientNum) {
+    const otherKey = `${loadedInvoice.otherClientNum}|${loadedInvoice.otherClientLocation}`;
+    if (loadedInvoice.otherClientNum && looked.other !== otherKey) {
+      looked.other = otherKey;
+      otherPending = true;
       getClientsByNumber(loadedInvoice.otherClientNum)
         .then((results) => {
+          otherPending = false;
           if (cancelled) return;
-          const match = pickMatch(results, loadedInvoice.otherClientLocation);
+          const match = storedClient(
+            results,
+            loadedInvoice.otherClientLocation,
+            loadedInvoice.otherClientCity,
+            loadedInvoice.otherClientProvState,
+          );
           if (match) handleOtherClientSelect(match);
         })
-        .catch(() => {});
+        .catch(() => {
+          otherPending = false;
+        });
     }
     return () => {
       cancelled = true;
+      // A lookup cut short is asked again by the next run.
+      if (submitterPending) looked.submitter = undefined;
+      if (otherPending) looked.other = undefined;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadedInvoice]);
@@ -852,6 +1024,10 @@ export function InvoicePage() {
   // A manual invoice has no business submission number; an ESF invoice does.
   // (A brand-new invoice entered here is manual by definition.)
   const isManual = submissionNumber == null;
+  // An other party saved by name only (from an XML file, with no client number or location) shows its
+  // stored name and can't be changed, as in legacy.
+  const isOtherPartyParticipant =
+    !!loadedInvoice && (!loadedInvoice.otherClientNum?.trim() || !loadedInvoice.otherClientLocation?.trim());
 
   // Permission flags
   const canSavePerm = usePermission(INVOICE_DETAILS_SAVE);
@@ -877,6 +1053,12 @@ export function InvoicePage() {
   // Brand-new invoice (no id) is editable; existing invoice is editable
   // only after it has loaded and has an editable status.
   const canEdit = canChangeInvoice && (!isExisting || (!!loadedInvoice && EDITABLE_STATUSES.has(currentStatus)));
+  // A header this user can't save shows its values as text instead of disabled inputs.
+  const isHeaderEditable = canEdit && canSavePerm;
+  // The reviewer comment is editable for a user who can send it: with Save (not Data Entry) or with a
+  // decision. Legacy showed a Viewer a box that nothing could save.
+  const canEditReviewerComment =
+    (canSavePerm && !isDataEntryOnly) || canApprovePerm || canRejectPerm || canCancelPerm || canUnapprovePerm;
   const canChangeStatus = STATUS_CHANGEABLE.has(currentStatus);
   // Unapprove reverts an APPROVED invoice back to UNAPPROVED — only offered in APP.
   const canUnapprove = isExisting && currentStatus === 'APP';
@@ -920,6 +1102,8 @@ export function InvoicePage() {
     updateLineItemGroupMutation.isPending ||
     deleteLineItemGroupMutation.isPending;
   const savePending = createMutation.isPending || updateMutation.isPending;
+  // Save, Submit and status changes send the header; its fields are locked while one runs.
+  const headerWritePending = savePending || submitMutation.isPending || changeStatusMutation.isPending;
   const approvePending = statusInFlight === 'APP';
   const unapprovePending = statusInFlight === 'UNA';
   const cancelPending = statusInFlight === 'CAN';
@@ -952,6 +1136,32 @@ export function InvoicePage() {
   const enteredSubmittedBy = isExisting
     ? formatUsername(loadedInvoice?.entryUserID)
     : formatUsername(currentUser?.idirUsername ?? currentUser?.username);
+
+  // ------ Unsaved changes: leaving with header edits asks "Discard changes?", as in LEXIS ------
+  const savedHeaderValues = isExisting
+    ? loadedInvoice
+      ? headerValuesFromInvoice(loadedInvoice)
+      : null
+    : NEW_INVOICE_HEADER_VALUES;
+  const hasUnsavedHeaderChanges =
+    !isLoadingInvoice &&
+    !invoiceNotFound &&
+    savedHeaderValues !== null &&
+    !sameHeaderValues(currentHeaderValues, savedHeaderValues);
+  // A page change during a header write waits for it: a saved change goes on, a failed one stays to
+  // show its error.
+  const { discardPrompt, isHoldingNavigation } = useDiscardChangesPrompt({
+    hasChanges: hasUnsavedHeaderChanges && appNavigation === null,
+    isSaving: headerWritePending,
+    saveFailed: headerWriteFailed,
+    // Leaving unmounts the page, and another invoice's id resets the form.
+    discard: () => {},
+  });
+  // Declared after the prompt's hook, so its blocker already lets this move through. A page change
+  // held for the create goes where the user asked instead.
+  useEffect(() => {
+    if (appNavigation && !isHoldingNavigation) void navigate(appNavigation.to, appNavigation.options);
+  }, [appNavigation, isHoldingNavigation, navigate]);
 
   // ------ Add New Line Item validity ------
   const isAddLineItemValid =
@@ -1076,7 +1286,11 @@ export function InvoicePage() {
   );
 
   const applyServerErrors = (errors: ValidationMessageResponse[]) =>
-    routeServerErrors(errors, canEdit ? MESSAGE_KEY_TO_FIELD : REVIEWER_COMMENT_ONLY_FIELD_MAP, setFieldErrors);
+    routeServerErrors(
+      errors,
+      isHeaderEditable ? MESSAGE_KEY_TO_FIELD : REVIEWER_COMMENT_ONLY_FIELD_MAP,
+      setFieldErrors,
+    );
 
   // Variant for the POST/PATCH /line-items mutations — routes mapped keys to
   // the Add New Line Item form's inline state and unmapped keys to the banner.
@@ -1426,9 +1640,24 @@ export function InvoicePage() {
   // Action handlers — each runs the matching mutation and surfaces the
   // result via the notification context + per-field error mapping.
   // -----------------------------------------------------------------
+  // A header write's reply replaces what it sent. A status change sends only the reviewer comment, but
+  // its reply still replaces every field: other unsaved changes are lost, as the manual says. A failure
+  // restores the earlier baseline, so the edits stay unsaved.
+  const beginHeaderWrite = () => {
+    const previous = seededHeaderRef.current;
+    const sent = currentHeaderValues;
+    seededHeaderRef.current = sent;
+    setHeaderWriteFailed(false);
+    return () => {
+      if (seededHeaderRef.current === sent) seededHeaderRef.current = previous;
+      setHeaderWriteFailed(true);
+    };
+  };
+
   const handleSave = () => {
     clearErrors();
     const body = buildRequestBody();
+    const failHeaderWrite = beginHeaderWrite();
     if (isExisting && invoiceId) {
       if (!loadedInvoice) return;
       const expectedVersion = loadedInvoice.version;
@@ -1440,7 +1669,10 @@ export function InvoicePage() {
             setSaveWarnings(data.warnings ?? []);
             addNotification({ kind: 'success', title: `Invoice '${data.invNumber}' saved.` });
           },
-          onError: (err) => handleMutationError(err, 'Failed to save invoice.'),
+          onError: (err) => {
+            failHeaderWrite();
+            handleMutationError(err, 'Failed to save invoice.');
+          },
         },
       );
     } else {
@@ -1450,11 +1682,12 @@ export function InvoicePage() {
           setSaveWarnings(data.warnings ?? []);
           addNotification({ kind: 'success', title: `Invoice '${data.invNumber}' created.` });
           // Switch the URL to edit mode so subsequent saves PUT instead of POST.
-          // `void`: react-router's `navigate` returns a Promise and nothing here waits on
-          // it — starting the transition is the whole job.
-          void navigate(`/invoice/${data.invID}`, { replace: true, state: location.state });
+          setAppNavigation({ to: `/invoice/${data.invID}`, options: { replace: true, state: location.state } });
         },
-        onError: (err) => handleMutationError(err, 'Failed to create invoice.'),
+        onError: (err) => {
+          failHeaderWrite();
+          handleMutationError(err, 'Failed to create invoice.');
+        },
       });
     }
   };
@@ -1466,6 +1699,7 @@ export function InvoicePage() {
     }
     clearErrors();
     const expectedVersion = loadedInvoice.version;
+    const failHeaderWrite = beginHeaderWrite();
     submitMutation.mutate(
       { id: invoiceId, expectedVersion, body: buildRequestBody() },
       {
@@ -1474,7 +1708,10 @@ export function InvoicePage() {
           setWarnings(data.warnings ?? []);
           addNotification({ kind: 'success', title: `Invoice '${data.invNumber}' submitted.` });
         },
-        onError: (err) => handleMutationError(err, 'Failed to submit invoice.'),
+        onError: (err) => {
+          failHeaderWrite();
+          handleMutationError(err, 'Failed to submit invoice.');
+        },
       },
     );
   };
@@ -1488,6 +1725,7 @@ export function InvoicePage() {
     setReviewerCommentError('');
     clearErrors();
     const expectedVersion = loadedInvoice.version;
+    const failHeaderWrite = beginHeaderWrite();
     changeStatusMutation.mutate(
       {
         id: invoiceId,
@@ -1508,7 +1746,10 @@ export function InvoicePage() {
                   : 'unapproved';
           addNotification({ kind: 'success', title: `Invoice '${data.invNumber}' ${verb}.` });
         },
-        onError: (err) => handleMutationError(err, 'Failed to change invoice status.'),
+        onError: (err) => {
+          failHeaderWrite();
+          handleMutationError(err, 'Failed to change invoice status.');
+        },
       },
     );
   };
@@ -1526,7 +1767,7 @@ export function InvoicePage() {
     duplicateMutation.mutate(invoiceId, {
       onSuccess: (data) => {
         addNotification({ kind: 'success', title: `Invoice '${data.invNumber}' duplicated.` });
-        void navigate(`/invoice/${data.invID}`, { replace: false });
+        setAppNavigation({ to: `/invoice/${data.invID}`, options: { replace: false } });
       },
       onError: (err) => handleMutationError(err, 'Failed to duplicate invoice.'),
     });
@@ -1541,7 +1782,7 @@ export function InvoicePage() {
           // Navigate to the base "new invoice" screen.
           setDeleteConfirm(null);
           addNotification({ kind: 'success', title: 'Invoice deleted.' });
-          void navigate('/invoice', { replace: true });
+          setAppNavigation({ to: '/invoice', options: { replace: true } });
         },
         onError: (err) => {
           setDeleteConfirm(null);
@@ -1767,93 +2008,105 @@ export function InvoicePage() {
   const handleExportCsv = () => handleExport('csv');
   const handleExportPdf = () => handleExport('pdf');
 
+  const pageTitle =
+    !isExisting && !hasInvalidId ? 'Create invoice' : loadedInvoice ? `Invoice ${loadedInvoice.invNumber}` : 'Invoice';
+  const showForm = !invoiceNotFound && !isLoadingInvoice;
+  const otherPartyRole =
+    submittedByCode === 'Buyer' ? 'Seller' : submittedByCode === 'Seller' ? 'Buyer' : 'Seller or Buyer';
+
   return (
     <div className="invoice-page">
-      <Grid>
-        <PageTitle title="Invoice" breadCrumbs={breadCrumbs}>
-          <span className="invoice-page__status-tag">
-            {/* Hide the status icon entirely while the page is loading or when
-                the requested invoice can't be found. */}
-            {!isLoadingInvoice &&
-              !invoiceNotFound &&
-              (isExisting && loadedInvoice ? (
-                <InvoiceStatusTag status={loadedInvoice.invStatus} />
-              ) : (
-                <InvoiceDetailsTag label="New" />
-              ))}
-          </span>
-        </PageTitle>
+      {fromSearch ? <DetailBreadcrumb label="Invoice search" to={ROUTES.SEARCH} /> : null}
 
-        {/* Page-level warning + error notifications — hidden until the page
-            has finished loading. */}
-        {!isLoadingInvoice && displayedWarnings.length > 0 ? (
-          <Column sm={4} md={8} lg={16} className="invoice-page__notification-col">
-            {displayedWarnings.map((w, i) => (
-              <InlineNotification
-                key={`warn-${i}-${w.messageKey}`}
-                className="invoice-page__notification"
-                kind="warning"
-                title={relabel(w.message || w.messageKey)}
-                lowContrast
-                // Dismiss from BOTH sources by identity rather than by index: the rendered list is
-                // a merge, so an index into it means nothing to either underlying state, and a
-                // record warning removed by index would come straight back on the next refetch.
-                onClose={() => dismissWarning(w)}
-              />
-            ))}
-          </Column>
-        ) : null}
-        {!isLoadingInvoice && pageErrors.length > 0 ? (
-          <Column sm={4} md={8} lg={16} className="invoice-page__notification-col">
-            {pageErrors.map((err, i) => (
-              <InlineNotification
-                key={`err-${i}-${err.messageKey}`}
-                className="invoice-page__notification"
-                kind="error"
-                title="Validation error"
-                subtitle={relabel(err.message || err.messageKey)}
-                lowContrast
-                onClose={() => setPageErrors((prev) => prev.filter((_e, idx) => idx !== i))}
-              />
-            ))}
-          </Column>
-        ) : null}
+      <PageHeader
+        className="invoice-page__header"
+        title={pageTitle}
+        status={
+          showForm && loadedInvoice ? (
+            <span className="invoice-page__status-tag">
+              <InvoiceStatusTag status={loadedInvoice.invStatus} />
+            </span>
+          ) : undefined
+        }
+        subtitle={
+          showForm ? (
+            <InvoiceHeaderSubtitle
+              items={[
+                ['Submission ID', submissionNumber == null ? '' : String(submissionNumber)],
+                ['Entered/Submitted by', enteredSubmittedBy],
+                ['Date entered/received', dateInvoiceReceived],
+              ]}
+            />
+          ) : undefined
+        }
+      />
 
-        <Column sm={4} md={8} lg={16}>
-          {invoiceNotFound && (
-            <div className="invoice-page__error-col">
-              <InlineNotification
-                className="invoice-page__error"
-                kind="error"
-                title="Invoice not found"
-                subtitle={invoiceNotFoundMessage ?? ''}
-                lowContrast
-                hideCloseButton
-              />
-            </div>
-          )}
-          {!invoiceNotFound && isLoadingInvoice && <InvoiceFormSkeleton />}
-          {!invoiceNotFound && !isLoadingInvoice && (
-            <Accordion className="invoice-page__accordion" align="end">
-              {/* ------------------------------------------------- */}
-              {/* Section 1 — Invoice details                       */}
-              {/* ------------------------------------------------- */}
-              <AccordionItem title="Invoice details" open>
-                <Grid className="invoice-page__section-grid" condensed>
-                  <Column sm={4} md={3} lg={5} className="invoice-page__meta-col">
-                    <span className="invoice-page__meta-label">Date entered/received</span>
-                    <span className="invoice-page__meta-value">{dateInvoiceReceived || '—'}</span>
-                  </Column>
-                  <Column sm={4} md={3} lg={6} className="invoice-page__meta-col">
-                    <span className="invoice-page__meta-label">Entered/Submitted by</span>
-                    <span className="invoice-page__meta-value">{enteredSubmittedBy || '—'}</span>
-                  </Column>
-                  <Column sm={4} md={2} lg={5} className="invoice-page__meta-col">
-                    <span className="invoice-page__meta-label">Submission ID</span>
-                    <span className="invoice-page__meta-value">{submissionNumber ?? '—'}</span>
-                  </Column>
+      {showForm && !isExisting ? (
+        <InlineNotification
+          className="invoice-page__context-notice"
+          kind="info"
+          lowContrast
+          hideCloseButton
+          title="The invoice is created when you save."
+          subtitle="Line items can be added after that."
+        />
+      ) : null}
 
-                  <Column sm={4} md={8} lg={16} className="invoice-page__field-col">
+      {/* Page-level warning + error notifications, once the page has loaded. */}
+      {showForm && (displayedWarnings.length > 0 || pageErrors.length > 0) ? (
+        <div className="invoice-page__notifications">
+          {displayedWarnings.map((w, i) => (
+            <InlineNotification
+              key={`warn-${i}-${w.messageKey}`}
+              className="invoice-page__notification"
+              kind="warning"
+              title={relabel(w.message || w.messageKey)}
+              lowContrast
+              // Dismiss from BOTH sources by identity rather than by index: the rendered list is
+              // a merge, so an index into it means nothing to either underlying state, and a
+              // record warning removed by index would come straight back on the next refetch.
+              onClose={() => dismissWarning(w)}
+            />
+          ))}
+          {pageErrors.map((err, i) => (
+            <InlineNotification
+              key={`err-${i}-${err.messageKey}`}
+              className="invoice-page__notification"
+              kind="error"
+              title="Validation error"
+              subtitle={relabel(err.message || err.messageKey)}
+              lowContrast
+              onClose={() => setPageErrors((prev) => prev.filter((_e, idx) => idx !== i))}
+            />
+          ))}
+        </div>
+      ) : null}
+
+      {invoiceNotFound ? (
+        <InlineNotification
+          className="invoice-page__error"
+          kind="error"
+          title="Invoice not found"
+          subtitle={invoiceNotFoundMessage ?? ''}
+          lowContrast
+          hideCloseButton
+        />
+      ) : null}
+      {!invoiceNotFound && isLoadingInvoice ? <InvoiceFormSkeleton /> : null}
+
+      {showForm ? (
+        <div
+          className="invoice-page__cards"
+          inert={headerWritePending || undefined}
+          aria-busy={headerWritePending || undefined}
+        >
+          <InvoiceCard icon={Receipt} title="Invoice" showRequiredLegend={isHeaderEditable}>
+            <RecordFieldGrid editing={isHeaderEditable}>
+              <RecordFieldRow>
+                <RecordField
+                  label="Invoice number"
+                  value={invNumber}
+                  edit={
                     <TextInput
                       id="inv-number"
                       labelText={<RequiredLabel>Invoice number</RequiredLabel>}
@@ -1861,11 +2114,13 @@ export function InvoicePage() {
                       onChange={(e) => setInvNumber(e.target.value.toUpperCase())}
                       invalid={!!displayFieldErrors.invNumber}
                       invalidText={displayFieldErrors.invNumber}
-                      disabled={!canEdit}
                     />
-                  </Column>
-
-                  <Column sm={4} md={8} lg={16} className="invoice-page__field-col">
+                  }
+                />
+                <RecordField
+                  label="Invoice type"
+                  value={lookupDescription(findByCode(invoiceTypeItems, invTypeCode)) || invTypeCode}
+                  edit={
                     <SingleSelect
                       id="inv-type"
                       titleText={<RequiredLabel>Invoice type</RequiredLabel>}
@@ -1875,11 +2130,13 @@ export function InvoicePage() {
                       onChange={({ selectedItem }) => setInvTypeCode(selectedItem?.code ?? '')}
                       invalid={!!displayFieldErrors.invType}
                       invalidText={displayFieldErrors.invType}
-                      disabled={!canEdit}
                     />
-                  </Column>
-
-                  <Column sm={4} md={8} lg={16} className="invoice-page__field-col">
+                  }
+                />
+                <RecordField
+                  label="Invoice date"
+                  value={invDate}
+                  edit={
                     <DateInput
                       id="inv-date"
                       labelText={<RequiredLabel>Invoice date</RequiredLabel>}
@@ -1890,11 +2147,16 @@ export function InvoicePage() {
                       }}
                       invalid={!!displayFieldErrors.invDate}
                       invalidText={displayFieldErrors.invDate}
-                      disabled={!canEdit}
                     />
-                  </Column>
-
-                  <Column sm={4} md={4} lg={8} className="invoice-page__field-col invoice-page__field-col--left">
+                  }
+                />
+              </RecordFieldRow>
+              <RecordFieldRow>
+                <RecordField
+                  span="wide"
+                  label="Replaces invoice number(s)"
+                  value={replaceInvNum.join(', ')}
+                  edit={
                     <TagInput
                       id="replace-inv-num"
                       labelText="Replaces invoice number(s)"
@@ -1902,12 +2164,16 @@ export function InvoicePage() {
                       onChange={setReplaceInvNum}
                       invalid={!!displayFieldErrors.replaceInvNum}
                       invalidText={displayFieldErrors.replaceInvNum}
-                      disabled={!canEdit}
                       maxTags={5}
                       uppercase
                     />
-                  </Column>
-                  <Column sm={4} md={4} lg={8} className="invoice-page__field-col">
+                  }
+                />
+                <RecordField
+                  span="wide"
+                  label="Adjusts invoice numbers(s)"
+                  value={adjustInvNum.join(', ')}
+                  edit={
                     <TagInput
                       id="adjust-inv-num"
                       labelText="Adjusts invoice numbers(s)"
@@ -1915,20 +2181,22 @@ export function InvoicePage() {
                       onChange={setAdjustInvNum}
                       invalid={!!displayFieldErrors.adjustInvNum}
                       invalidText={displayFieldErrors.adjustInvNum}
-                      disabled={!canEdit}
                       maxTags={5}
                       uppercase
                     />
-                  </Column>
-                </Grid>
-              </AccordionItem>
+                  }
+                />
+              </RecordFieldRow>
+            </RecordFieldGrid>
+          </InvoiceCard>
 
-              {/* ------------------------------------------------- */}
-              {/* Section 2 — Invoice address information           */}
-              {/* ------------------------------------------------- */}
-              <AccordionItem title="Invoice address information" open>
-                <Grid className="invoice-page__section-grid" condensed>
-                  <Column sm={4} md={8} lg={16} className="invoice-page__field-col">
+          <InvoiceCard icon={Partnership} title="Parties" showRequiredLegend={isHeaderEditable}>
+            <RecordFieldGrid editing={isHeaderEditable}>
+              <RecordFieldRow>
+                <RecordField
+                  label="Submitted by"
+                  value={submittedByCode}
+                  edit={
                     <SingleSelect
                       id="submitted-by"
                       titleText={<RequiredLabel>Submitted by</RequiredLabel>}
@@ -1938,114 +2206,124 @@ export function InvoicePage() {
                       onChange={({ selectedItem }) => setSubmittedByCode(selectedItem?.code ?? '')}
                       invalid={!!displayFieldErrors.submittedBy}
                       invalidText={displayFieldErrors.submittedBy}
-                      disabled={!canEdit}
                     />
-                  </Column>
+                  }
+                />
+              </RecordFieldRow>
+            </RecordFieldGrid>
 
-                  <Column sm={4} md={8} lg={16} className="invoice-page__field-col">
-                    <ClientAutocomplete
-                      id="submitting-client-name"
-                      titleText={<RequiredLabel>Submitting client name</RequiredLabel>}
-                      size="md"
-                      selectedClient={submittingClient}
-                      onSelect={handleSubmittingClientSelect}
-                      disabled={!canEdit}
-                    />
-                  </Column>
+            <InvoiceCardSubsection title="Submitting client">
+              <RecordFieldGrid editing={isHeaderEditable}>
+                <RecordFieldRow>
+                  <RecordField
+                    span="wide"
+                    label="Submitting client name"
+                    value={submittingClient?.clientName}
+                    edit={
+                      <ClientAutocomplete
+                        id="submitting-client-name"
+                        titleText={<RequiredLabel>Submitting client name</RequiredLabel>}
+                        size="md"
+                        selectedClient={submittingClient}
+                        onSelect={handleSubmittingClientSelect}
+                      />
+                    }
+                  />
+                  <RecordField
+                    label="Submitting client number"
+                    value={submittingClientNumber}
+                    edit={
+                      <ClientNumberAutocomplete
+                        id="submitting-client-number"
+                        titleText={<RequiredLabel>Submitting client number</RequiredLabel>}
+                        size="md"
+                        selectedClient={submittingClient}
+                        onSelect={handleSubmittingClientSelect}
+                      />
+                    }
+                  />
+                  <RecordField
+                    label="Location"
+                    value={submittingClientLocation}
+                    edit={
+                      <TextInput
+                        id="submitting-client-location"
+                        labelText={<RequiredLabel>Location</RequiredLabel>}
+                        value={submittingClientLocation}
+                        onChange={(e) => setSubmittingClientLocation(e.target.value)}
+                        invalid={!!displayFieldErrors.submittingClientLocation}
+                        invalidText={displayFieldErrors.submittingClientLocation}
+                      />
+                    }
+                  />
+                </RecordFieldRow>
+                <RecordFieldRow>
+                  <RecordField label="City" value={submittingClientCity} />
+                  <RecordField label="Prov/State" value={submittingClientProvState} />
+                </RecordFieldRow>
+              </RecordFieldGrid>
+            </InvoiceCardSubsection>
 
-                  <Column sm={4} md={4} lg={8} className="invoice-page__field-col invoice-page__field-col--left">
-                    <ClientNumberAutocomplete
-                      id="submitting-client-number"
-                      titleText={<RequiredLabel>Submitting client number</RequiredLabel>}
-                      size="md"
-                      selectedClient={submittingClient}
-                      onSelect={handleSubmittingClientSelect}
-                      disabled={!canEdit}
-                    />
-                  </Column>
-                  <Column sm={4} md={4} lg={8} className="invoice-page__field-col">
-                    <TextInput
-                      id="submitting-client-location"
-                      labelText={<RequiredLabel>Location</RequiredLabel>}
-                      value={submittingClientLocation}
-                      onChange={(e) => setSubmittingClientLocation(e.target.value)}
-                      invalid={!!displayFieldErrors.submittingClientLocation}
-                      invalidText={displayFieldErrors.submittingClientLocation}
-                      disabled={!canEdit}
-                    />
-                  </Column>
+            <InvoiceCardSubsection title={`Other party (${otherPartyRole})`}>
+              <RecordFieldGrid editing={isHeaderEditable && !isOtherPartyParticipant}>
+                <RecordFieldRow>
+                  <RecordField
+                    span="wide"
+                    label="Other party name"
+                    value={otherClientName}
+                    edit={
+                      <ClientAutocomplete
+                        id="other-client-name"
+                        titleText={<RequiredLabel>Other party name</RequiredLabel>}
+                        size="md"
+                        selectedClient={otherClient}
+                        onSelect={handleOtherClientSelect}
+                      />
+                    }
+                  />
+                  <RecordField
+                    label="Other party client number"
+                    value={otherClientNumber}
+                    edit={
+                      <ClientNumberAutocomplete
+                        id="other-client-number"
+                        titleText={<RequiredLabel>Other party client number</RequiredLabel>}
+                        size="md"
+                        selectedClient={otherClient}
+                        onSelect={handleOtherClientSelect}
+                      />
+                    }
+                  />
+                  <RecordField
+                    label="Location"
+                    value={otherClientLocation}
+                    edit={
+                      <TextInput
+                        id="other-client-location"
+                        labelText="Location"
+                        value={otherClientLocation}
+                        onChange={(e) => setOtherClientLocation(e.target.value)}
+                        invalid={!!displayFieldErrors.otherClientLocation}
+                        invalidText={displayFieldErrors.otherClientLocation}
+                      />
+                    }
+                  />
+                </RecordFieldRow>
+                <RecordFieldRow>
+                  <RecordField label="City" value={otherClientCity} />
+                  <RecordField label="Prov/State" value={otherClientProvState} />
+                </RecordFieldRow>
+              </RecordFieldGrid>
+            </InvoiceCardSubsection>
+          </InvoiceCard>
 
-                  <Column sm={4} md={4} lg={8} className="invoice-page__meta-col">
-                    <span className="invoice-page__meta-label">City</span>
-                    <span className="invoice-page__meta-value">{submittingClientCity || '—'}</span>
-                  </Column>
-                  <Column sm={4} md={4} lg={8} className="invoice-page__meta-col">
-                    <span className="invoice-page__meta-label">Prov/State</span>
-                    <span className="invoice-page__meta-value">{submittingClientProvState || '—'}</span>
-                  </Column>
-
-                  <Column sm={4} md={8} lg={16} className="invoice-page__subsection-heading-col">
-                    <h3 className="invoice-page__subsection-heading">
-                      Other party (
-                      {submittedByCode === 'Buyer'
-                        ? 'Seller'
-                        : submittedByCode === 'Seller'
-                          ? 'Buyer'
-                          : 'Seller or Buyer'}
-                      )
-                    </h3>
-                  </Column>
-
-                  <Column sm={4} md={8} lg={16} className="invoice-page__field-col">
-                    <ClientAutocomplete
-                      id="other-client-name"
-                      titleText={<RequiredLabel>Other party name</RequiredLabel>}
-                      size="md"
-                      selectedClient={otherClient}
-                      onSelect={handleOtherClientSelect}
-                      disabled={!canEdit}
-                    />
-                  </Column>
-
-                  <Column sm={4} md={4} lg={8} className="invoice-page__field-col invoice-page__field-col--left">
-                    <ClientNumberAutocomplete
-                      id="other-client-number"
-                      titleText={<RequiredLabel>Other party client number</RequiredLabel>}
-                      size="md"
-                      selectedClient={otherClient}
-                      onSelect={handleOtherClientSelect}
-                      disabled={!canEdit}
-                    />
-                  </Column>
-                  <Column sm={4} md={4} lg={8} className="invoice-page__field-col">
-                    <TextInput
-                      id="other-client-location"
-                      labelText="Location"
-                      value={otherClientLocation}
-                      onChange={(e) => setOtherClientLocation(e.target.value)}
-                      invalid={!!displayFieldErrors.otherClientLocation}
-                      invalidText={displayFieldErrors.otherClientLocation}
-                      disabled={!canEdit}
-                    />
-                  </Column>
-
-                  <Column sm={4} md={4} lg={8} className="invoice-page__meta-col">
-                    <span className="invoice-page__meta-label">City</span>
-                    <span className="invoice-page__meta-value">{otherClientCity || '—'}</span>
-                  </Column>
-                  <Column sm={4} md={4} lg={8} className="invoice-page__meta-col">
-                    <span className="invoice-page__meta-label">Prov/State</span>
-                    <span className="invoice-page__meta-value">{otherClientProvState || '—'}</span>
-                  </Column>
-                </Grid>
-              </AccordionItem>
-
-              {/* ------------------------------------------------- */}
-              {/* Section 3 — Invoice detail information            */}
-              {/* ------------------------------------------------- */}
-              <AccordionItem title="Invoice detail information" open>
-                <Grid className="invoice-page__section-grid" condensed>
-                  <Column sm={4} md={3} lg={5} className="invoice-page__field-col invoice-page__field-col--left">
+          <InvoiceCard icon={Tree} title="Log details" showRequiredLegend={isHeaderEditable}>
+            <RecordFieldGrid editing={isHeaderEditable}>
+              <RecordFieldRow>
+                <RecordField
+                  label="Maturity"
+                  value={lookupDescription(findByCode(maturityItems, maturityCode)) || maturityCode}
+                  edit={
                     <SingleSelect
                       id="maturity"
                       titleText={<RequiredLabel>Maturity</RequiredLabel>}
@@ -2055,10 +2333,13 @@ export function InvoicePage() {
                       onChange={({ selectedItem }) => setMaturityCode(selectedItem?.code ?? '')}
                       invalid={!!displayFieldErrors.maturity}
                       invalidText={displayFieldErrors.maturity}
-                      disabled={!canEdit}
                     />
-                  </Column>
-                  <Column sm={4} md={3} lg={5} className="invoice-page__field-col">
+                  }
+                />
+                <RecordField
+                  label="FOB"
+                  value={fobCodeValue}
+                  edit={
                     <TextInput
                       id="fob-code"
                       labelText={<RequiredLabel>FOB</RequiredLabel>}
@@ -2067,62 +2348,47 @@ export function InvoicePage() {
                       onChange={(e) => setFobCodeValue(e.target.value)}
                       invalid={!!displayFieldErrors.fobCode}
                       invalidText={displayFieldErrors.fobCode}
-                      disabled={!canEdit}
                     />
-                  </Column>
-                  <Column sm={4} md={2} lg={6} className="invoice-page__field-col">
+                  }
+                />
+                <RecordField
+                  label="Primary sort code"
+                  value={sortCodeLabel(findByCode(sortCodeItems, primarySortCodeValue)) || primarySortCodeValue}
+                  edit={
                     <SingleSelect
                       id="primary-sort-code"
                       titleText="Primary sort code"
                       items={sortCodeItems}
-                      itemToString={(item) => (item ? `${item.code} - ${item.description}` : '')}
+                      itemToString={sortCodeLabel}
                       selectedItem={findByCode(sortCodeItems, primarySortCodeValue)}
                       onChange={({ selectedItem }) => setPrimarySortCodeValue(selectedItem?.code ?? '')}
                       invalid={!!displayFieldErrors.primarySortCode}
                       invalidText={displayFieldErrors.primarySortCode}
-                      disabled={!canEdit}
                     />
-                  </Column>
+                  }
+                />
+              </RecordFieldRow>
 
-                  {showDeclaredTotals ? (
-                    <>
-                      <Column sm={4} md={3} lg={5} className="invoice-page__meta-col">
-                        <span className="invoice-page__meta-label">Declared total pieces</span>
-                        <span className="invoice-page__meta-value">{formatNumber(loadedInvoice?.totalPieces)}</span>
-                      </Column>
-                      <Column sm={4} md={3} lg={5} className="invoice-page__meta-col">
-                        <span className="invoice-page__meta-label">Declared total volume (m3)</span>
-                        <span className="invoice-page__meta-value">{formatNumber(loadedInvoice?.totalVol, 3)}</span>
-                      </Column>
-                      <Column sm={4} md={2} lg={6} className="invoice-page__meta-col">
-                        <span className="invoice-page__meta-label">Declared total amount</span>
-                        <span className="invoice-page__meta-value">{formatCurrency(loadedInvoice?.totalAmt)}</span>
-                      </Column>
-                    </>
-                  ) : (
-                    <>
-                      <Column sm={4} md={3} lg={5} className="invoice-page__meta-col">
-                        <span className="invoice-page__meta-label">Total pieces</span>
-                        <span className="invoice-page__meta-value">
-                          {hasLineItems ? formatNumber(totalPieces) : '—'}
-                        </span>
-                      </Column>
-                      <Column sm={4} md={3} lg={5} className="invoice-page__meta-col">
-                        <span className="invoice-page__meta-label">Total volume (m3)</span>
-                        <span className="invoice-page__meta-value">
-                          {hasLineItems ? formatNumber(totalVolume, 3) : '—'}
-                        </span>
-                      </Column>
-                      <Column sm={4} md={2} lg={6} className="invoice-page__meta-col">
-                        <span className="invoice-page__meta-label">Total amount</span>
-                        <span className="invoice-page__meta-value">
-                          {hasLineItems ? formatCurrency(totalAmount) : '—'}
-                        </span>
-                      </Column>
-                    </>
-                  )}
+              {showDeclaredTotals ? (
+                <RecordFieldRow>
+                  <RecordField label="Declared total pieces" value={formatNumber(loadedInvoice?.totalPieces)} />
+                  <RecordField label="Declared total volume (m3)" value={formatNumber(loadedInvoice?.totalVol, 3)} />
+                  <RecordField label="Declared total amount" value={formatCurrency(loadedInvoice?.totalAmt)} />
+                </RecordFieldRow>
+              ) : (
+                <RecordFieldRow>
+                  <RecordField label="Total pieces" value={hasLineItems ? formatNumber(totalPieces) : null} />
+                  <RecordField label="Total volume (m3)" value={hasLineItems ? formatNumber(totalVolume, 3) : null} />
+                  <RecordField label="Total amount" value={hasLineItems ? formatCurrency(totalAmount) : null} />
+                </RecordFieldRow>
+              )}
 
-                  <Column sm={4} md={3} lg={5} className="invoice-page__field-col invoice-page__field-col--left">
+              <RecordFieldRow>
+                <RecordField
+                  span="wide"
+                  label="Boom numbers"
+                  value={boomNumbers.join(', ')}
+                  edit={
                     <TagInput
                       id="boom-numbers"
                       labelText="Boom numbers"
@@ -2130,12 +2396,16 @@ export function InvoicePage() {
                       onChange={setBoomNumbers}
                       invalid={!!displayFieldErrors.boomNumbers}
                       invalidText={displayFieldErrors.boomNumbers}
-                      disabled={!canEdit}
                       maxTags={10}
                       uppercase
                     />
-                  </Column>
-                  <Column sm={4} md={3} lg={5} className="invoice-page__field-col">
+                  }
+                />
+                <RecordField
+                  span="wide"
+                  label="Timber marks"
+                  value={timberMarks.join(', ')}
+                  edit={
                     <TagInput
                       id="timber-marks"
                       labelText="Timber marks"
@@ -2143,12 +2413,16 @@ export function InvoicePage() {
                       onChange={setTimberMarks}
                       invalid={!!displayFieldErrors.timberMarks}
                       invalidText={displayFieldErrors.timberMarks}
-                      disabled={!canEdit}
                       maxTags={10}
                       uppercase
                     />
-                  </Column>
-                  <Column sm={4} md={2} lg={6} className="invoice-page__field-col">
+                  }
+                />
+                <RecordField
+                  span="wide"
+                  label="Weigh slips"
+                  value={weighSlips.join(', ')}
+                  edit={
                     <TagInput
                       id="weigh-slips"
                       labelText="Weigh slips"
@@ -2156,254 +2430,268 @@ export function InvoicePage() {
                       onChange={setWeighSlips}
                       invalid={!!displayFieldErrors.weighSlips}
                       invalidText={displayFieldErrors.weighSlips}
-                      disabled={!canEdit}
                       maxTags={10}
                       uppercase
                     />
-                  </Column>
-
-                  {/* The one-of-three rule, stated where the fields are. It cannot be an asterisk
-                      on any single field, and without it a disabled Save has no visible reason. */}
-                  <Column sm={4} md={8} lg={16} className="invoice-page__field-note-col">
+                  }
+                />
+                {/* The one-of-three rule, stated where the fields are. It cannot be an asterisk
+                    on any single field, and without it a disabled Save has no visible reason. */}
+                {isHeaderEditable ? (
+                  <RecordFieldCell span="full">
                     <p
                       className={`invoice-page__field-note${
-                        canEdit && !hasSourceDocumentRef ? ' invoice-page__field-note--unmet' : ''
+                        hasSourceDocumentRef ? '' : ' invoice-page__field-note--unmet'
                       }`}
                     >
                       <span className="required-label__star">*</span> Provide at least one Boom number, Timber mark or
                       Weigh slip.
                     </p>
-                  </Column>
+                  </RecordFieldCell>
+                ) : null}
+              </RecordFieldRow>
 
-                  <Column sm={4} md={8} lg={16} className="invoice-page__field-col">
+              <RecordFieldRow>
+                <RecordField
+                  span="full"
+                  className="record-field--multiline"
+                  label="Client primary sort code"
+                  value={clientPrimarySortCode}
+                  edit={
                     <TextArea
                       id="client-primary-sort-code"
                       labelText="Client primary sort code"
                       value={clientPrimarySortCode}
                       onChange={(e) => setClientPrimarySortCode(e.target.value)}
                       rows={6}
-                      disabled={!canEdit}
                       invalid={!!displayFieldErrors.clientPrimarySortCode}
                       invalidText={displayFieldErrors.clientPrimarySortCode}
                     />
-                  </Column>
-
-                  <Column sm={4} md={8} lg={16} className="invoice-page__subsection-heading-col">
-                    <h3 className="invoice-page__subsection-heading">Comments</h3>
-                  </Column>
-
-                  <Column sm={4} md={8} lg={16} className="invoice-page__field-col">
-                    <TextArea
-                      id="reviewer-comment"
-                      labelText="Reviewer comment"
-                      value={reviewerComment}
-                      onChange={(e) => setReviewerComment(e.target.value)}
-                      disabled={isDataEntryOnly}
-                      rows={6}
-                      invalid={!!reviewerCommentError || !!displayFieldErrors.reviewerComment}
-                      invalidText={reviewerCommentError || displayFieldErrors.reviewerComment}
-                    />
-                  </Column>
-                  {/* The submitted comment arrives with the ESF submission, so it is
-                  greyed out on a manual invoice — there is nothing submitting it. */}
-                  <Column sm={4} md={8} lg={16} className="invoice-page__field-col">
-                    <TextArea
-                      id="submitter-comment"
-                      labelText="Submitted comment"
-                      value={submitterComment}
-                      onChange={(e) => setSubmitterComment(e.target.value)}
-                      rows={6}
-                      disabled={!canEdit || isManual}
-                      invalid={!!displayFieldErrors.submitterComment}
-                      invalidText={displayFieldErrors.submitterComment}
-                    />
-                  </Column>
-                </Grid>
-              </AccordionItem>
-
-              {/* ------------------------------------------------- */}
-              {/* Section 5 — Invoice group summary (hidden until the invoice
-                is saved; nothing to summarise on a brand-new NEW invoice). */}
-              {/* ------------------------------------------------- */}
-              {isExisting ? (
-                <AccordionItem title="Invoice group summary" open className="invoice-page__group-summary-section">
-                  {/* Toolbar above the line-items table: section heading on
-                  the left, Export menu + Add-new-line-item trigger on the
-                  right. The trigger opens a modal (see <FormModal> below) and
-                  is hidden in NEW (unsaved) and APP, since adding a line
-                  reverts the invoice to DFT on the backend. */}
-                  <div className="invoice-page__group-summary-toolbar">
-                    <TableToolbar>
-                      <h3 className="invoice-page__group-summary-heading">Details</h3>
-                      <TableToolbarContent>
-                        {canExportCsv || canExportPdf ? (
-                          <MenuButton label="Export table" kind="ghost" className="invoice-page__export-btn">
-                            {canExportCsv && (
-                              <MenuItem label="Export to CSV" renderIcon={Download} onClick={handleExportCsv} />
-                            )}
-                            {canExportPdf && (
-                              <MenuItem label="Export to PDF" renderIcon={Download} onClick={handleExportPdf} />
-                            )}
-                          </MenuButton>
-                        ) : null}
-                        {canAddLineItem ? (
-                          <Button
-                            kind="primary"
-                            renderIcon={Add}
-                            onClick={() => setAddLineItemOpen(true)}
-                            className="invoice-page__add-line-item-btn"
-                          >
-                            Add new item
-                          </Button>
-                        ) : null}
-                      </TableToolbarContent>
-                    </TableToolbar>
-                  </div>
-
-                  <ResultsTable
-                    rows={groupRows}
-                    columns={groupColumns}
-                    size="md"
-                    expandable
-                    expandedRowIds={expandedGroupIds}
-                    onExpandedRowIdsChange={setExpandedGroupIds}
-                    withZebraStyles={false}
-                    footerRow={lineItems.length > 0 ? groupTotalsRow : undefined}
-                    emptyTitle="No line items"
-                    emptyDescription="Use the Add new line item button above to start populating this invoice."
-                    renderExpandedContent={(group) => (
-                      <EditableLineItemsTable
-                        rows={group.lineItems.map(toLineItemRow)}
-                        // Per-row edit/delete everywhere except APP, where only
-                        // the group (via the group-row actions) can be changed.
-                        canEdit={canEditLineRows}
-                        sortCodeItems={sortCodeItems}
-                        speciesItems={speciesItems}
-                        gradeItems={gradeItems}
-                        speciesGradeCombos={speciesGradeCombos}
-                        editDraft={editLineDraft}
-                        fieldErrors={displayEditLineErrors}
-                        invType={invTypeCode}
-                        onStartEdit={handleStartLineEdit}
-                        onCancelEdit={handleCancelLineEdit}
-                        onSaveEdit={handleSaveLineEdit}
-                        onDraftChange={setEditLineDraft}
-                        onDeleteItem={(lineId) => requestDeleteLineItem(group.id, lineId)}
-                      />
-                    )}
-                  />
-                </AccordionItem>
-              ) : null}
-            </Accordion>
-          )}
-        </Column>
-
-        {/* --------------------------------------------------- */}
-        {/* Action buttons row                                  */}
-        {/* --------------------------------------------------- */}
-        <Column sm={4} md={8} lg={16}>
-          {!invoiceNotFound &&
-            (isLoadingInvoice ? (
-              <div className="invoice-page__actions">
-                {[1, 2, 3, 4, 5, 6, 7].map((i) => (
-                  <div key={i} style={{ flex: '1 1 0' }}>
-                    <ButtonSkeleton style={{ width: '100%' }} />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="invoice-page__actions">
-                <Button
-                  kind="primary"
-                  size="md"
-                  className="invoice-page__action-btn"
-                  renderIcon={savePending ? undefined : Save}
-                  onClick={handleSave}
-                  disabled={!canEdit || !canSavePerm || hasAnyFieldError || !requiredFieldsFilled || anyMutationPending}
-                >
-                  {actionLabel(savePending, 'Save')}
-                </Button>
-                <Button
-                  kind="tertiary"
-                  size="md"
-                  className="invoice-page__action-btn invoice-page__action-btn--submit"
-                  onClick={handleSubmit}
-                  // Submit saves the form first, so it also needs Save.
-                  disabled={
-                    !canSubmit ||
-                    !canSubmitPerm ||
-                    !canSavePerm ||
-                    hasAnyFieldError ||
-                    !requiredFieldsFilled ||
-                    !hasLineItems ||
-                    anyMutationPending
                   }
-                >
-                  {actionLabel(submitMutation.isPending, 'Submit')}
-                </Button>
-                {canUnapprove ? (
-                  <Button
-                    kind="tertiary"
-                    size="md"
-                    className="invoice-page__action-btn invoice-page__action-btn--reject"
-                    onClick={handleUnapprove}
-                    disabled={!canUnapprovePerm || anyMutationPending}
-                  >
-                    {actionLabel(unapprovePending, 'Unapprove')}
-                  </Button>
-                ) : (
-                  <Button
-                    kind="primary"
-                    size="md"
-                    className="invoice-page__action-btn invoice-page__action-btn--approve"
-                    renderIcon={approvePending ? undefined : Checkmark}
-                    onClick={handleApprove}
-                    disabled={!canChangeStatus || !canApprovePerm || anyMutationPending}
-                  >
-                    {actionLabel(approvePending, 'Approve')}
-                  </Button>
-                )}
-                <Button
-                  kind="primary"
+                />
+              </RecordFieldRow>
+            </RecordFieldGrid>
+          </InvoiceCard>
+
+          <InvoiceCard icon={Chat} title="Comments">
+            {/* Each comment decides for itself: a reviewer can annotate a locked invoice, since
+                rejecting, cancelling or unapproving it needs a changed reviewer comment. */}
+            <RecordFieldGrid editing>
+              <RecordFieldRow>
+                <RecordField
+                  span="full"
+                  className="record-field--multiline"
+                  label="Reviewer comment"
+                  value={reviewerComment}
+                  edit={
+                    canEditReviewerComment ? (
+                      <TextArea
+                        id="reviewer-comment"
+                        labelText="Reviewer comment"
+                        value={reviewerComment}
+                        onChange={(e) => setReviewerComment(e.target.value)}
+                        rows={6}
+                        invalid={!!reviewerCommentError || !!displayFieldErrors.reviewerComment}
+                        invalidText={reviewerCommentError || displayFieldErrors.reviewerComment}
+                      />
+                    ) : undefined
+                  }
+                />
+              </RecordFieldRow>
+              {/* The submitter's note from the XML file. Read-only, as in legacy. */}
+              <RecordFieldRow>
+                <RecordField
+                  span="full"
+                  className="record-field--multiline"
+                  label="Submitted comment"
+                  value={submitterComment}
+                />
+              </RecordFieldRow>
+            </RecordFieldGrid>
+          </InvoiceCard>
+
+          <InvoiceCard icon={ListBulleted} title="Line items" className="invoice-page__line-items-card">
+            {isExisting ? (
+              <>
+                {/* Toolbar above the line-items table: section heading on the left, Export menu +
+                    Add-new-line-item trigger on the right. The trigger opens a modal (see
+                    <FormModal> below) and is hidden in APP, since adding a line reverts the
+                    invoice to DFT on the backend. */}
+                <div className="invoice-page__group-summary-toolbar">
+                  <TableToolbar>
+                    <h3 className="invoice-page__group-summary-heading">Details</h3>
+                    <TableToolbarContent>
+                      {canExportCsv || canExportPdf ? (
+                        <MenuButton label="Export table" kind="ghost" className="invoice-page__export-btn">
+                          {canExportCsv && (
+                            <MenuItem label="Export to CSV" renderIcon={Download} onClick={handleExportCsv} />
+                          )}
+                          {canExportPdf && (
+                            <MenuItem label="Export to PDF" renderIcon={Download} onClick={handleExportPdf} />
+                          )}
+                        </MenuButton>
+                      ) : null}
+                      {canAddLineItem ? (
+                        <Button
+                          kind="primary"
+                          renderIcon={Add}
+                          onClick={() => setAddLineItemOpen(true)}
+                          className="invoice-page__add-line-item-btn"
+                        >
+                          Add new item
+                        </Button>
+                      ) : null}
+                    </TableToolbarContent>
+                  </TableToolbar>
+                </div>
+
+                <ResultsTable
+                  rows={groupRows}
+                  columns={groupColumns}
                   size="md"
-                  className="invoice-page__action-btn invoice-page__action-btn--success"
-                  onClick={handleDuplicate}
-                  disabled={!canDuplicate || !canDuplicatePerm || anyMutationPending}
-                >
-                  {actionLabel(duplicateMutation.isPending, 'Duplicate')}
-                </Button>
-                <Button
-                  kind="tertiary"
-                  size="md"
-                  className="invoice-page__action-btn invoice-page__action-btn--cancel"
-                  onClick={handleCancel}
-                  disabled={!canChangeStatus || !canCancelPerm || anyMutationPending}
-                >
-                  {actionLabel(cancelPending, 'Cancel')}
-                </Button>
-                <Button
-                  kind="tertiary"
-                  size="md"
-                  className="invoice-page__action-btn invoice-page__action-btn--reject"
-                  onClick={handleReject}
-                  disabled={!canChangeStatus || !canRejectPerm || anyMutationPending}
-                >
-                  {actionLabel(rejectPending, 'Reject')}
-                </Button>
-                <Button
-                  kind="danger"
-                  size="md"
-                  className="invoice-page__action-btn invoice-page__action-btn--delete"
-                  renderIcon={deleteMutation.isPending ? undefined : TrashCan}
-                  onClick={requestDeleteInvoice}
-                  disabled={!canDelete || !isManual || !canDeletePerm || anyMutationPending}
-                >
-                  {actionLabel(deleteMutation.isPending, 'Delete')}
-                </Button>
+                  expandable
+                  expandedRowIds={expandedGroupIds}
+                  onExpandedRowIdsChange={setExpandedGroupIds}
+                  withZebraStyles={false}
+                  footerRow={lineItems.length > 0 ? groupTotalsRow : undefined}
+                  emptyTitle="No line items"
+                  emptyDescription="Use the Add new line item button above to start populating this invoice."
+                  renderExpandedContent={(group) => (
+                    <EditableLineItemsTable
+                      rows={group.lineItems.map(toLineItemRow)}
+                      // Per-row edit/delete everywhere except APP, where only
+                      // the group (via the group-row actions) can be changed.
+                      canEdit={canEditLineRows}
+                      sortCodeItems={sortCodeItems}
+                      speciesItems={speciesItems}
+                      gradeItems={gradeItems}
+                      speciesGradeCombos={speciesGradeCombos}
+                      editDraft={editLineDraft}
+                      fieldErrors={displayEditLineErrors}
+                      invType={invTypeCode}
+                      onStartEdit={handleStartLineEdit}
+                      onCancelEdit={handleCancelLineEdit}
+                      onSaveEdit={handleSaveLineEdit}
+                      onDraftChange={setEditLineDraft}
+                      onDeleteItem={(lineId) => requestDeleteLineItem(group.id, lineId)}
+                    />
+                  )}
+                />
+              </>
+            ) : (
+              <EmptyState
+                headingLevel={3}
+                title="No line items yet"
+                description="Save the invoice to add its line items."
+              />
+            )}
+          </InvoiceCard>
+        </div>
+      ) : null}
+
+      {/* --------------------------------------------------- */}
+      {/* Action buttons row                                  */}
+      {/* --------------------------------------------------- */}
+      {!invoiceNotFound &&
+        (isLoadingInvoice ? (
+          <div className="invoice-page__actions">
+            {[1, 2, 3, 4, 5, 6, 7].map((i) => (
+              <div key={i} style={{ flex: '1 1 0' }}>
+                <ButtonSkeleton style={{ width: '100%' }} />
               </div>
             ))}
-        </Column>
-      </Grid>
+          </div>
+        ) : (
+          <div className="invoice-page__actions">
+            <Button
+              kind="primary"
+              size="md"
+              className="invoice-page__action-btn"
+              renderIcon={savePending ? undefined : Save}
+              onClick={handleSave}
+              disabled={!canEdit || !canSavePerm || hasAnyFieldError || !requiredFieldsFilled || anyMutationPending}
+            >
+              {actionLabel(savePending, 'Save')}
+            </Button>
+            <Button
+              kind="tertiary"
+              size="md"
+              className="invoice-page__action-btn invoice-page__action-btn--submit"
+              onClick={handleSubmit}
+              // Submit saves the form first, so it also needs Save.
+              disabled={
+                !canSubmit ||
+                !canSubmitPerm ||
+                !canSavePerm ||
+                hasAnyFieldError ||
+                !requiredFieldsFilled ||
+                !hasLineItems ||
+                anyMutationPending
+              }
+            >
+              {actionLabel(submitMutation.isPending, 'Submit')}
+            </Button>
+            {canUnapprove ? (
+              <Button
+                kind="tertiary"
+                size="md"
+                className="invoice-page__action-btn invoice-page__action-btn--reject"
+                onClick={handleUnapprove}
+                disabled={!canUnapprovePerm || anyMutationPending}
+              >
+                {actionLabel(unapprovePending, 'Unapprove')}
+              </Button>
+            ) : (
+              <Button
+                kind="primary"
+                size="md"
+                className="invoice-page__action-btn invoice-page__action-btn--approve"
+                renderIcon={approvePending ? undefined : Checkmark}
+                onClick={handleApprove}
+                disabled={!canChangeStatus || !canApprovePerm || anyMutationPending}
+              >
+                {actionLabel(approvePending, 'Approve')}
+              </Button>
+            )}
+            <Button
+              kind="primary"
+              size="md"
+              className="invoice-page__action-btn invoice-page__action-btn--success"
+              onClick={handleDuplicate}
+              disabled={!canDuplicate || !canDuplicatePerm || anyMutationPending}
+            >
+              {actionLabel(duplicateMutation.isPending, 'Duplicate')}
+            </Button>
+            <Button
+              kind="tertiary"
+              size="md"
+              className="invoice-page__action-btn invoice-page__action-btn--cancel"
+              onClick={handleCancel}
+              disabled={!canChangeStatus || !canCancelPerm || anyMutationPending}
+            >
+              {actionLabel(cancelPending, 'Cancel')}
+            </Button>
+            <Button
+              kind="tertiary"
+              size="md"
+              className="invoice-page__action-btn invoice-page__action-btn--reject"
+              onClick={handleReject}
+              disabled={!canChangeStatus || !canRejectPerm || anyMutationPending}
+            >
+              {actionLabel(rejectPending, 'Reject')}
+            </Button>
+            <Button
+              kind="danger"
+              size="md"
+              className="invoice-page__action-btn invoice-page__action-btn--delete"
+              renderIcon={deleteMutation.isPending ? undefined : TrashCan}
+              onClick={requestDeleteInvoice}
+              disabled={!canDelete || !isManual || !canDeletePerm || anyMutationPending}
+            >
+              {actionLabel(deleteMutation.isPending, 'Delete')}
+            </Button>
+          </div>
+        ))}
 
       <FormModal
         open={editGroupDraft !== null}
@@ -2574,41 +2862,77 @@ export function InvoicePage() {
           </Column>
         </Grid>
       </FormModal>
+
+      {discardPrompt}
     </div>
   );
 }
 
-// --------------------------------------------------------------------
-// Skeleton view shown while an existing invoice is being fetched.
-// Mirrors the rough block-layout of the real accordion so the
-// transition to the loaded form doesn't reflow the page jarringly.
-// --------------------------------------------------------------------
-function InvoiceFormSkeleton() {
-  const fieldBlock = (count: number) => (
-    <Grid className="invoice-page__section-grid" condensed>
-      {Array.from({ length: count }).map((_, i) => (
-        <Column key={i} sm={4} md={8} lg={16} className="invoice-page__field-col">
-          <SkeletonText heading width="40%" />
-          <SkeletonPlaceholder style={{ width: '100%', height: '2.5rem' }} />
-        </Column>
-      ))}
-    </Grid>
-  );
+type InvoiceCardProps = {
+  icon: CarbonIconType;
+  title: string;
+  showRequiredLegend?: boolean;
+  className?: string;
+  children: ReactNode;
+};
 
+/** One LEXIS record card: an icon title, "* Required fields" while it can be edited, then its fields. */
+function InvoiceCard({ icon, title, showRequiredLegend = false, className, children }: InvoiceCardProps) {
   return (
-    <Accordion className="invoice-page__accordion" align="end">
-      <AccordionItem title={<SkeletonText width="40%" />} open>
-        {fieldBlock(5)}
-      </AccordionItem>
-      <AccordionItem title={<SkeletonText width="50%" />} open>
-        {fieldBlock(6)}
-      </AccordionItem>
-      <AccordionItem title={<SkeletonText width="45%" />} open>
-        {fieldBlock(7)}
-      </AccordionItem>
-      <AccordionItem title={<SkeletonText width="55%" />} open>
-        <SkeletonPlaceholder style={{ width: '100%', height: '12rem', marginTop: '1rem' }} />
-      </AccordionItem>
-    </Accordion>
+    <Tile className={['invoice-page__card', className].filter(Boolean).join(' ')}>
+      <DetailCardTitle icon={icon}>{title}</DetailCardTitle>
+      {showRequiredLegend ? <RequiredFieldsLegend /> : null}
+      {children}
+    </Tile>
+  );
+}
+
+/** A titled group inside a card, below a divider, such as the other party. */
+function InvoiceCardSubsection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="invoice-page__subsection">
+      <h3 className="invoice-page__subsection-title">{title}</h3>
+      {children}
+    </div>
+  );
+}
+
+/** The header subtitle: label and value pairs, separated by dots. Blank shows "—". */
+function InvoiceHeaderSubtitle({ items }: { items: [label: string, value: string][] }) {
+  return (
+    <span className="invoice-page__subtitle">
+      {items.map(([label, value], index) => (
+        <span key={label} className="invoice-page__subtitle-item">
+          {label}: <span className="invoice-page__subtitle-value">{value.trim() || '—'}</span>
+          {/* After the item, so a wrapped line never starts with a dot. */}
+          {index < items.length - 1 ? (
+            <span className="invoice-page__subtitle-separator" aria-hidden="true">
+              ·
+            </span>
+          ) : null}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+// Shown while an existing invoice and its clients load, in the shape of the cards that follow.
+function InvoiceFormSkeleton() {
+  return (
+    <div className="invoice-page__cards" aria-busy="true">
+      {[3, 4, 4].map((fieldCount, card) => (
+        <Tile key={card} className="invoice-page__card">
+          <SkeletonText heading width="30%" />
+          <div className="invoice-page__skeleton-fields">
+            {Array.from({ length: fieldCount }).map((_, field) => (
+              <div key={field}>
+                <SkeletonText width="60%" />
+                <SkeletonPlaceholder className="invoice-page__skeleton-input" />
+              </div>
+            ))}
+          </div>
+        </Tile>
+      ))}
+    </div>
   );
 }

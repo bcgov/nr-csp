@@ -77,5 +77,6 @@ export function useDiscardChangesPrompt({ hasChanges, isSaving, saveFailed, disc
     />
   );
 
-  return { requestClose, discardPrompt };
+  // True while a page change waits for a save; the page should not navigate elsewhere meanwhile.
+  return { requestClose, discardPrompt, isHoldingNavigation: isHeldForSave };
 }
