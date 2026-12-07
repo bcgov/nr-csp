@@ -45,12 +45,12 @@ listed as coverage gaps below so nothing looks silently covered.
 | Seller cannot submit PUR / Buyer cannot submit SAL | slices BR; `InvoiceValidator.java` | `checkSenderBuyerForInvoiceType` | — (journey *complies* with the rule; no negative test) | partially covered | Spec gap #1, Coverage gap #2 |
 | Submitter and other party must differ | slices BR | `isSameSellerAndBuyer` | — (journey complies) | partially covered | Coverage gap #2 |
 | **UC-SUBM-002-S01** — line item added to a DRAFT invoice | S01 `:20-21` | `POST /api/invoices/{id}/line-items` | `journey` `@S01 @p0` | covered | — |
-| Secondary sort, Species, Grade, Pieces, Volume, Price entered | S01 `:23-29`; slices "Relevant Fields" | Add New Item modal (`Invoice/index.tsx:2311`) | `journey` `@S01 @p0` | covered | — |
+| Secondary sort, Species, Grade, Pieces, Volume, Price entered | S01 `:23-29`; slices "Relevant Fields" | Add line item panel (`Invoice/InvoiceLineItems/index.tsx`) | `journey` `@S01 @p0` | covered | — |
 | Species+Grade must be a valid combination | slices BR; `InvoiceLineValidator` | `checkSpeciesGradeCombination` + `filteredGradeItems` UI filter | `journey` `@S01 @p0` (complies; valid pair used) | partially covered | Coverage gap #2 |
 | Sort code valid on the invoice date | slices "Relevant Fields" | `InvoiceLineValidator.isValidSortCode` | `journey` `@S01 @p0` (complies) | partially covered | Coverage gap #2 |
 | STA-002 / CNT-001 — group summary row + totals update | S01 `:30-33`; slices STA-002, CNT-001 | `groupLineItems` + `groupTotalsRow` (`Invoice/index.tsx:174,1296`) | `journey` `@S01 @p0` | covered (per-cell, both renderings) | — |
 | Line amount = volume x price | slices BR (implied); `LineAmount.compute` | backend recomputes and persists | `journey` `@S01 @p0` (API read-back of the **stored** amount) | covered | — |
-| SUC-001 — success message on add | slices SUC-001 (`[TODO]`, "no explicit key") | toast `Line item added.` | `journey` `@S01 @p0` (modal close asserted) | covered, re-grounded | Spec gap #4 |
+| SUC-001 — success message on add | slices SUC-001 (`[TODO]`, "no explicit key") | toast `Line item added.` | `journey` `@S01 @p0` (panel close asserted) | covered, re-grounded | Spec gap #4 |
 | **UC-SUBM-003-S01** — save a valid invoice as draft | S01 `:22-29` | `PUT /api/invoices/{id}` → status stays DFT | `journey` `@S01 @p0` | covered | — |
 | Save is an UPDATE, not a second create | not in the Gherkin (new-app behaviour) | `handleSave` `isExisting` branch | `journey` `@S01 @p0` (route-spy verb count) | covered | — |
 | SUC-001 — `The Invoice has been Saved successfully.` | slices SUC-001 (exact text given) | toast `Invoice '<num>' saved.` | `journey` `@S01 @p0` | covered, re-grounded | Spec gap #4 |

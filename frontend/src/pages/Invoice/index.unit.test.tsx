@@ -30,6 +30,17 @@ const h = vi.hoisted(() => {
     beforeUnload: (() => {}) as (event: BeforeUnloadEvent) => void,
     blocker: { state: 'unblocked', reset: vi.fn(), proceed: vi.fn() },
     downloadBlob: vi.fn(),
+    // Renders of the line items' row actions, to check the memoised card isn't redrawn.
+    rowActionsRenders: 0,
+    // One list per lookup, as React Query keeps returning the same data.
+    lookups: {
+      invoiceTypes: [{ code: 'OR', description: 'Original' }],
+      maturities: [{ code: 'O', description: 'Old growth' }],
+      species: [{ code: 'FIR', description: 'Fir' }],
+      sortCodes: [{ code: 'SORT01', description: 'Sort One' }],
+      grades: [{ code: '1', description: 'Grade One' }],
+      speciesGradeCombos: [] as { species: string; grade: string }[],
+    },
     getClientsByNumber: vi.fn(),
     getClientsByName: vi.fn(),
     usePermission: vi.fn((_action: string) => true),
@@ -108,13 +119,23 @@ vi.mock('@/context/pageTitle/usePageTitle', () => ({
 }));
 
 vi.mock('@/services/lookup.service', () => ({
-  useInvoiceTypesQuery: () => ({ data: [{ code: 'OR', description: 'Original' }] }),
-  useMaturityCodesQuery: () => ({ data: [{ code: 'O', description: 'Old growth' }] }),
-  useSpeciesLookupQuery: () => ({ data: [{ code: 'FIR', description: 'Fir' }] }),
-  useSortCodesLookupQuery: () => ({ data: [{ code: 'SORT01', description: 'Sort One' }] }),
-  useGradeLookupQuery: () => ({ data: [{ code: '1', description: 'Grade One' }] }),
-  useSpeciesGradeCombosQuery: () => ({ data: [] }),
+  useInvoiceTypesQuery: () => ({ data: h.lookups.invoiceTypes }),
+  useMaturityCodesQuery: () => ({ data: h.lookups.maturities }),
+  useSpeciesLookupQuery: () => ({ data: h.lookups.species }),
+  useSortCodesLookupQuery: () => ({ data: h.lookups.sortCodes }),
+  useGradeLookupQuery: () => ({ data: h.lookups.grades }),
+  useSpeciesGradeCombosQuery: () => ({ data: h.lookups.speciesGradeCombos }),
 }));
+
+vi.mock('@/components/core/TableRowActions', async (importOriginal) => {
+  const { default: TableRowActions } = await importOriginal<typeof import('@/components/core/TableRowActions')>();
+  return {
+    default: (props: React.ComponentProps<typeof TableRowActions>) => {
+      h.rowActionsRenders += 1;
+      return <TableRowActions {...props} />;
+    },
+  };
+});
 
 vi.mock('@/services/invoice.service', () => ({
   useInvoiceQuery: () => h.invoiceQuery,
@@ -221,6 +242,7 @@ const readOnlyValue = (label: string) => screen.getByText(label, { selector: 'dt
 
 beforeEach(() => {
   vi.clearAllMocks();
+  h.rowActionsRenders = 0;
   h.params.id = undefined;
   h.locationState = null;
   h.blocker = { state: 'unblocked', reset: vi.fn(), proceed: vi.fn() };
@@ -249,10 +271,10 @@ describe('InvoicePage — rendering', () => {
     expect(container.querySelector('.cds--skeleton')).not.toBeNull();
   });
 
-  it('renders a NEW invoice form (no "Add new item", Save disabled until required fields filled)', () => {
+  it('renders a NEW invoice form (no "Add line item", Save disabled until required fields filled)', () => {
     renderPage();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Add new item' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add line item' })).not.toBeInTheDocument();
   });
 
   it('defaults a NEW invoice maturity to Old growth', () => {
@@ -303,7 +325,7 @@ describe('InvoicePage — rendering', () => {
     await renderLoaded();
     expect(screen.getByDisplayValue('INV-001')).toBeInTheDocument();
     expect(screen.getByText('DFT')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add new item' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add line item' })).toBeInTheDocument();
   });
 
   it('uppercases characters typed into the invoice number field', async () => {
@@ -661,7 +683,7 @@ describe('InvoicePage — button enablement by status', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Duplicate' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: /delete/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled();
@@ -670,7 +692,7 @@ describe('InvoicePage — button enablement by status', () => {
   // Legacy refuses to delete an electronic invoice, and so does the API.
   it('DFT electronic: Delete disabled', async () => {
     await renderLoaded({ invStatus: 'DFT', submissionNumber: 67890 });
-    expect(screen.getByRole('button', { name: /delete/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
   });
 
   it('PRO: Approve/Cancel/Reject enabled; Submit disabled', async () => {
@@ -685,7 +707,7 @@ describe('InvoicePage — button enablement by status', () => {
     await renderLoaded({ invStatus: 'APP' });
     expect(screen.getByRole('button', { name: 'Unapprove' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /delete/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
   });
 
   it('REJ: header is locked (Save + fields disabled) but line items can still be added', async () => {
@@ -694,8 +716,8 @@ describe('InvoicePage — button enablement by status', () => {
     expect(screen.queryByRole('textbox', { name: /Invoice number/ })).not.toBeInTheDocument();
     expect(readOnlyValue('Invoice number')).toHaveTextContent('INV-001');
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
-    // Lines remain editable: "Add new item" is offered on a rejected invoice.
-    expect(screen.getByRole('button', { name: 'Add new item' })).toBeInTheDocument();
+    // Lines remain editable: "Add line item" is offered on a rejected invoice.
+    expect(screen.getByRole('button', { name: 'Add line item' })).toBeInTheDocument();
   });
 
   it('APP: every invoice information field is read-only except the reviewer comment', async () => {
@@ -741,7 +763,7 @@ describe('InvoicePage — Data Entry', () => {
     await renderLoaded({ invStatus, submissionNumber: null });
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Add new item' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add line item' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Delete', exact: true })).toBeDisabled();
     expect(screen.queryByLabelText('Reviewer comment')).not.toBeInTheDocument();
@@ -758,12 +780,12 @@ describe('InvoicePage — Data Entry', () => {
     expect(screen.queryByRole('textbox', { name: /Invoice number/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Add new item' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add line item' })).not.toBeInTheDocument();
   });
 });
 
 describe('InvoicePage — permission gating (viewer)', () => {
-  it('disables action buttons and hides "Add new item" without permissions', async () => {
+  it('disables action buttons and hides "Add line item" without permissions', async () => {
     h.usePermission.mockReturnValue(false);
     await renderLoaded({ invStatus: 'DFT' });
     // A header the user can't save reads as text, even in an editable status.
@@ -773,8 +795,8 @@ describe('InvoicePage — permission gating (viewer)', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Duplicate' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /delete/i })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Add new item' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Add line item' })).not.toBeInTheDocument();
   });
 
   // Unapprove used to check NO permission at all — its only condition was that no request was in
@@ -860,7 +882,7 @@ describe('InvoicePage — action flows', () => {
   it('shows a manual invoice totals from its lines', async () => {
     await renderLoaded({ invStatus: 'DFT', submissionNumber: null, totalAmt: 500 });
     expect(screen.queryByText('Declared total amount')).not.toBeInTheDocument();
-    expect(screen.getByText('Total amount')).toBeInTheDocument();
+    expect(readOnlyValue('Total amount')).toHaveTextContent('$500.00');
     expect(screen.getByText('Invoice totals')).toBeInTheDocument();
   });
 
@@ -877,7 +899,7 @@ describe('InvoicePage — action flows', () => {
 
   it('Delete opens a confirmation modal and fires the delete mutation on confirm', async () => {
     await renderLoaded({ invStatus: 'DFT', submissionNumber: null });
-    await userEvent.click(screen.getByRole('button', { name: /delete/i }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/delete invoice/i)).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: /delete/i }));
@@ -940,12 +962,27 @@ describe('InvoicePage — source document limits', () => {
 });
 
 describe('InvoicePage — line items & export', () => {
-  it('opens the Add New Item modal with the submit disabled until valid', async () => {
+  it('opens the Add line item panel with Save line item disabled until the line is valid', async () => {
     await renderLoaded({ invStatus: 'DFT' });
-    await userEvent.click(screen.getByRole('button', { name: 'Add new item' }));
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Add New Item')).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Add new item' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Add line item' }));
+    const panel = within(document.querySelector<HTMLElement>('.detail-side-panel')!);
+    expect(panel.getByText('Add line item')).toBeInTheDocument();
+    expect(panel.getByText('Required fields')).toBeInTheDocument();
+    // Sentence-case labels, with the unit in the label.
+    expect(panel.getByLabelText(/Pieces/)).toBeInTheDocument();
+    expect(panel.getByLabelText('Volume (m³)')).toBeInTheDocument();
+    expect(panel.getByLabelText('Price ($)')).toBeInTheDocument();
+    expect(panel.getByLabelText('Amount ($)')).toHaveAttribute('readonly');
+    expect(panel.getByRole('button', { name: 'Save line item' })).toBeDisabled();
+  });
+
+  it("doesn't re-render the line items while the header is typed in", async () => {
+    await renderLoaded({ invStatus: 'DFT' });
+    const rendersAfterLoad = h.rowActionsRenders;
+    expect(rendersAfterLoad).toBeGreaterThan(0);
+    await userEvent.type(screen.getByRole('textbox', { name: /Invoice number$/i }), 'X');
+    fireEvent.change(screen.getByLabelText(/FOB/), { target: { value: 'NEW FOB' } });
+    expect(h.rowActionsRenders).toBe(rendersAfterLoad);
   });
 
   it('Export to CSV fires the export mutation and downloads the result', async () => {

@@ -14,8 +14,8 @@
 #   * fields       "[id$='Invoice-Number']" etc.    -> short React ids: #inv-number, #inv-type,
 #                                                      #inv-date, #submitted-by, #maturity, #fob-code,
 #                                                      #boom-numbers (see pages/subm/InvoicePage.ts)
-#   * buttons      'Save Invoice'                   -> 'Save';  'New Line Item' -> 'Add new item'
-#   * add line     inline "[id$='newLineItem']" panel -> a MODAL that POSTs to
+#   * buttons      'Save Invoice'                   -> 'Save';  'New Line Item' -> 'Add line item'
+#   * add line     inline "[id$='newLineItem']" panel -> a SIDE PANEL that POSTs to
 #                                                      /api/invoices/{id}/line-items immediately
 #                                                      (the legacy panel deferred to the next Save)
 #   * messages     "[id$='msgsW']" growl            -> a Carbon InlineNotification banner for backend

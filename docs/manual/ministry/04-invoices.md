@@ -135,19 +135,26 @@ seller reporting a purchase or a buyer reporting a sale.
 
 1. Save the invoice first. Until then, **Line items** says there are none
    yet.
-2. Select **Add new item**.
-3. Enter **Secondary Sort Code**, **Species**, **#Pieces**, **Grade**,
-   **Volume** and **$Price**. The species and grade lists only offer valid
-   combinations, and **$Amount** is calculated.
-4. Select **Add new item** in the dialog.
+2. In **Group summary**, select **Add line item**. A panel opens beside the
+   invoice.
+3. Choose **Secondary sort code**, **Species** and **Grade**, and enter
+   **Pieces**, **Volume (m³)** and **Price ($)**. **Client secondary sort
+   code** is optional. The species and grade lists only offer valid
+   combinations, and **Amount ($)** is calculated.
+4. Select **Save line item**. It stays greyed out until the required fields
+   (\*) are filled and the values are valid.
 
 ![Adding a line item](images/04-add-line-item.png)
 
-- To change one line, select its pencil icon, edit the row and select the
-  save icon.
-- To change the secondary sort or species of a whole group, select the
-  group's pencil icon (**Edit group**).
-- To delete a line or a whole group, select its bin icon and confirm.
+- To change one line, open its group, select **Edit** on the line, change it
+  in the panel and select **Save line item**.
+- To change the secondary sort code or species of a whole group, select
+  **Edit** on the group's row and then **Save group**.
+- To delete a line, or a whole group with all its lines, select its
+  **Delete** and confirm.
+
+If you close a panel with changes you haven't saved, CSP asks **Discard
+changes?** Select **Keep editing** to go back to the panel.
 
 Any change to the lines puts the invoice back to Draft, so submit it again
 afterwards.
@@ -247,6 +254,9 @@ it.** Reload the page to see their changes, then make yours again.
 ## Buttons
 
 Buttons your role or the invoice's status doesn't allow are greyed out.
+<!-- roles: admin, approver, data-entry -->
+The line item buttons are hidden instead.
+<!-- /roles -->
 
 | Button | Works when the invoice is |
 |---|---|
@@ -258,8 +268,11 @@ Buttons your role or the invoice's status doesn't allow are greyed out.
 | **Duplicate** | Draft, Processing or Unapproved | <!-- roles: admin, approver -->
 | **Cancel**, **Reject** | Processing or Unapproved, with a reviewer comment | <!-- roles: admin, approver -->
 | **Delete** | Manual, and Draft or Processing | <!-- roles: admin, approver -->
-| **Add new item** | Saved and not Approved | <!-- roles: admin, approver -->
-| **Add new item** | A saved manual invoice that is Draft or Unapproved | <!-- roles: data-entry -->
+| **Add line item** | Saved and not Approved | <!-- roles: admin, approver -->
+| **Add line item** | A saved manual invoice that is Draft or Unapproved | <!-- roles: data-entry -->
+| **Edit**, **Delete** on a line | Draft, Processing or Unapproved | <!-- roles: admin, approver -->
+| **Edit**, **Delete** on a group | Saved | <!-- roles: admin, approver -->
+| **Edit**, **Delete** on a line or group | A manual invoice that is Draft or Unapproved | <!-- roles: data-entry -->
 | **Export table** | Saved | <!-- roles: admin, approver, viewer -->
 
 ## Invoice statuses

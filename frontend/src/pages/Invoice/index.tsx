@@ -1,9 +1,6 @@
 import {
-  Add,
   Chat,
   Checkmark,
-  Download,
-  Edit,
   ListBulleted,
   Partnership,
   Receipt,
@@ -15,19 +12,10 @@ import {
 import {
   Button,
   ButtonSkeleton,
-  Column,
-  Grid,
-  IconButton,
   InlineNotification,
   Loading,
-  MenuButton,
-  MenuItem,
   SkeletonPlaceholder,
   SkeletonText,
-  TableCell,
-  TableRow,
-  TableToolbar,
-  TableToolbarContent,
   TextInput,
   Tile,
 } from '@carbon/react';
@@ -44,18 +32,14 @@ import InvoiceStatusTag from '@/components/core/Tags/InvoiceStatusTag';
 import ClientAutocomplete, { type ClientLocationResponse } from '@/components/Form/ClientAutocomplete';
 import ClientNumberAutocomplete from '@/components/Form/ClientNumberAutocomplete';
 import DateInput from '@/components/Form/DateInput';
-import EditableLineItemsTable, {
-  type EditableLineItemDraft,
-  type EditableLineItemRow,
-} from '@/components/Form/EditableLineItemsTable';
 import RequiredFieldsLegend from '@/components/Form/RequiredFieldsLegend';
 import RequiredLabel from '@/components/Form/RequiredLabel';
-import ResultsTable, { type ResultsTableColumn } from '@/components/Form/ResultsTable';
 import SingleSelect from '@/components/Form/SingleSelect';
 import TagInput from '@/components/Form/TagInput';
 import TextArea from '@/components/Form/TextArea';
 import { useNotification } from '@/context/notification/useNotification';
 import { useDiscardChangesPrompt } from '@/hooks/useDiscardChangesPrompt';
+import { useStableCallback } from '@/hooks/useStableCallback';
 import { ROUTES } from '@/routes/routePaths';
 import { useAuth } from '@/context/auth/useAuth';
 import { usePermission } from '@/context/auth/usePermission';
@@ -76,29 +60,28 @@ import {
 } from '@/context/auth/permissions';
 import {
   type CreateInvoiceRequest,
+  type GroupSummaryExportRow,
   type InvoiceResponse,
   type LineItemRequest,
   type LineItemResponse,
   type ValidationMessageResponse,
   extractApiErrorMessage,
   extractValidationErrors,
-  useAddInvoiceLineItemMutation,
   useChangeInvoiceStatusMutation,
   useCreateInvoiceMutation,
-  useDeleteInvoiceLineItemGroupMutation,
-  useDeleteInvoiceLineItemMutation,
   useDeleteInvoiceMutation,
   useDuplicateInvoiceMutation,
   useExportInvoiceGroupSummaryMutation,
   useInvoiceQuery,
   useSubmitInvoiceMutation,
-  useUpdateInvoiceLineItemGroupMutation,
-  useUpdateInvoiceLineItemMutation,
   useUpdateInvoiceMutation,
 } from '@/services/invoice.service';
-import { type LookupItemResponse, useInvoiceTypesQuery, useMaturityCodesQuery } from '@/services/lookup.service';
 import {
+  type LookupItemResponse,
+  type SpeciesGradeCombinationResponse,
   useGradeLookupQuery,
+  useInvoiceTypesQuery,
+  useMaturityCodesQuery,
   useSortCodesLookupQuery,
   useSpeciesGradeCombosQuery,
   useSpeciesLookupQuery,
@@ -108,19 +91,11 @@ import { formatCurrency, formatIsoDate, formatNumber, formatUsername } from '@/u
 import { downloadBlob } from '@/utils/report';
 import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
 
-import {
-  computeLineAmount,
-  validate as validateInvoiceFields,
-  validateLineItem,
-  type InvoiceFieldValues,
-} from '@/validations/invoice/invoice.ts';
+import { validate as validateInvoiceFields, type InvoiceFieldValues } from '@/validations/invoice/invoice.ts';
 import { splitMessages } from '@/validations/validationResult';
-import {
-  CLIENT_LINE_ITEM_MESSAGE_KEY_TO_FIELD,
-  CLIENT_MESSAGE_KEY_TO_FIELD,
-  LINE_ITEM_MESSAGE_KEY_TO_FIELD,
-  MESSAGE_KEY_TO_FIELD,
-} from './messageKeyMap';
+import { InvoiceLineItems, type InvoiceLineItemsHandle } from './InvoiceLineItems';
+import { buildLineLabelMap, groupLineItems, rewriteLineLabel } from './lineItemGroups';
+import { CLIENT_MESSAGE_KEY_TO_FIELD, MESSAGE_KEY_TO_FIELD } from './messageKeyMap';
 import './index.scss';
 
 // -------------------------------------------------------------------
@@ -155,6 +130,10 @@ const DUPLICABLE_STATUSES = new Set(['DFT', 'PRO', 'UNA']);
 const DELETABLE_STATUSES = new Set(['DFT', 'PRO']);
 // Status codes from which Approve / Reject / Cancel are valid transitions.
 const STATUS_CHANGEABLE = new Set(['PRO', 'UNA']);
+
+// One empty list while a lookup loads, so the memoised line items don't re-render for a new one.
+const NO_LOOKUP_ITEMS: LookupItemResponse[] = [];
+const NO_SPECIES_GRADE_COMBOS: SpeciesGradeCombinationResponse[] = [];
 
 const lookupDescription = (item: LookupItemResponse | null | undefined): string => item?.description ?? '';
 
@@ -297,118 +276,6 @@ const storedClient = (
   return { ...results[0], clientLocnCode: location ?? '', city: city ?? '', province: province ?? '' };
 };
 
-// Maps a backend LineItemResponse into the row shape expected by EditableLineItemsTable.
-const toLineItemRow = (line: LineItemResponse): EditableLineItemRow => ({
-  id: String(line.lineItemID),
-  secondarySort: line.secondSort,
-  species: line.species,
-  clientSecondarySort: line.clientSecondarySort ?? '',
-  numberPieces: line.numOfPieces,
-  grade: line.grade,
-  volume: Number(line.volume ?? 0),
-  price: Number(line.price ?? 0),
-  amount: Number(line.amount ?? 0),
-});
-
-type GroupRow = {
-  id: string;
-  groupNumber: number;
-  secondarySort: string;
-  description: string;
-  species: string;
-  totalPieces: number;
-  totalVolume: number;
-  totalAmount: number;
-  priceConversion: string;
-  lineItems: LineItemResponse[];
-};
-
-// Group flat line items by (species + secondSort + EXACT price) and compute
-// group totals. Pure function — used both for the loaded invoice's lines and
-// for any lines added/removed during the edit session.
-//
-// Two line items end up in DIFFERENT groups when any of these three differ:
-//   • species
-//   • secondSort
-//   • price (exact — $312.42 and $312.45 are separate groups)
-//
-// Resulting groups are ordered by species → secondSort → price.
-function groupLineItems(lines: LineItemResponse[], sortCodeItems: LookupItemResponse[] = []): GroupRow[] {
-  const sortDescriptionByCode = new Map(sortCodeItems.map((s) => [s.code, s.description]));
-  const groups = new Map<string, LineItemResponse[]>();
-  lines.forEach((line) => {
-    const priceKey = String(Number(line.price ?? 0));
-    const key = `${line.species ?? ''}::${line.secondSort ?? ''}::${priceKey}`;
-    const existing = groups.get(key) ?? [];
-    existing.push(line);
-    groups.set(key, existing);
-  });
-
-  const sortedEntries = Array.from(groups.entries()).sort(([keyA], [keyB]) => {
-    const [speciesA, sortA, priceA] = keyA.split('::');
-    const [speciesB, sortB, priceB] = keyB.split('::');
-    const speciesCmp = speciesA.localeCompare(speciesB, undefined, { sensitivity: 'base' });
-    if (speciesCmp !== 0) return speciesCmp;
-    const sortCmp = sortA.localeCompare(sortB, undefined, { sensitivity: 'base' });
-    if (sortCmp !== 0) return sortCmp;
-    return Number(priceA) - Number(priceB);
-  });
-
-  return sortedEntries.map(([key, lineItems], i) => {
-    const [species, secondSort] = key.split('::');
-    // Resolve the secondary sort code to its description from the sort-code
-    // lookup; fall back to the raw code when it isn't found (e.g. an empty
-    // lookup during local-only "added" lines before save).
-    const secondSortDescription = sortDescriptionByCode.get(secondSort) ?? secondSort;
-    return {
-      id: `g-${i + 1}-${key}`,
-      groupNumber: i + 1,
-      secondarySort: secondSort,
-      description: secondSortDescription,
-      species,
-      totalPieces: lineItems.reduce((s, l) => s + (l.numOfPieces ?? 0), 0),
-      totalVolume: lineItems.reduce((s, l) => s + Number(l.volume ?? 0), 0),
-      totalAmount: lineItems.reduce((s, l) => s + Number(l.amount ?? 0), 0),
-      priceConversion: lineItems.some((l) => l.convertedPrice != null) ? 'Y' : 'N',
-      lineItems,
-    };
-  });
-}
-
-// "Group <g> Line <l> - <message>", where l is the line's 1-based position
-// within its group. A "New"/unresolvable id drops the reference entirely
-// (just the message is kept).
-const LINE_LABEL_RE = / ?Line #(\d+|New)\b/;
-
-const buildLineLabelMap = (groups: GroupRow[]): Map<number, string> => {
-  const map = new Map<number, string>();
-  groups.forEach((group) => {
-    group.lineItems.forEach((line, idx) => {
-      if (line.lineItemID != null) {
-        map.set(line.lineItemID, `Group ${group.groupNumber} Line ${idx + 1}`);
-      }
-    });
-  });
-  return map;
-};
-
-const rewriteLineLabel = (text: string, labelMap: Map<number, string>): string => {
-  if (!text) return text;
-  let prefix = '';
-  const body = text.replace(LINE_LABEL_RE, (_full, token: string) => {
-    if (token !== 'New') {
-      const friendly = labelMap.get(Number(token));
-      if (friendly) prefix = `${friendly} - `;
-    }
-    return ''; // strip the trailing label from the body
-  });
-  const tidied = body
-    .replace(/\s{2,}/g, ' ')
-    .trim()
-    .replace(/\s\.$/, '.');
-  return prefix + tidied;
-};
-
 export function InvoicePage() {
   const { id: idParam } = useParams<{ id?: string }>();
   const invoiceId = idParam ? Number(idParam) : undefined;
@@ -426,15 +293,15 @@ export function InvoicePage() {
   // -----------------------------------------------------------------
   // Lookup data
   // -----------------------------------------------------------------
-  const { data: maturityItems = [] } = useMaturityCodesQuery();
-  const { data: invoiceTypeItems = [] } = useInvoiceTypesQuery();
-  const { data: speciesItems = [] } = useSpeciesLookupQuery();
-  const { data: sortCodeItems = [] } = useSortCodesLookupQuery();
-  const { data: gradeItems = [] } = useGradeLookupQuery();
+  const { data: maturityItems = NO_LOOKUP_ITEMS } = useMaturityCodesQuery();
+  const { data: invoiceTypeItems = NO_LOOKUP_ITEMS } = useInvoiceTypesQuery();
+  const { data: speciesItems = NO_LOOKUP_ITEMS } = useSpeciesLookupQuery();
+  const { data: sortCodeItems = NO_LOOKUP_ITEMS } = useSortCodesLookupQuery();
+  const { data: gradeItems = NO_LOOKUP_ITEMS } = useGradeLookupQuery();
   // Full active (species, grade) xref — cached once per session and used
-  // to filter the Add New Line Item form's Species and Grade dropdowns
+  // to filter the line item panel's Species and Grade dropdowns
   // against each other so the user can only pick valid combinations.
-  const { data: speciesGradeCombos = [] } = useSpeciesGradeCombosQuery();
+  const { data: speciesGradeCombos = NO_SPECIES_GRADE_COMBOS } = useSpeciesGradeCombosQuery();
 
   // -----------------------------------------------------------------
   // Server data — loaded invoice + mutations
@@ -451,11 +318,6 @@ export function InvoicePage() {
   const duplicateMutation = useDuplicateInvoiceMutation();
   const deleteMutation = useDeleteInvoiceMutation();
   const changeStatusMutation = useChangeInvoiceStatusMutation();
-  const addLineItemMutation = useAddInvoiceLineItemMutation();
-  const deleteLineItemMutation = useDeleteInvoiceLineItemMutation();
-  const updateLineItemMutation = useUpdateInvoiceLineItemMutation();
-  const updateLineItemGroupMutation = useUpdateInvoiceLineItemGroupMutation();
-  const deleteLineItemGroupMutation = useDeleteInvoiceLineItemGroupMutation();
   const exportMutation = useExportInvoiceGroupSummaryMutation();
 
   // -----------------------------------------------------------------
@@ -561,48 +423,11 @@ export function InvoicePage() {
   const [headerWriteFailed, setHeaderWriteFailed] = useState(false);
   // The stored clients already looked up, so a reload doesn't undo a client the user changed.
   const lookedUpClientsRef = useRef<{ submitter?: string; other?: string }>({});
-
-  // Section 6 — Add New Line Item form
-  const [newLineSecondarySort, setNewLineSecondarySort] = useState<LookupItemResponse | null>(null);
-  const [newLineSpecies, setNewLineSpecies] = useState<LookupItemResponse | null>(null);
-  const [newLineClientSort, setNewLineClientSort] = useState('');
-  const [newLinePieces, setNewLinePieces] = useState('');
-  const [newLineGrade, setNewLineGrade] = useState<LookupItemResponse | null>(null);
-  const [newLineVolume, setNewLineVolume] = useState('');
-  const [newLinePrice, setNewLinePrice] = useState('');
-
-  // -----------------------------------------------------------------
-  // Filtered species / grade lists for the Add New Line Item form.
-  // Both lists react to the *other* dropdown's current value so the user
-  // can only pick valid (species, grade) pairs from csp_species_grade_xref.
-  // When neither side is selected, both fall back to the unfiltered
-  // lookup so the dropdowns aren't empty on first render.
-  // -----------------------------------------------------------------
-  const filteredSpeciesItems = useMemo(() => {
-    if (!newLineGrade) return speciesItems;
-    const allowed = new Set(speciesGradeCombos.filter((c) => c.grade === newLineGrade.code).map((c) => c.species));
-    return speciesItems.filter((s) => allowed.has(s.code));
-  }, [speciesItems, speciesGradeCombos, newLineGrade]);
-
-  const filteredGradeItems = useMemo(() => {
-    if (!newLineSpecies) return gradeItems;
-    const allowed = new Set(speciesGradeCombos.filter((c) => c.species === newLineSpecies.code).map((c) => c.grade));
-    return gradeItems.filter((g) => allowed.has(g.code));
-  }, [gradeItems, speciesGradeCombos, newLineSpecies]);
-
-  // Read-only preview of the line amount, derived from price × volume and
-  // rounded to 2 decimals (matches Utils.roundBigDecimalTwoDecimalPlace on
-  // the backend). The backend is canonical — it recomputes price × volume
-  // on save, with an extra sign-handling tweak for adjustment invoices
-  // (`invType === "ADJ"`), and the resulting `amount` lands in the
-  // response. The preview just helps the user verify their inputs.
-  const computedNewLineAmount = (() => {
-    // Empty price/volume count as 0 so the amount still calculates (e.g.
-    // price × 0 = 0.00) instead of showing blank.
-    const p = Number.parseFloat(newLinePrice) || 0;
-    const v = Number.parseFloat(newLineVolume) || 0;
-    return computeLineAmount(v, p, invTypeCode).toFixed(2);
-  })();
+  // The line items card reports a running write and unsaved panel changes back to the page.
+  const [lineItemsBusy, setLineItemsBusy] = useState(false);
+  const [lineItemsDirty, setLineItemsDirty] = useState(false);
+  // Moves an open line item editor's version forward after this user's own header writes.
+  const lineItemsRef = useRef<InvoiceLineItemsHandle>(null);
 
   // Inline error / warning state
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -627,19 +452,11 @@ export function InvoicePage() {
     if (pageErrors.length > 0) window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [pageErrors]);
   const [reviewerCommentError, setReviewerCommentError] = useState('');
-  const [newLineFieldErrors, setNewLineFieldErrors] = useState<Record<string, string>>({});
-  // Controls the "Add New Line Item" modal launched from the table toolbar.
-  const [addLineItemOpen, setAddLineItemOpen] = useState(false);
 
   // Maps each line's DB id to its on-screen "Group G Line L" position, used to
   // rewrite the backend's "Line #<id>" tags in validation messages.
   const lineLabelById = useMemo(() => buildLineLabelMap(groupLineItems(lineItems)), [lineItems]);
   const relabel = useCallback((text: string) => rewriteLineLabel(text, lineLabelById), [lineLabelById]);
-  const relabelRecord = useCallback(
-    (rec: Record<string, string>): Record<string, string> =>
-      Object.fromEntries(Object.entries(rec).map(([field, msg]) => [field, relabel(msg)])),
-    [relabel],
-  );
 
   // ----- As-you-type field validation (mirrors the backend request DTO) -----
   const invoiceFieldValues: InvoiceFieldValues = {
@@ -750,80 +567,7 @@ export function InvoicePage() {
     (otherClientNumber.trim() !== '' || otherClientName.trim() !== '') &&
     hasSourceDocumentRef;
 
-  const clientNewLineErrors = useMemo(
-    () =>
-      splitMessages(
-        validateLineItem({ pieces: newLinePieces, volume: newLineVolume, price: newLinePrice, invType: invTypeCode })
-          .messages,
-        CLIENT_LINE_ITEM_MESSAGE_KEY_TO_FIELD,
-      ).fieldErrors,
-    [newLinePieces, newLineVolume, newLinePrice, invTypeCode],
-  );
-  const displayNewLineErrors = useMemo(
-    () => relabelRecord({ ...newLineFieldErrors, ...clientNewLineErrors }),
-    [newLineFieldErrors, clientNewLineErrors, relabelRecord],
-  );
-
-  // ----- Inline single-row edit state -----
-  // Draft shape is owned by EditableLineItemsTable so the wiring stays 1:1.
-  const [editLineDraft, setEditLineDraft] = useState<EditableLineItemDraft | null>(null);
-  const [editLineFieldErrors, setEditLineFieldErrors] = useState<Record<string, string>>({});
-
-  // Live structural validation for the row currently being edited
-  const clientEditLineErrors = useMemo(
-    () =>
-      editLineDraft
-        ? splitMessages(
-            validateLineItem({
-              pieces: editLineDraft.numOfPieces,
-              volume: editLineDraft.volume,
-              price: editLineDraft.price,
-              invType: invTypeCode,
-            }).messages,
-            CLIENT_LINE_ITEM_MESSAGE_KEY_TO_FIELD,
-          ).fieldErrors
-        : {},
-    [editLineDraft, invTypeCode],
-  );
-  const displayEditLineErrors = useMemo(
-    () => relabelRecord({ ...editLineFieldErrors, ...clientEditLineErrors }),
-    [editLineFieldErrors, clientEditLineErrors, relabelRecord],
-  );
-
-  // ----- Group edit modal state -----
-  type EditGroupDraft = {
-    groupId: string;
-    lineItemIds: number[];
-    originalSecondSort: string;
-    originalSpecies: string;
-    secondSort: string;
-    species: string;
-    openedAtVersion: string | undefined;
-  };
-  const [editGroupDraft, setEditGroupDraft] = useState<EditGroupDraft | null>(null);
-
-  // Editors keep the version they opened at, so a background refetch can't pair their draft
-  // values with a newer version. This user's own writes move an open editor's version forward.
-  const [editLineOpenedAtVersion, setEditLineOpenedAtVersion] = useState<string | undefined>(undefined);
-  const loadedVersionRef = useRef<string | undefined>(undefined);
-  loadedVersionRef.current = loadedInvoice?.version;
-  const advanceOpenEditors = (fromVersion: string, toVersion: string) => {
-    setEditLineOpenedAtVersion((version) => (version === fromVersion ? toVersion : version));
-    setEditGroupDraft((draft) =>
-      draft && draft.openedAtVersion === fromVersion ? { ...draft, openedAtVersion: toVersion } : draft,
-    );
-  };
-  const [editGroupFieldErrors, setEditGroupFieldErrors] = useState<Record<string, string>>({});
-
-  // Which group rows are expanded, keyed by GroupRow.id.
-  const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(new Set());
-  // Tracks whether we've already auto-expanded every group for the currently
-  // loaded invoice.
-  const hasAutoExpandedGroupsRef = useRef(false);
-
-  // Pending delete-confirmation modal. Each delete action opens this with a
-  // title/message and the callback to run on confirm; the shared FormModal at
-  // the bottom of the render drives it.
+  // Pending invoice delete confirmation; the FormModal at the bottom of the render drives it.
   type DeleteConfirm = { title: string; message: string; onConfirm: () => void };
   const [deleteConfirm, setDeleteConfirm] = useState<DeleteConfirm | null>(null);
 
@@ -834,22 +578,6 @@ export function InvoicePage() {
   // Disable Save/Submit while ANY field is showing a validation error: the
   // live structural checks, server-returned field errors, or the reviewer-comment check.
   const hasAnyFieldError = hasStructuralErrors || Object.keys(fieldErrors).length > 0 || reviewerCommentError !== '';
-
-  // -----------------------------------------------------------------
-  // Filtered species list for the group-edit modal — only species that
-  // form a valid combination with EVERY grade currently in the group.
-  // Falls back to the full list if no group is being edited.
-  // -----------------------------------------------------------------
-  const groupEditFilteredSpecies = useMemo(() => {
-    if (!editGroupDraft) return speciesItems;
-    const gradesInGroup = Array.from(
-      new Set(lineItems.filter((l) => editGroupDraft.lineItemIds.includes(l.lineItemID)).map((l) => l.grade)),
-    );
-    if (gradesInGroup.length === 0) return speciesItems;
-    return speciesItems.filter((s) =>
-      gradesInGroup.every((g) => speciesGradeCombos.some((c) => c.species === s.code && c.grade === g)),
-    );
-  }, [editGroupDraft, lineItems, speciesItems, speciesGradeCombos]);
 
   // -----------------------------------------------------------------
   // Reset all form state whenever the URL invoice id changes — this
@@ -902,25 +630,10 @@ export function InvoicePage() {
     setSubmittingClient(null);
     setOtherClient(null);
     setLineItems([]);
-    setNewLineSecondarySort(null);
-    setNewLineSpecies(null);
-    setNewLineClientSort('');
-    setNewLinePieces('');
-    setNewLineGrade(null);
-    setNewLineVolume('');
-    setNewLinePrice('');
     setFieldErrors({});
     setPageErrors([]);
     setWarnings([]);
     setReviewerCommentError('');
-    setNewLineFieldErrors({});
-    setEditLineDraft(null);
-    setEditLineOpenedAtVersion(undefined);
-    setEditLineFieldErrors({});
-    setEditGroupDraft(null);
-    setEditGroupFieldErrors({});
-    setExpandedGroupIds(new Set());
-    hasAutoExpandedGroupsRef.current = false;
     setInitialLoadComplete(false);
     setAppNavigation(null);
     seededHeaderRef.current = null;
@@ -943,16 +656,7 @@ export function InvoicePage() {
       setOtherClientProvState(loadedInvoice.otherClientProvState ?? '');
     }
     seededHeaderRef.current = server;
-    const loadedLines = loadedInvoice.lineItems ?? [];
-    setLineItems(loadedLines);
-    // On first load of this invoice, expand every line-item group. Guarded by a
-    // ref so a later refetch (e.g. after a mutation) doesn't re-expand groups the
-    // user has since collapsed. Group ids are independent of the sort-code
-    // lookup, so this lines up with `groupRows` even before that lookup resolves.
-    if (!hasAutoExpandedGroupsRef.current) {
-      setExpandedGroupIds(new Set(groupLineItems(loadedLines, sortCodeItems).map((g) => g.id)));
-      hasAutoExpandedGroupsRef.current = true;
-    }
+    setLineItems(loadedInvoice.lineItems ?? []);
     setWarnings(loadedInvoice.warnings ?? []);
     // The GET response also carries any `ERROR`-type messages from running
     // the validator on the loaded record. Route them through the same
@@ -1096,11 +800,7 @@ export function InvoicePage() {
     duplicateMutation.isPending ||
     deleteMutation.isPending ||
     changeStatusMutation.isPending ||
-    addLineItemMutation.isPending ||
-    deleteLineItemMutation.isPending ||
-    updateLineItemMutation.isPending ||
-    updateLineItemGroupMutation.isPending ||
-    deleteLineItemGroupMutation.isPending;
+    lineItemsBusy;
   const savePending = createMutation.isPending || updateMutation.isPending;
   // Save, Submit and status changes send the header; its fields are locked while one runs.
   const headerWritePending = savePending || submitMutation.isPending || changeStatusMutation.isPending;
@@ -1151,7 +851,8 @@ export function InvoicePage() {
   // A page change during a header write waits for it: a saved change goes on, a failed one stays to
   // show its error.
   const { discardPrompt, isHoldingNavigation } = useDiscardChangesPrompt({
-    hasChanges: hasUnsavedHeaderChanges && appNavigation === null,
+    // An open line item panel asks on its own before it closes; leaving the page asks here.
+    hasChanges: (hasUnsavedHeaderChanges || lineItemsDirty) && appNavigation === null,
     isSaving: headerWritePending,
     saveFailed: headerWriteFailed,
     // Leaving unmounts the page, and another invoice's id resets the form.
@@ -1162,82 +863,6 @@ export function InvoicePage() {
   useEffect(() => {
     if (appNavigation && !isHoldingNavigation) void navigate(appNavigation.to, appNavigation.options);
   }, [appNavigation, isHoldingNavigation, navigate]);
-
-  // ------ Add New Line Item validity ------
-  const isAddLineItemValid =
-    newLineSecondarySort !== null &&
-    newLineSpecies !== null &&
-    newLinePieces.trim() !== '' &&
-    newLineGrade !== null &&
-    Object.keys(clientNewLineErrors).length === 0;
-
-  const handleSaveNewLineItem = () => {
-    if (!isAddLineItemValid) return;
-    if (!invoiceId || !loadedInvoice) {
-      addNotification({ kind: 'warning', title: 'Save the invoice before adding line items.' });
-      return;
-    }
-    const body: LineItemRequest = {
-      secondSort: newLineSecondarySort?.code ?? null,
-      clientSecondarySort: newLineClientSort || null,
-      species: newLineSpecies?.code ?? null,
-      grade: newLineGrade?.code ?? null,
-      numOfPieces: Number(newLinePieces) || 0,
-      price: Number(newLinePrice) || 0,
-      volume: Number(newLineVolume) || 0,
-      convertedPrice: null,
-    };
-    clearErrors();
-    const expectedVersion = loadedInvoice.version;
-    addLineItemMutation.mutate(
-      { invoiceId, expectedVersion, body },
-      {
-        onSuccess: (data) => {
-          advanceOpenEditors(expectedVersion, data.version);
-          // Hydrate from the server response so the table + totals reflect
-          // the freshly-validated server state.
-          const nextLines = data.lineItems ?? [];
-          // Expand the group the newly-added line lands in (often a brand-new
-          // group). The added line(s) are whichever ids weren't present before.
-          const prevIds = new Set(lineItems.map((l) => l.lineItemID));
-          const addedIds = nextLines.map((l) => l.lineItemID).filter((id) => !prevIds.has(id));
-          setLineItems(nextLines);
-          keepGroupsExpandedForLines(nextLines, addedIds);
-          setWarnings(data.warnings ?? []);
-          applyServerErrors(data.errors ?? []);
-          setNewLineFieldErrors({});
-          handleClearNewLineItem();
-          setAddLineItemOpen(false);
-          addNotification({ kind: 'success', title: 'Line item added.' });
-        },
-        onError: (err) => {
-          // Use the line-item-specific mapping so errors light up the Add
-          // form's fields instead of the generic invoice header inputs.
-          const errors = extractValidationErrors(err);
-          if (errors.length > 0) {
-            applyLineItemServerErrors(errors);
-          } else {
-            addNotification({
-              kind: 'error',
-              title: 'Failed to add line item.',
-              subtitle: extractApiErrorMessage(err),
-            });
-          }
-        },
-      },
-    );
-  };
-
-  const handleClearNewLineItem = () => {
-    setNewLineSecondarySort(null);
-    setNewLineSpecies(null);
-    setNewLineClientSort('');
-    setNewLinePieces('');
-    setNewLineGrade(null);
-    setNewLineVolume('');
-    setNewLinePrice('');
-    setNewLineFieldErrors({});
-  };
 
   const handleSubmittingClientSelect = (client: ClientLocationResponse | null) => {
     setSubmittingClient(client);
@@ -1259,47 +884,24 @@ export function InvoicePage() {
   // ---------------------------------------------------------------
   // Error / warning handling
   // ---------------------------------------------------------------
-  // Split validator messages into field-level inline errors (keys present in
-  // `fieldMap`) and page-level banner errors (everything else), then push each
-  // set to state. Shared by the three handlers below, which differ only in the
-  // field map consulted and the inline-error setter targeted.
-  const routeServerErrors = (
-    errors: ValidationMessageResponse[],
-    fieldMap: Record<string, string>,
-    setInline: (errors: Record<string, string>) => void,
-  ) => {
-    const inline: Record<string, string> = {};
-    const page: ValidationMessageResponse[] = [];
-    errors.forEach((err) => {
-      const field = fieldMap[err.messageKey];
-      // Store the resolved message text on field-mapped errors.
-      if (field) inline[field] = err.message || err.messageKey;
-      else page.push(err);
-    });
-    setInline(inline);
-    setPageErrors(page);
-  };
-
-  // Route the header's validation errors.
+  // The header's validation errors: mapped keys show on their field, the rest in the page banner.
+  // A header the user can't save shows only the reviewer comment as a field.
   const REVIEWER_COMMENT_ONLY_FIELD_MAP: Record<string, string> = Object.fromEntries(
     Object.entries(MESSAGE_KEY_TO_FIELD).filter(([, field]) => field === 'reviewerComment'),
   );
 
-  const applyServerErrors = (errors: ValidationMessageResponse[]) =>
-    routeServerErrors(
-      errors,
-      isHeaderEditable ? MESSAGE_KEY_TO_FIELD : REVIEWER_COMMENT_ONLY_FIELD_MAP,
-      setFieldErrors,
-    );
-
-  // Variant for the POST/PATCH /line-items mutations — routes mapped keys to
-  // the Add New Line Item form's inline state and unmapped keys to the banner.
-  const applyLineItemServerErrors = (errors: ValidationMessageResponse[]) =>
-    routeServerErrors(errors, LINE_ITEM_MESSAGE_KEY_TO_FIELD, setNewLineFieldErrors);
-
-  // Same mapping logic but routed into the inline-row-edit error state.
-  const applyEditLineItemServerErrors = (errors: ValidationMessageResponse[]) =>
-    routeServerErrors(errors, LINE_ITEM_MESSAGE_KEY_TO_FIELD, setEditLineFieldErrors);
+  const applyServerErrors = (errors: ValidationMessageResponse[]) => {
+    const fieldMap = isHeaderEditable ? MESSAGE_KEY_TO_FIELD : REVIEWER_COMMENT_ONLY_FIELD_MAP;
+    const inline: Record<string, string> = {};
+    const page: ValidationMessageResponse[] = [];
+    errors.forEach((err) => {
+      const field = fieldMap[err.messageKey];
+      if (field) inline[field] = err.message || err.messageKey;
+      else page.push(err);
+    });
+    setFieldErrors(inline);
+    setPageErrors(page);
+  };
 
   /** What the banner actually shows: the record's warnings plus any a save added, deduplicated. */
   const displayedWarnings = useMemo(() => mergeWarnings(warnings, saveWarnings), [warnings, saveWarnings]);
@@ -1320,9 +922,6 @@ export function InvoicePage() {
     setFieldErrors({});
     setPageErrors([]);
     setReviewerCommentError('');
-    setNewLineFieldErrors({});
-    setEditLineFieldErrors({});
-    setEditGroupFieldErrors({});
   };
 
   // -----------------------------------------------------------------
@@ -1473,168 +1072,21 @@ export function InvoicePage() {
     };
   };
 
-  const groupRows = useMemo(() => groupLineItems(lineItems, sortCodeItems), [lineItems, sortCodeItems]);
+  // An open line item editor keeps the version it opened at, so a background refetch can't pair its
+  // draft with a newer version. This user's own writes move it forward.
+  const advanceOpenEditors = (fromVersion: string, toVersion: string) =>
+    lineItemsRef.current?.advanceOpenEditors(fromVersion, toVersion);
 
-  // After an edit that replaces the line items, re-map group expansion onto the
-  // new group ids.
-  const keepGroupsExpandedForLines = (nextLines: LineItemResponse[], affectedLineIds: number[]) => {
-    const nextGroups = groupLineItems(nextLines, sortCodeItems);
-    const validIds = new Set(nextGroups.map((g) => g.id));
-    const affected = new Set(affectedLineIds);
-    setExpandedGroupIds((prev) => {
-      const next = new Set<string>();
-      prev.forEach((id) => {
-        if (validIds.has(id)) next.add(id);
-      });
-      nextGroups.forEach((g) => {
-        if (g.lineItems.some((l) => affected.has(l.lineItemID))) next.add(g.id);
-      });
-      return next;
-    });
-  };
-
-  // Group-row action handlers. Wrapped in useCallback and declared above
-  // `groupColumns` so the memo can list them as dependencies: the memoised
-  // columns reference stays stable (these refs never change), and if either
-  // handler later starts reading component state/props, its useCallback deps
-  // will force a new identity so the renderCell closures can't go stale.
-  // Both take the GroupRow directly (passed from renderCell at click time) so
-  // they never read from the closed-over `groupRows`.
-  const handleStartGroupEdit = useCallback((group: GroupRow) => {
-    setEditGroupDraft({
-      groupId: group.id,
-      lineItemIds: group.lineItems.map((l) => l.lineItemID).filter((id) => id > 0),
-      originalSecondSort: group.secondarySort,
-      originalSpecies: group.species,
-      secondSort: group.secondarySort,
-      species: group.species,
-      openedAtVersion: loadedVersionRef.current,
-    });
-    setEditGroupFieldErrors({});
-  }, []);
-
-  // Deleting a group removes all of its line items in one request, so a refusal deletes none.
-  const performGroupDelete = (group: GroupRow, openedAtVersion: string | undefined) => {
-    if (!invoiceId || !openedAtVersion) return;
-    clearErrors();
-    const lineItemIds = group.lineItems.map((l) => l.lineItemID).filter((id) => id > 0);
-    deleteLineItemGroupMutation.mutate(
-      { invoiceId, expectedVersion: openedAtVersion, lineItemIds },
-      {
-        onSuccess: (data) => {
-          advanceOpenEditors(openedAtVersion, data.version);
-          setLineItems(data.lineItems ?? []);
-          setWarnings(data.warnings ?? []);
-          applyServerErrors(data.errors ?? []);
-          setDeleteConfirm(null);
-          addNotification({ kind: 'success', title: 'Group deleted.' });
-        },
-        onError: (err) => {
-          setDeleteConfirm(null);
-          handleMutationError(err, 'Failed to delete group.');
-        },
-      },
-    );
-  };
-  const performGroupDeleteRef = useRef(performGroupDelete);
-  performGroupDeleteRef.current = performGroupDelete;
-
-  const requestDeleteGroup = useCallback((group: GroupRow) => {
-    const openedAtVersion = loadedVersionRef.current;
-    setDeleteConfirm({
-      title: 'Delete group',
-      message: 'Are you sure you want to delete all line items in this group?',
-      onConfirm: () => performGroupDeleteRef.current(group, openedAtVersion),
-    });
-  }, []);
-
-  const groupColumns = useMemo<ResultsTableColumn<GroupRow>[]>(
-    () => [
-      { key: 'groupNumber', header: 'Group number' },
-      { key: 'secondarySort', header: 'Secondary sort', headerAlign: 'center', cellAlign: 'center' },
-      { key: 'description', header: 'Description' },
-      { key: 'species', header: 'Species', headerAlign: 'center', cellAlign: 'center' },
-      {
-        key: 'totalPieces',
-        header: 'Total pieces',
-        headerAlign: 'center',
-        cellAlign: 'right',
-        renderCell: (r) => formatNumber(r.totalPieces),
-      },
-      {
-        key: 'totalVolume',
-        header: 'Total volume',
-        headerAlign: 'center',
-        cellAlign: 'right',
-        renderCell: (r) => formatNumber(r.totalVolume, 3),
-      },
-      {
-        key: 'totalAmount',
-        header: 'Total $ amount',
-        headerAlign: 'center',
-        cellAlign: 'right',
-        renderCell: (r) => formatCurrency(r.totalAmount),
-      },
-      { key: 'priceConversion', header: 'Price conversion', headerAlign: 'center', cellAlign: 'center' },
-      {
-        key: 'id',
-        header: 'Actions',
-        // Group edit/delete are line-item edits/deletes — only offered when the
-        // status allows them (DFT or APP).
-        renderCell: (r) =>
-          canEditLineItems ? (
-            <div className="invoice-page__group-actions">
-              <IconButton
-                kind="ghost"
-                size="sm"
-                label="Edit group"
-                align="top"
-                autoAlign
-                onClick={() => handleStartGroupEdit(r)}
-              >
-                <Edit />
-              </IconButton>
-              <IconButton
-                kind="ghost"
-                size="sm"
-                label="Delete group"
-                align="top"
-                autoAlign
-                onClick={() => requestDeleteGroup(r)}
-              >
-                <TrashCan />
-              </IconButton>
-            </div>
-          ) : null,
-      },
-    ],
-    [handleStartGroupEdit, requestDeleteGroup, canEditLineItems],
+  // Stable, so the memoised line items don't re-render while the header is typed in.
+  const handleLineItemsSaved = useStableCallback((data: InvoiceResponse) => {
+    setLineItems(data.lineItems ?? []);
+    setWarnings(data.warnings ?? []);
+    applyServerErrors(data.errors ?? []);
+  });
+  const handleBeforeLineWrite = useStableCallback(clearErrors);
+  const handleLineWriteFailed = useStableCallback((err: unknown, failureTitle: string) =>
+    handleMutationError(err, failureTitle),
   );
-
-  const groupTotalsRow = useMemo(() => {
-    const totalPieces = groupRows.reduce((s, r) => s + r.totalPieces, 0);
-    const totalVolume = groupRows.reduce((s, r) => s + r.totalVolume, 0);
-    const totalAmount = groupRows.reduce((s, r) => s + r.totalAmount, 0);
-    return (
-      <TableRow className="invoice-page__line-items-totals-row">
-        <TableCell colSpan={4} />
-        <TableCell>
-          <strong>{isManual ? 'Invoice totals' : 'Calculated totals'}</strong>
-        </TableCell>
-        <TableCell style={{ textAlign: 'right' }}>
-          <strong>{formatNumber(totalPieces)}</strong>
-        </TableCell>
-        <TableCell style={{ textAlign: 'right' }}>
-          <strong>{formatNumber(totalVolume, 3)}</strong>
-        </TableCell>
-        <TableCell style={{ textAlign: 'right' }}>
-          <strong>{formatCurrency(totalAmount)}</strong>
-        </TableCell>
-        <TableCell />
-        <TableCell />
-      </TableRow>
-    );
-  }, [groupRows, isManual]);
 
   // -----------------------------------------------------------------
   // Action handlers — each runs the matching mutation and surfaces the
@@ -1799,201 +1251,10 @@ export function InvoicePage() {
       onConfirm: handleDelete,
     });
 
-  const requestDeleteLineItem = (groupId: string, lineId: string) =>
-    setDeleteConfirm({
-      title: 'Delete line item',
-      message: 'Are you sure you want to delete this line item?',
-      onConfirm: () => handleDeleteLineItem(groupId, lineId),
-    });
-
-  const handleDeleteLineItem = (_groupId: string, lineId: string) => {
-    if (!invoiceId || !loadedInvoice) return;
-    const numeric = Number(lineId);
-    if (Number.isNaN(numeric)) return;
-    clearErrors();
-    const expectedVersion = loadedInvoice.version;
-    deleteLineItemMutation.mutate(
-      { invoiceId, lineId: numeric, expectedVersion },
-      {
-        onSuccess: (data) => {
-          advanceOpenEditors(expectedVersion, data.version);
-          setLineItems(data.lineItems ?? []);
-          setWarnings(data.warnings ?? []);
-          applyServerErrors(data.errors ?? []);
-          setDeleteConfirm(null);
-          addNotification({ kind: 'success', title: 'Line item deleted.' });
-        },
-        onError: (err) => {
-          setDeleteConfirm(null);
-          handleMutationError(err, 'Failed to delete line item.');
-        },
-      },
-    );
-  };
-
-  // ---------------------------------------------------------------
-  // Inline single-row edit
-  // ---------------------------------------------------------------
-  const handleStartLineEdit = (lineId: string) => {
-    const line = lineItems.find((l) => String(l.lineItemID) === lineId);
-    if (!line) return;
-    setEditLineDraft({
-      id: String(line.lineItemID),
-      secondSort: line.secondSort ?? '',
-      species: line.species ?? '',
-      grade: line.grade ?? '',
-      numOfPieces: String(line.numOfPieces ?? ''),
-      volume: String(line.volume ?? ''),
-      price: String(line.price ?? ''),
-      clientSecondarySort: line.clientSecondarySort ?? '',
-    });
-    setEditLineOpenedAtVersion(loadedInvoice?.version);
-    setEditLineFieldErrors({});
-  };
-
-  const handleCancelLineEdit = () => {
-    setEditLineDraft(null);
-    setEditLineOpenedAtVersion(undefined);
-    setEditLineFieldErrors({});
-  };
-
-  const handleSaveLineEdit = () => {
-    if (!invoiceId || !editLineDraft || !editLineOpenedAtVersion) return;
-    if (Object.keys(clientEditLineErrors).length > 0) return;
-    const lineItemID = Number(editLineDraft.id);
-    const body: LineItemRequest = {
-      lineItemID,
-      secondSort: editLineDraft.secondSort || null,
-      clientSecondarySort: editLineDraft.clientSecondarySort || null,
-      species: editLineDraft.species || null,
-      grade: editLineDraft.grade || null,
-      numOfPieces: Number(editLineDraft.numOfPieces) || 0,
-      price: Number(editLineDraft.price) || 0,
-      volume: Number(editLineDraft.volume) || 0,
-      convertedPrice: null,
-    };
-    clearErrors();
-    const expectedVersion = editLineOpenedAtVersion;
-    updateLineItemMutation.mutate(
-      { invoiceId, lineId: lineItemID, expectedVersion, body },
-      {
-        onSuccess: (data) => {
-          advanceOpenEditors(expectedVersion, data.version);
-          const nextLines = data.lineItems ?? [];
-          setLineItems(nextLines);
-          keepGroupsExpandedForLines(nextLines, [lineItemID]);
-          setWarnings(data.warnings ?? []);
-          applyServerErrors(data.errors ?? []);
-          setEditLineDraft(null);
-          setEditLineOpenedAtVersion(undefined);
-          setEditLineFieldErrors({});
-          addNotification({ kind: 'success', title: 'Line item updated.' });
-        },
-        onError: (err) => {
-          const errors = extractValidationErrors(err);
-          if (errors.length > 0) {
-            applyEditLineItemServerErrors(errors);
-          } else {
-            addNotification({
-              kind: 'error',
-              title: 'Failed to update line item.',
-              subtitle: extractApiErrorMessage(err),
-            });
-          }
-        },
-      },
-    );
-  };
-
-  // ---------------------------------------------------------------
-  // Group edit modal
-  // ---------------------------------------------------------------
-  const handleCancelGroupEdit = () => {
-    setEditGroupDraft(null);
-    setEditGroupFieldErrors({});
-  };
-
-  const handleSaveGroupEdit = () => {
-    if (!invoiceId || !editGroupDraft?.openedAtVersion) return;
-    const { lineItemIds, secondSort, species, openedAtVersion } = editGroupDraft;
-    if (!secondSort || !species) {
-      setEditGroupFieldErrors({
-        ...(secondSort ? {} : { secondSort: 'Secondary sort is required.' }),
-        ...(species ? {} : { species: 'Species is required.' }),
-      });
-      return;
-    }
-    clearErrors();
-    // One request for the whole group: the backend validates every line and saves all or none.
-    updateLineItemGroupMutation.mutate(
-      { invoiceId, expectedVersion: openedAtVersion, body: { lineItemIds, secondSort, species } },
-      {
-        onSuccess: (data) => {
-          advanceOpenEditors(openedAtVersion, data.version);
-          const nextLines = data.lineItems ?? [];
-          setLineItems(nextLines);
-          // Keep the edited group open under its new (sort/species-derived) id.
-          keepGroupsExpandedForLines(nextLines, lineItemIds);
-          setWarnings(data.warnings ?? []);
-          applyServerErrors(data.errors ?? []);
-          setEditGroupDraft(null);
-          setEditGroupFieldErrors({});
-          addNotification({ kind: 'success', title: 'Group updated.' });
-        },
-        onError: (err) => {
-          const errors = extractValidationErrors(err);
-          if (errors.length > 0) {
-            const inline: Record<string, string> = {};
-            errors.forEach((e) => {
-              const field = LINE_ITEM_MESSAGE_KEY_TO_FIELD[e.messageKey];
-              if (field === 'secondarySort') inline.secondSort = e.message || e.messageKey;
-              else if (field === 'grade' || field === 'pieces' || field === 'volume' || field === 'price') {
-                // Cross-field rules between the new species and the lines'
-                // existing data — surface against the species dropdown.
-                inline.species = e.message || e.messageKey;
-              }
-            });
-            setEditGroupFieldErrors(inline);
-          } else {
-            addNotification({
-              kind: 'error',
-              title: 'Failed to update group.',
-              subtitle: extractApiErrorMessage(err),
-            });
-          }
-        },
-      },
-    );
-  };
-
-  const handleExport = (format: 'csv' | 'pdf') => {
+  // The export is titled with the invoice number as typed, so it reads the header when it runs.
+  const handleExport = useStableCallback((format: 'csv' | 'pdf', rows: GroupSummaryExportRow[]) => {
     exportMutation.mutate(
-      {
-        format,
-        request: {
-          invoiceNumber: invNumber || null,
-          rows: groupRows.map((r) => ({
-            groupNumber: r.groupNumber,
-            secondarySort: r.secondarySort,
-            description: r.description,
-            species: r.species,
-            totalPieces: r.totalPieces,
-            totalVolume: r.totalVolume,
-            totalAmount: r.totalAmount,
-            priceConversion: r.priceConversion,
-            lineItems: r.lineItems.map((l) => ({
-              secondarySort: l.secondSort,
-              species: l.species,
-              clientSecondarySort: l.clientSecondarySort ?? '',
-              numberPieces: l.numOfPieces,
-              grade: l.grade,
-              volume: l.volume,
-              price: l.price,
-              amount: l.amount,
-            })),
-          })),
-        },
-      },
+      { format, request: { invoiceNumber: invNumber || null, rows } },
       {
         onSuccess: (file) => {
           if (format === 'csv') downloadBlob(file.blob, file.filename);
@@ -2003,10 +1264,7 @@ export function InvoicePage() {
           addNotification({ kind: 'error', title: `Failed to export the table as ${format.toUpperCase()}.` }),
       },
     );
-  };
-
-  const handleExportCsv = () => handleExport('csv');
-  const handleExportPdf = () => handleExport('pdf');
+  });
 
   const pageTitle =
     !isExisting && !hasInvalidId ? 'Create invoice' : loadedInvoice ? `Invoice ${loadedInvoice.invNumber}` : 'Invoice';
@@ -2510,74 +1768,34 @@ export function InvoicePage() {
             </RecordFieldGrid>
           </InvoiceCard>
 
-          <InvoiceCard icon={ListBulleted} title="Line items" className="invoice-page__line-items-card">
-            {isExisting ? (
-              <>
-                {/* Toolbar above the line-items table: section heading on the left, Export menu +
-                    Add-new-line-item trigger on the right. The trigger opens a modal (see
-                    <FormModal> below) and is hidden in APP, since adding a line reverts the
-                    invoice to DFT on the backend. */}
-                <div className="invoice-page__group-summary-toolbar">
-                  <TableToolbar>
-                    <h3 className="invoice-page__group-summary-heading">Details</h3>
-                    <TableToolbarContent>
-                      {canExportCsv || canExportPdf ? (
-                        <MenuButton label="Export table" kind="ghost" className="invoice-page__export-btn">
-                          {canExportCsv && (
-                            <MenuItem label="Export to CSV" renderIcon={Download} onClick={handleExportCsv} />
-                          )}
-                          {canExportPdf && (
-                            <MenuItem label="Export to PDF" renderIcon={Download} onClick={handleExportPdf} />
-                          )}
-                        </MenuButton>
-                      ) : null}
-                      {canAddLineItem ? (
-                        <Button
-                          kind="primary"
-                          renderIcon={Add}
-                          onClick={() => setAddLineItemOpen(true)}
-                          className="invoice-page__add-line-item-btn"
-                        >
-                          Add new item
-                        </Button>
-                      ) : null}
-                    </TableToolbarContent>
-                  </TableToolbar>
-                </div>
-
-                <ResultsTable
-                  rows={groupRows}
-                  columns={groupColumns}
-                  size="md"
-                  expandable
-                  expandedRowIds={expandedGroupIds}
-                  onExpandedRowIdsChange={setExpandedGroupIds}
-                  withZebraStyles={false}
-                  footerRow={lineItems.length > 0 ? groupTotalsRow : undefined}
-                  emptyTitle="No line items"
-                  emptyDescription="Use the Add new line item button above to start populating this invoice."
-                  renderExpandedContent={(group) => (
-                    <EditableLineItemsTable
-                      rows={group.lineItems.map(toLineItemRow)}
-                      // Per-row edit/delete everywhere except APP, where only
-                      // the group (via the group-row actions) can be changed.
-                      canEdit={canEditLineRows}
-                      sortCodeItems={sortCodeItems}
-                      speciesItems={speciesItems}
-                      gradeItems={gradeItems}
-                      speciesGradeCombos={speciesGradeCombos}
-                      editDraft={editLineDraft}
-                      fieldErrors={displayEditLineErrors}
-                      invType={invTypeCode}
-                      onStartEdit={handleStartLineEdit}
-                      onCancelEdit={handleCancelLineEdit}
-                      onSaveEdit={handleSaveLineEdit}
-                      onDraftChange={setEditLineDraft}
-                      onDeleteItem={(lineId) => requestDeleteLineItem(group.id, lineId)}
-                    />
-                  )}
-                />
-              </>
+          <InvoiceCard icon={ListBulleted} title="Line items">
+            {isExisting && invoiceId !== undefined ? (
+              <InvoiceLineItems
+                key={invoiceId}
+                ref={lineItemsRef}
+                invoiceId={invoiceId}
+                invoiceVersion={loadedInvoice?.version}
+                invType={invTypeCode}
+                isManual={isManual}
+                lineItems={lineItems}
+                sortCodeItems={sortCodeItems}
+                speciesItems={speciesItems}
+                gradeItems={gradeItems}
+                speciesGradeCombos={speciesGradeCombos}
+                canAddLineItem={canAddLineItem}
+                canEditGroups={canEditLineItems}
+                canEditLines={canEditLineRows}
+                canExportCsv={canExportCsv}
+                canExportPdf={canExportPdf}
+                relabel={relabel}
+                onBeforeWrite={handleBeforeLineWrite}
+                onLineItemsSaved={handleLineItemsSaved}
+                onWriteFailed={handleLineWriteFailed}
+                onPageErrors={setPageErrors}
+                onExport={handleExport}
+                onBusyChange={setLineItemsBusy}
+                onDirtyChange={setLineItemsDirty}
+              />
             ) : (
               <EmptyState
                 headingLevel={3}
@@ -2693,54 +1911,7 @@ export function InvoicePage() {
           </div>
         ))}
 
-      <FormModal
-        open={editGroupDraft !== null}
-        title={
-          editGroupDraft
-            ? `Edit group — ${editGroupDraft.originalSecondSort} / ${editGroupDraft.originalSpecies}`
-            : 'Edit group'
-        }
-        submitLabel="Save"
-        cancelLabel="Cancel"
-        submitLoading={updateLineItemGroupMutation.isPending}
-        onClose={handleCancelGroupEdit}
-        onSubmit={handleSaveGroupEdit}
-      >
-        {editGroupDraft ? (
-          <Grid condensed>
-            <Column sm={4} md={8} lg={16} className="invoice-page__field-col">
-              <SingleSelect
-                id="edit-group-secondary-sort"
-                titleText={<RequiredLabel>Secondary Sort Code</RequiredLabel>}
-                items={sortCodeItems}
-                itemToString={(item) => (item ? `${item.code} - ${item.description}` : '')}
-                selectedItem={findByCode(sortCodeItems, editGroupDraft.secondSort)}
-                onChange={({ selectedItem }) =>
-                  setEditGroupDraft({ ...editGroupDraft, secondSort: selectedItem?.code ?? '' })
-                }
-                invalid={!!editGroupFieldErrors.secondSort}
-                invalidText={editGroupFieldErrors.secondSort}
-              />
-            </Column>
-            <Column sm={4} md={8} lg={16} className="invoice-page__field-col">
-              <SingleSelect
-                id="edit-group-species"
-                titleText={<RequiredLabel>Species</RequiredLabel>}
-                items={groupEditFilteredSpecies}
-                itemToString={(item) => item?.code ?? ''}
-                selectedItem={findByCode(speciesItems, editGroupDraft.species)}
-                onChange={({ selectedItem }) =>
-                  setEditGroupDraft({ ...editGroupDraft, species: selectedItem?.code ?? '' })
-                }
-                invalid={!!editGroupFieldErrors.species}
-                invalidText={editGroupFieldErrors.species}
-              />
-            </Column>
-          </Grid>
-        ) : null}
-      </FormModal>
-
-      {/* Shared delete-confirmation modal — drives every delete action. */}
+      {/* The invoice delete confirmation; line and group deletes have their own. */}
       <FormModal
         open={deleteConfirm !== null}
         title={deleteConfirm?.title}
@@ -2748,119 +1919,11 @@ export function InvoicePage() {
         cancelLabel="Cancel"
         submitIcon={TrashCan}
         danger
-        submitLoading={
-          deleteMutation.isPending || deleteLineItemMutation.isPending || deleteLineItemGroupMutation.isPending
-        }
+        submitLoading={deleteMutation.isPending}
         onClose={() => setDeleteConfirm(null)}
         onSubmit={() => deleteConfirm?.onConfirm()}
       >
         {deleteConfirm?.message}
-      </FormModal>
-
-      {/* Add New Line Item — launched from the table toolbar. All the
-      validations from the old inline panel still apply (submit stays
-      disabled until the form is valid); the modal closes on a successful
-      add and clears the form when cancelled. */}
-      <FormModal
-        open={addLineItemOpen}
-        title="Add New Item"
-        submitLabel="Add new item"
-        cancelLabel="Cancel"
-        submitIcon={Add}
-        submitDisabled={!isAddLineItemValid}
-        submitLoading={addLineItemMutation.isPending}
-        onClose={() => {
-          handleClearNewLineItem();
-          setAddLineItemOpen(false);
-        }}
-        onSubmit={handleSaveNewLineItem}
-      >
-        <Grid condensed>
-          <Column sm={4} md={4} lg={8} className="invoice-page__field-col">
-            <SingleSelect
-              id="new-line-secondary-sort"
-              titleText={<RequiredLabel>Secondary Sort Code</RequiredLabel>}
-              items={sortCodeItems}
-              itemToString={(item) => (item ? `${item.code} - ${item.description}` : '')}
-              selectedItem={newLineSecondarySort}
-              onChange={({ selectedItem }) => setNewLineSecondarySort(selectedItem ?? null)}
-              size="md"
-              invalid={!!displayNewLineErrors.secondarySort}
-              invalidText={displayNewLineErrors.secondarySort}
-            />
-          </Column>
-          <Column sm={4} md={4} lg={8} className="invoice-page__field-col">
-            <SingleSelect
-              id="new-line-species"
-              titleText={<RequiredLabel>Species</RequiredLabel>}
-              items={filteredSpeciesItems}
-              itemToString={(item) => item?.code ?? ''}
-              selectedItem={newLineSpecies}
-              onChange={({ selectedItem }) => setNewLineSpecies(selectedItem ?? null)}
-              size="md"
-              invalid={!!displayNewLineErrors.species}
-              invalidText={displayNewLineErrors.species}
-            />
-          </Column>
-          <Column sm={4} md={4} lg={8} className="invoice-page__field-col">
-            <TextInput
-              id="new-line-client-sort"
-              labelText="Client Secondary Sort Code"
-              value={newLineClientSort}
-              onChange={(e) => setNewLineClientSort(e.target.value.toUpperCase())}
-              size="md"
-            />
-          </Column>
-          <Column sm={4} md={4} lg={8} className="invoice-page__field-col">
-            <TextInput
-              id="new-line-pieces"
-              labelText={<RequiredLabel>#Pieces</RequiredLabel>}
-              value={newLinePieces}
-              onChange={(e) => setNewLinePieces(e.target.value)}
-              size="md"
-              invalid={!!displayNewLineErrors.pieces}
-              invalidText={displayNewLineErrors.pieces}
-            />
-          </Column>
-          <Column sm={4} md={4} lg={8} className="invoice-page__field-col">
-            <SingleSelect
-              id="new-line-grade"
-              titleText={<RequiredLabel>Grade</RequiredLabel>}
-              items={filteredGradeItems}
-              itemToString={(item) => item?.code ?? ''}
-              selectedItem={newLineGrade}
-              onChange={({ selectedItem }) => setNewLineGrade(selectedItem ?? null)}
-              size="md"
-              invalid={!!displayNewLineErrors.grade}
-              invalidText={displayNewLineErrors.grade}
-            />
-          </Column>
-          <Column sm={4} md={4} lg={8} className="invoice-page__field-col">
-            <TextInput
-              id="new-line-volume"
-              labelText="Volume"
-              value={newLineVolume}
-              onChange={(e) => setNewLineVolume(e.target.value)}
-              size="md"
-              invalid={!!displayNewLineErrors.volume}
-              invalidText={displayNewLineErrors.volume}
-            />
-          </Column>
-          <Column sm={4} md={4} lg={8} className="invoice-page__field-col">
-            <TextInput
-              id="new-line-price"
-              labelText="$Price"
-              value={newLinePrice}
-              onChange={(e) => setNewLinePrice(e.target.value)}
-              size="md"
-              invalid={!!displayNewLineErrors.price}
-              invalidText={displayNewLineErrors.price}
-            />
-          </Column>
-          <Column sm={4} md={4} lg={8} className="invoice-page__field-col">
-            <TextInput id="new-line-amount" labelText="$Amount" value={computedNewLineAmount} readOnly size="md" />
-          </Column>
-        </Grid>
       </FormModal>
 
       {discardPrompt}
