@@ -247,7 +247,8 @@ describe('SearchPage', () => {
   });
 
   it('runs the search again when Search is selected with unchanged filters', () => {
-    const refetch = vi.fn();
+    // Stays pending, so the rerun is still in flight when the table is checked.
+    const refetch = vi.fn(() => new Promise(() => {}));
     vi.mocked(useSearchQuery).mockReturnValue({
       data: { content: [], totalElements: 0, totalPages: 0, size: 10, number: 0 },
       isLoading: false,
@@ -259,10 +260,13 @@ describe('SearchPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
     expect(refetch).not.toHaveBeenCalled();
+    expect(document.querySelector('.cds--skeleton')).not.toBeInTheDocument();
     expect(lastQueryParams()).toMatchObject({ invNumber: 'DEMO-R2-101', page: 0 });
 
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
     expect(refetch).toHaveBeenCalledTimes(1);
+    expect(refetch).toHaveBeenCalledWith({ cancelRefetch: false });
+    expect(document.querySelector('.cds--skeleton')).toBeInTheDocument();
   });
 
   it('restores filters, page, and the seller/buyer autocomplete text from sessionStorage on mount', async () => {

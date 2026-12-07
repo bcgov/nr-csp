@@ -32,7 +32,9 @@ export interface SearchTableState<TFilters extends object> {
    * Runs a Search click: applies new criteria and returns to page 1, or calls
    * `rerunCurrentSearch` when the search on screen already has these criteria.
    */
-  applySearch: (nextFilters: TFilters, rerunCurrentSearch: () => void) => void;
+  applySearch: (nextFilters: TFilters, rerunCurrentSearch: () => Promise<unknown>) => void;
+  /** True while a rerun started by `applySearch` is in flight; pass to ResultsTable's `isFetching`. */
+  isRerunning: boolean;
 }
 
 /**
@@ -74,12 +76,15 @@ export function useSearchTableState<TFilters extends object>(
     setTableKey((k) => k + 1);
   }, [defaultPageSize, setHasSearched, setAppliedFilters, setPage, setPageSize, setSortParam, setKeyword]);
 
+  const [isRerunning, setIsRerunning] = useState(false);
+
   // The same criteria on page 1 leave the query key unchanged, so nothing would fetch;
   // rerun the search instead, so Search always shows current data. Any other change fetches by itself.
   const applySearch = useCallback(
-    (nextFilters: TFilters, rerunCurrentSearch: () => void) => {
+    (nextFilters: TFilters, rerunCurrentSearch: () => Promise<unknown>) => {
       if (hasSearched && page === 1 && hashKey([nextFilters]) === hashKey([appliedFilters])) {
-        rerunCurrentSearch();
+        setIsRerunning(true);
+        void rerunCurrentSearch().finally(() => setIsRerunning(false));
         return;
       }
       setAppliedFilters(nextFilters);
@@ -105,5 +110,6 @@ export function useSearchTableState<TFilters extends object>(
     tableKey,
     reset,
     applySearch,
+    isRerunning,
   };
 }

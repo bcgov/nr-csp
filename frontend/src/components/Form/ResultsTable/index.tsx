@@ -50,7 +50,7 @@ export interface ResultsTableColumn<T> {
  * @property {boolean} [isLoading] - When true, renders an animated skeleton table in place of results.
  * @property {boolean} [isFetching] - When true (and `isLoading` is false), the body renders the same skeleton
  *   while the keyword and pagination bars keep their values. Search pages set this only for active searches
- *   displaying placeholder data during a page or filter change (CSP-630).
+ *   displaying placeholder data during a page or filter change (CSP-630), or rerunning an unchanged search.
  * @property {string} [searchKeyword] - Currently applied keyword filter. Seeds the search bar, and re-seeds it whenever this changes from outside (e.g. a page's "Clear filters").
  * @property {(keyword: string) => void} [onSearchKeywordChange] - Commits the keyword filter: called on Enter, on blur, and as soon as the bar is emptied (via its clear button or by deleting the text). Keystrokes otherwise stay local to the bar, so the committed keyword always matches what the bar displays. Omit to hide the bar.
  * @property {number} [page] - Current page number. When provided alongside `pageSize` (and `serverSide` is false), sorting spans the

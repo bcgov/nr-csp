@@ -1,4 +1,4 @@
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, waitFor } from '@testing-library/react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 import { useSearchTableState } from './useSearchTableState';
@@ -13,7 +13,7 @@ beforeEach(() => {
 
 describe('useSearchTableState.applySearch', () => {
   it('applies the first search on page 1 without a rerun', () => {
-    const rerun = vi.fn();
+    const rerun = vi.fn().mockResolvedValue(undefined);
     const { result } = renderHook(() => useSearchTableState<Filters>(NS, 100));
 
     act(() => result.current.applySearch({ invoiceNum: 'DEMO-*' }, rerun));
@@ -25,7 +25,7 @@ describe('useSearchTableState.applySearch', () => {
   });
 
   it('reruns the search when the same criteria are searched again on page 1', () => {
-    const rerun = vi.fn();
+    const rerun = vi.fn().mockResolvedValue(undefined);
     const { result } = renderHook(() => useSearchTableState<Filters>(NS, 100));
     act(() => result.current.applySearch({ invoiceNum: 'DEMO-*' }, rerun));
 
@@ -39,7 +39,7 @@ describe('useSearchTableState.applySearch', () => {
     // A search restored from sessionStorage has lost its undefined fields.
     window.sessionStorage.setItem(`${NS}.hasSearched`, 'true');
     window.sessionStorage.setItem(`${NS}.appliedFilters`, JSON.stringify({ invoiceNum: 'DEMO-*' }));
-    const rerun = vi.fn();
+    const rerun = vi.fn().mockResolvedValue(undefined);
     const { result } = renderHook(() => useSearchTableState<Filters>(NS, 100));
 
     act(() => result.current.applySearch({ invoiceNum: 'DEMO-*', status: undefined }, rerun));
@@ -48,7 +48,7 @@ describe('useSearchTableState.applySearch', () => {
   });
 
   it('applies changed criteria and returns to page 1 without a rerun', () => {
-    const rerun = vi.fn();
+    const rerun = vi.fn().mockResolvedValue(undefined);
     const { result } = renderHook(() => useSearchTableState<Filters>(NS, 100));
     act(() => result.current.applySearch({ invoiceNum: 'DEMO-*' }, rerun));
     act(() => result.current.setPage(3));
@@ -61,7 +61,7 @@ describe('useSearchTableState.applySearch', () => {
   });
 
   it('returns to page 1 without a rerun when the same criteria are searched from a later page', () => {
-    const rerun = vi.fn();
+    const rerun = vi.fn().mockResolvedValue(undefined);
     const { result } = renderHook(() => useSearchTableState<Filters>(NS, 100));
     act(() => result.current.applySearch({ invoiceNum: 'DEMO-*' }, rerun));
     act(() => result.current.setPage(2));
@@ -70,5 +70,19 @@ describe('useSearchTableState.applySearch', () => {
 
     expect(result.current.page).toBe(1);
     expect(rerun).not.toHaveBeenCalled();
+  });
+
+  it('reports a rerun as in flight until it settles', async () => {
+    let finish: () => void = () => {};
+    const rerun = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const { result } = renderHook(() => useSearchTableState<Filters>(NS, 100));
+    act(() => result.current.applySearch({ invoiceNum: 'DEMO-*' }, rerun));
+    expect(result.current.isRerunning).toBe(false);
+
+    act(() => result.current.applySearch({ invoiceNum: 'DEMO-*' }, rerun));
+    expect(result.current.isRerunning).toBe(true);
+
+    act(() => finish());
+    await waitFor(() => expect(result.current.isRerunning).toBe(false));
   });
 });

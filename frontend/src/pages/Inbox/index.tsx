@@ -74,6 +74,7 @@ export function InboxPage() {
     tableKey,
     reset: resetTableState,
     applySearch,
+    isRerunning,
   } = useSearchTableState<InboxSearchParams>(NS, DEFAULT_PAGE_SIZE);
 
   // Filter inputs
@@ -165,7 +166,8 @@ export function InboxPage() {
 
   const executeSearch = () => {
     if (dateRangeError) return;
-    applySearch(buildSearchParams(), () => void refetch());
+    // Coalesce repeat clicks onto a rerun already in flight instead of restarting it.
+    applySearch(buildSearchParams(), () => refetch({ cancelRefetch: false }));
   };
 
   const handleClearFilters = () => {
@@ -272,7 +274,7 @@ export function InboxPage() {
         initialSort={sortParam}
         hasSearched={hasSearched}
         isLoading={hasSearched && isLoading}
-        isFetching={hasSearched && isPlaceholderData}
+        isFetching={hasSearched && (isPlaceholderData || isRerunning)}
         page={currentPage}
         pageSize={pageSize}
         totalItems={totalElements}
