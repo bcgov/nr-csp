@@ -1,5 +1,14 @@
 import { Add, Download } from '@carbon/icons-react';
-import { Button, Loading, MenuButton, MenuItem, TableCell, TableRow, TextInput } from '@carbon/react';
+import {
+  Button,
+  InlineNotification,
+  Loading,
+  MenuButton,
+  MenuItem,
+  TableCell,
+  TableRow,
+  TextInput,
+} from '@carbon/react';
 import { memo, useEffect, useImperativeHandle, useMemo, useRef, useState, type MouseEvent, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -82,8 +91,9 @@ type OpenPanel =
       openedAtVersion: string | undefined;
     };
 
+// A delete keeps the version its dialog opened at, so it can't remove what another user just changed.
 type PendingDelete =
-  | { kind: 'line'; line: LineItemResponse; label: string }
+  | { kind: 'line'; line: LineItemResponse; label: string; openedAtVersion: string | undefined }
   | { kind: 'group'; group: GroupRow; openedAtVersion: string | undefined };
 
 export type InvoiceLineItemsHandle = {
@@ -122,6 +132,8 @@ type InvoiceLineItemsProps = {
   onExport: (format: 'csv' | 'pdf', rows: GroupSummaryExportRow[]) => void;
   onBusyChange: (busy: boolean) => void;
   onDirtyChange: (dirty: boolean) => void;
+  /** A panel is open; the page holds its own actions until it closes, as LEXIS does. */
+  onEditingChange: (editing: boolean) => void;
 };
 
 const findByCode = (items: LookupItemResponse[], code: string): LookupItemResponse | null =>
@@ -219,6 +231,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
   onExport,
   onBusyChange,
   onDirtyChange,
+  onEditingChange,
 }: InvoiceLineItemsProps) {
   const { addNotification } = useNotification();
   const addLineItemMutation = useAddInvoiceLineItemMutation();
@@ -254,13 +267,21 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
   useEffect(() => {
     onDirtyChange(isPanelDirty);
   }, [isPanelDirty, onDirtyChange]);
+  useEffect(() => {
+    onEditingChange(panel !== null);
+  }, [panel, onEditingChange]);
   useEffect(
     () => () => {
       onBusyChange(false);
       onDirtyChange(false);
+      onEditingChange(false);
     },
-    [onBusyChange, onDirtyChange],
+    [onBusyChange, onDirtyChange, onEditingChange],
   );
+  // The invoice's status or this user's access can change while a panel is open, for example a
+  // decision still saving when it opened, so its Save follows the current permission.
+  const isPanelAllowed =
+    panel?.kind === 'add' ? canAddLineItem : panel?.kind === 'edit-line' ? canEditLines : canEditGroups;
 
   useImperativeHandle(
     ref,
@@ -391,7 +412,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
   };
 
   const saveLinePanel = () => {
-    if (!panel || panel.kind === 'edit-group' || !canSaveLine) return;
+    if (!panel || panel.kind === 'edit-group' || !canSaveLine || !isPanelAllowed) return;
     const expectedVersion = panel.kind === 'add' ? invoiceVersion : panel.openedAtVersion;
     if (!expectedVersion) return;
     onBeforeWrite();
@@ -451,7 +472,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
   }, [panel, lineItems, speciesItems, speciesGradeCombos]);
 
   const saveGroupPanel = () => {
-    if (panel?.kind !== 'edit-group' || !panel.openedAtVersion) return;
+    if (panel?.kind !== 'edit-group' || !panel.openedAtVersion || !isPanelAllowed) return;
     const { lineItemIds, openedAtVersion } = panel;
     const { secondSort, species } = panel.draft;
     if (!secondSort || !species) {
@@ -501,12 +522,12 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
 
   // ----- Deletes -----
   const confirmDelete = () => {
-    if (!pendingDelete) return;
+    if (!pendingDelete?.openedAtVersion) return;
+    const { openedAtVersion } = pendingDelete;
     if (pendingDelete.kind === 'line') {
-      if (!invoiceVersion) return;
       onBeforeWrite();
       deleteLineItemMutation.mutate(
-        { invoiceId, lineId: pendingDelete.line.lineItemID, expectedVersion: invoiceVersion },
+        { invoiceId, lineId: pendingDelete.line.lineItemID, expectedVersion: openedAtVersion },
         {
           onSuccess: (invoice) => {
             onLineItemsSaved(invoice);
@@ -521,8 +542,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
       );
       return;
     }
-    const { group, openedAtVersion } = pendingDelete;
-    if (!openedAtVersion) return;
+    const { group } = pendingDelete;
     onBeforeWrite();
     // One request for the whole group, so a refusal deletes none of its lines.
     deleteLineItemGroupMutation.mutate(
@@ -645,7 +665,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
                     rowLabel={label.toLowerCase()}
                     disabled={actionsLocked}
                     onEdit={(event) => startEditLine(line, label, event.currentTarget)}
-                    onDelete={() => setPendingDelete({ kind: 'line', line, label })}
+                    onDelete={() => setPendingDelete({ kind: 'line', line, label, openedAtVersion: invoiceVersion })}
                   />
                 );
               },
@@ -794,11 +814,21 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
                 label: panelSaveLabel,
                 kind: 'primary',
                 renderIcon: isSavingPanel ? PendingIcon : undefined,
-                disabled: isSavingPanel || (panel?.kind !== 'edit-group' && !canSaveLine),
+                disabled: isSavingPanel || !isPanelAllowed || (panel?.kind !== 'edit-group' && !canSaveLine),
                 onClick: panel?.kind === 'edit-group' ? saveGroupPanel : saveLinePanel,
               },
             ]}
           >
+            {panel && !isPanelAllowed ? (
+              <InlineNotification
+                kind="warning"
+                lowContrast
+                hideCloseButton
+                title="This change can't be saved now."
+                subtitle="The invoice's status or your access changed while the panel was open."
+                className="detail-side-panel__notification"
+              />
+            ) : null}
             {panel?.kind === 'edit-group' ? (
               <GroupFields
                 groupNumber={panel.group.groupNumber}

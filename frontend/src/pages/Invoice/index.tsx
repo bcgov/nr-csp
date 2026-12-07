@@ -426,6 +426,7 @@ export function InvoicePage() {
   // The line items card reports a running write and unsaved panel changes back to the page.
   const [lineItemsBusy, setLineItemsBusy] = useState(false);
   const [lineItemsDirty, setLineItemsDirty] = useState(false);
+  const [lineItemsEditing, setLineItemsEditing] = useState(false);
   // Moves an open line item editor's version forward after this user's own header writes.
   const lineItemsRef = useRef<InvoiceLineItemsHandle>(null);
 
@@ -801,6 +802,10 @@ export function InvoicePage() {
     deleteMutation.isPending ||
     changeStatusMutation.isPending ||
     lineItemsBusy;
+  // While a line item panel is open the invoice's actions wait, as LEXIS holds its saves while an
+  // item draft is open: a decision could change what the panel may save, and a Duplicate or Delete
+  // would leave the page and drop the draft.
+  const invoiceActionsLocked = anyMutationPending || lineItemsEditing;
   const savePending = createMutation.isPending || updateMutation.isPending;
   // Save, Submit and status changes send the header; its fields are locked while one runs.
   const headerWritePending = savePending || submitMutation.isPending || changeStatusMutation.isPending;
@@ -1795,6 +1800,7 @@ export function InvoicePage() {
                 onExport={handleExport}
                 onBusyChange={setLineItemsBusy}
                 onDirtyChange={setLineItemsDirty}
+                onEditingChange={setLineItemsEditing}
               />
             ) : (
               <EmptyState
@@ -1827,7 +1833,7 @@ export function InvoicePage() {
               className="invoice-page__action-btn"
               renderIcon={savePending ? undefined : Save}
               onClick={handleSave}
-              disabled={!canEdit || !canSavePerm || hasAnyFieldError || !requiredFieldsFilled || anyMutationPending}
+              disabled={!canEdit || !canSavePerm || hasAnyFieldError || !requiredFieldsFilled || invoiceActionsLocked}
             >
               {actionLabel(savePending, 'Save')}
             </Button>
@@ -1844,7 +1850,7 @@ export function InvoicePage() {
                 hasAnyFieldError ||
                 !requiredFieldsFilled ||
                 !hasLineItems ||
-                anyMutationPending
+                invoiceActionsLocked
               }
             >
               {actionLabel(submitMutation.isPending, 'Submit')}
@@ -1855,7 +1861,7 @@ export function InvoicePage() {
                 size="md"
                 className="invoice-page__action-btn invoice-page__action-btn--reject"
                 onClick={handleUnapprove}
-                disabled={!canUnapprovePerm || anyMutationPending}
+                disabled={!canUnapprovePerm || invoiceActionsLocked}
               >
                 {actionLabel(unapprovePending, 'Unapprove')}
               </Button>
@@ -1866,7 +1872,7 @@ export function InvoicePage() {
                 className="invoice-page__action-btn invoice-page__action-btn--approve"
                 renderIcon={approvePending ? undefined : Checkmark}
                 onClick={handleApprove}
-                disabled={!canChangeStatus || !canApprovePerm || anyMutationPending}
+                disabled={!canChangeStatus || !canApprovePerm || invoiceActionsLocked}
               >
                 {actionLabel(approvePending, 'Approve')}
               </Button>
@@ -1876,7 +1882,7 @@ export function InvoicePage() {
               size="md"
               className="invoice-page__action-btn invoice-page__action-btn--success"
               onClick={handleDuplicate}
-              disabled={!canDuplicate || !canDuplicatePerm || anyMutationPending}
+              disabled={!canDuplicate || !canDuplicatePerm || invoiceActionsLocked}
             >
               {actionLabel(duplicateMutation.isPending, 'Duplicate')}
             </Button>
@@ -1885,7 +1891,7 @@ export function InvoicePage() {
               size="md"
               className="invoice-page__action-btn invoice-page__action-btn--cancel"
               onClick={handleCancel}
-              disabled={!canChangeStatus || !canCancelPerm || anyMutationPending}
+              disabled={!canChangeStatus || !canCancelPerm || invoiceActionsLocked}
             >
               {actionLabel(cancelPending, 'Cancel')}
             </Button>
@@ -1894,7 +1900,7 @@ export function InvoicePage() {
               size="md"
               className="invoice-page__action-btn invoice-page__action-btn--reject"
               onClick={handleReject}
-              disabled={!canChangeStatus || !canRejectPerm || anyMutationPending}
+              disabled={!canChangeStatus || !canRejectPerm || invoiceActionsLocked}
             >
               {actionLabel(rejectPending, 'Reject')}
             </Button>
@@ -1904,7 +1910,7 @@ export function InvoicePage() {
               className="invoice-page__action-btn invoice-page__action-btn--delete"
               renderIcon={deleteMutation.isPending ? undefined : TrashCan}
               onClick={requestDeleteInvoice}
-              disabled={!canDelete || !isManual || !canDeletePerm || anyMutationPending}
+              disabled={!canDelete || !isManual || !canDeletePerm || invoiceActionsLocked}
             >
               {actionLabel(deleteMutation.isPending, 'Delete')}
             </Button>

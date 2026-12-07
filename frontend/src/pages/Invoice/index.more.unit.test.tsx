@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -835,19 +835,55 @@ describe('InvoicePage — line item edit & delete', () => {
     );
   });
 
-  it("a line edit follows this user's own writes made while it is open", async () => {
+  it("a line edit follows this user's own save that finishes after it opened", async () => {
+    let finishSave = () => {};
     h.mutations.update.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
-      opts.onSuccess?.(makeInvoice({ invStatus: 'DFT', version: 'v5' }));
+      finishSave = () => opts.onSuccess?.(makeInvoice({ invStatus: 'DFT', version: 'v5' }));
     });
     await renderLoaded({ invStatus: 'DFT' });
-    await openLineEdit();
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await openLineEdit();
+    act(() => finishSave());
     await userEvent.click(panel().getByRole('button', { name: 'Save line item' }));
 
     expect(h.mutations.updateLine.mutate).toHaveBeenCalledWith(
       expect.objectContaining({ lineId: 1, expectedVersion: 'v5' }),
       expect.anything(),
     );
+  });
+
+  // As LEXIS holds its saves while an item draft is open: a decision could change what the panel may
+  // save, and Duplicate or Delete would leave the page and drop the draft.
+  it("holds the invoice's actions while a panel is open", async () => {
+    await renderLoaded({ invStatus: 'DFT', submissionNumber: null });
+    const invoiceActions = ['Save', 'Submit', 'Duplicate', 'Delete'];
+    invoiceActions.forEach((name) => expect(screen.getByRole('button', { name })).toBeEnabled());
+    const editor = await openLineEdit();
+    invoiceActions.forEach((name) => expect(screen.getByRole('button', { name })).toBeDisabled());
+    await userEvent.click(editor.getByRole('button', { name: 'Cancel' }));
+    invoiceActions.forEach((name) => expect(screen.getByRole('button', { name })).toBeEnabled());
+  });
+
+  it("stops a panel saving once the invoice's status no longer allows it", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => (
+      <QueryClientProvider client={qc}>
+        <InvoicePage />
+      </QueryClientProvider>
+    );
+    h.params.id = '1';
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'PRO' }), isLoading: false };
+    const { rerender } = render(tree());
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    await userEvent.click(screen.getByRole('button', { name: 'Add line item' }));
+    expect(panel().queryByText("This change can't be saved now.")).not.toBeInTheDocument();
+
+    // The invoice is approved meanwhile, and an approved invoice takes no new lines.
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'APP', version: 'v5' }), isLoading: false };
+    rerender(tree());
+    expect(panel().getByText("This change can't be saved now.")).toBeInTheDocument();
+    expect(panel().getByRole('button', { name: 'Save line item' })).toBeDisabled();
+    expect(h.mutations.addLine.mutate).not.toHaveBeenCalled();
   });
 
   it('line validation errors show on the panel field', async () => {
@@ -889,6 +925,31 @@ describe('InvoicePage — line item edit & delete', () => {
       expect.anything(),
     );
     expect(h.addNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Line item deleted.' }));
+  });
+
+  it('a line delete sends the version its dialog opened at, even after a background refetch', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => (
+      <QueryClientProvider client={qc}>
+        <InvoicePage />
+      </QueryClientProvider>
+    );
+    h.params.id = '1';
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT' }), isLoading: false };
+    const { rerender } = render(tree());
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    await userEvent.click(screen.getByRole('button', { name: 'Delete group 1 line 1' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Are you sure you want to delete this line item?' });
+
+    // Another user's change arrives while the dialog is open: the delete must meet a version conflict.
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT', version: 'v5' }), isLoading: false };
+    rerender(tree());
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(h.mutations.delLine.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ lineId: 1, expectedVersion: 'v4' }),
+      expect.anything(),
+    );
   });
 
   it('line delete failure shows the delete-line error toast', async () => {

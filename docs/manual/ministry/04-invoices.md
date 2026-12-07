@@ -154,7 +154,9 @@ seller reporting a purchase or a buyer reporting a sale.
   **Delete** and confirm.
 
 If you close a panel with changes you haven't saved, CSP asks **Discard
-changes?** Select **Keep editing** to go back to the panel.
+changes?** Select **Keep editing** to go back to the panel. While a panel is
+open, the invoice's own buttons, such as **Save** and **Duplicate**, are
+greyed out: save or close the panel first.
 
 Any change to the lines puts the invoice back to Draft, so submit it again
 afterwards.

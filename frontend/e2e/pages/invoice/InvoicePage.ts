@@ -605,6 +605,6 @@ export class InvoicePage {
 
   /** The bold "Invoice totals" footer row under the group summary. */
   get invoiceTotalsRow(): Locator {
-    return this.page.locator('.invoice-page__line-items-totals-row');
+    return this.page.locator('.invoice-line-items__totals-row');
   }
 }
