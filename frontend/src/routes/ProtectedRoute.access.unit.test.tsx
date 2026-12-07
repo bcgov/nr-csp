@@ -99,7 +99,7 @@ describe('ProtectedRoute — auth states', () => {
       signOut: vi.fn(),
     });
     renderRoute();
-    expect(screen.getByRole('heading', { name: 'No CSP access' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Access not granted' })).toBeInTheDocument();
     expect(screen.queryByText('Private Content')).not.toBeInTheDocument();
   });
 });
@@ -187,10 +187,10 @@ describe('ProtectedRoute — page access', () => {
     expect(screen.getByText(`Page ${destination}`)).toBeInTheDocument();
   });
 
-  it('shows No CSP access, not a page, to an account without a CSP role', () => {
+  it('shows Access not granted, not a page, to an account without a CSP role', () => {
     signedInAs([]);
     renderAt(ROUTES.UPLOAD_SUBMISSION);
-    expect(screen.getByRole('heading', { name: 'No CSP access' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Access not granted' })).toBeInTheDocument();
   });
 
   it.each([ROUTES.INBOX, '/home', '/submission-history/9001?tab=invoices#details'])(

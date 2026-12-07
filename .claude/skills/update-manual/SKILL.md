@@ -48,7 +48,7 @@ in both, each from its reader's side.
 
 | Source | Industry | Ministry |
 |---|---|---|
-| `pages/Welcome`, `pages/NotFound`, `components/Layout/**` (menu, header, profile panel, theme), `components/core/**`, `components/Form/**`, `context/auth/**` other than the role files below (sign-in, session time-out), `routes/ProtectedRoute.tsx`, `utils/support.ts` | `01-getting-started.md` | `01-getting-started.md` |
+| `pages/Welcome`, `pages/Unauthorized`, `pages/NotFound`, `components/Layout/**` (menu, header, profile panel, theme), `components/core/**`, `components/Form/**`, `context/auth/**` other than the role files below (sign-in, session time-out), `routes/ProtectedRoute.tsx`, `utils/support.ts` | `01-getting-started.md` | `01-getting-started.md` |
 | `pages/Search`, `backend/.../service/SearchService.java` | none | `02-search.md` |
 | `pages/Inbox`, `backend/.../service/InboxService.java` | none | `03-inbox.md` |
 | `pages/Invoice`, `validations/invoice/**`, `backend/.../service/{InvoiceService,PriceConversionService}.java`, `backend/.../invoice/{manual,shared}/**` | none | `04-invoices.md` |

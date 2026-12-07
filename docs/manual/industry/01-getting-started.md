@@ -31,8 +31,9 @@ for another client, contact the CSP application administrator.
 If you open a link to a CSP page while logged out, CSP asks you to log in
 first and then takes you to that page.
 
-If your account has no CSP role, CSP shows **No CSP access** and a **Sign
-out** button. Contact the CSP application administrator to get access.
+If your account has no CSP role, CSP shows **Access not granted** with the
+account you signed in as, and a **Log out** button. Contact the CSP
+application administrator to get access.
 
 ### Find your way around
 
