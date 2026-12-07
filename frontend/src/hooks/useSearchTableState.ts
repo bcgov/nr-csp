@@ -1,4 +1,5 @@
 import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
+import { hashKey } from '@tanstack/react-query';
 
 import { usePersistentState } from '@/hooks/usePersistentState';
 
@@ -27,6 +28,11 @@ export interface SearchTableState<TFilters extends object> {
   tableKey: number;
   /** Returns every value above to its default and remounts the table. */
   reset: () => void;
+  /**
+   * Runs a Search click: applies new criteria and returns to page 1, or calls
+   * `rerunCurrentSearch` when the search on screen already has these criteria.
+   */
+  applySearch: (nextFilters: TFilters, rerunCurrentSearch: () => void) => void;
 }
 
 /**
@@ -68,6 +74,21 @@ export function useSearchTableState<TFilters extends object>(
     setTableKey((k) => k + 1);
   }, [defaultPageSize, setHasSearched, setAppliedFilters, setPage, setPageSize, setSortParam, setKeyword]);
 
+  // The same criteria on page 1 leave the query key unchanged, so nothing would fetch;
+  // rerun the search instead, so Search always shows current data. Any other change fetches by itself.
+  const applySearch = useCallback(
+    (nextFilters: TFilters, rerunCurrentSearch: () => void) => {
+      if (hasSearched && page === 1 && hashKey([nextFilters]) === hashKey([appliedFilters])) {
+        rerunCurrentSearch();
+        return;
+      }
+      setAppliedFilters(nextFilters);
+      setHasSearched(true);
+      setPage(1);
+    },
+    [hasSearched, page, appliedFilters, setAppliedFilters, setHasSearched, setPage],
+  );
+
   return {
     hasSearched,
     setHasSearched,
@@ -83,5 +104,6 @@ export function useSearchTableState<TFilters extends object>(
     setKeyword,
     tableKey,
     reset,
+    applySearch,
   };
 }

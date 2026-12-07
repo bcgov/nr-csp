@@ -1,0 +1,74 @@
+import { renderHook, act } from '@testing-library/react';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+import { useSearchTableState } from './useSearchTableState';
+
+type Filters = { invoiceNum?: string; status?: string };
+
+const NS = 'csp.table.test.v1';
+
+beforeEach(() => {
+  window.sessionStorage.clear();
+});
+
+describe('useSearchTableState.applySearch', () => {
+  it('applies the first search on page 1 without a rerun', () => {
+    const rerun = vi.fn();
+    const { result } = renderHook(() => useSearchTableState<Filters>(NS, 100));
+
+    act(() => result.current.applySearch({ invoiceNum: 'DEMO-*' }, rerun));
+
+    expect(result.current.hasSearched).toBe(true);
+    expect(result.current.appliedFilters).toEqual({ invoiceNum: 'DEMO-*' });
+    expect(result.current.page).toBe(1);
+    expect(rerun).not.toHaveBeenCalled();
+  });
+
+  it('reruns the search when the same criteria are searched again on page 1', () => {
+    const rerun = vi.fn();
+    const { result } = renderHook(() => useSearchTableState<Filters>(NS, 100));
+    act(() => result.current.applySearch({ invoiceNum: 'DEMO-*' }, rerun));
+
+    act(() => result.current.applySearch({ invoiceNum: 'DEMO-*' }, rerun));
+
+    expect(rerun).toHaveBeenCalledTimes(1);
+    expect(result.current.appliedFilters).toEqual({ invoiceNum: 'DEMO-*' });
+  });
+
+  it('treats an unset criterion as equal to one missing from the saved search', () => {
+    // A search restored from sessionStorage has lost its undefined fields.
+    window.sessionStorage.setItem(`${NS}.hasSearched`, 'true');
+    window.sessionStorage.setItem(`${NS}.appliedFilters`, JSON.stringify({ invoiceNum: 'DEMO-*' }));
+    const rerun = vi.fn();
+    const { result } = renderHook(() => useSearchTableState<Filters>(NS, 100));
+
+    act(() => result.current.applySearch({ invoiceNum: 'DEMO-*', status: undefined }, rerun));
+
+    expect(rerun).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies changed criteria and returns to page 1 without a rerun', () => {
+    const rerun = vi.fn();
+    const { result } = renderHook(() => useSearchTableState<Filters>(NS, 100));
+    act(() => result.current.applySearch({ invoiceNum: 'DEMO-*' }, rerun));
+    act(() => result.current.setPage(3));
+
+    act(() => result.current.applySearch({ invoiceNum: 'DEMO-*', status: 'INB' }, rerun));
+
+    expect(result.current.appliedFilters).toEqual({ invoiceNum: 'DEMO-*', status: 'INB' });
+    expect(result.current.page).toBe(1);
+    expect(rerun).not.toHaveBeenCalled();
+  });
+
+  it('returns to page 1 without a rerun when the same criteria are searched from a later page', () => {
+    const rerun = vi.fn();
+    const { result } = renderHook(() => useSearchTableState<Filters>(NS, 100));
+    act(() => result.current.applySearch({ invoiceNum: 'DEMO-*' }, rerun));
+    act(() => result.current.setPage(2));
+
+    act(() => result.current.applySearch({ invoiceNum: 'DEMO-*' }, rerun));
+
+    expect(result.current.page).toBe(1);
+    expect(rerun).not.toHaveBeenCalled();
+  });
+});

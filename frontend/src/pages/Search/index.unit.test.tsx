@@ -246,6 +246,25 @@ describe('SearchPage', () => {
     expect(lastQueryParams()).toMatchObject({ size: 100 });
   });
 
+  it('runs the search again when Search is selected with unchanged filters', () => {
+    const refetch = vi.fn();
+    vi.mocked(useSearchQuery).mockReturnValue({
+      data: { content: [], totalElements: 0, totalPages: 0, size: 10, number: 0 },
+      isLoading: false,
+      isError: false,
+      refetch,
+    } as any);
+    renderSearchPage();
+    fireEvent.change(screen.getByLabelText(/invoice number/i), { target: { value: 'DEMO-R2-101' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect(refetch).not.toHaveBeenCalled();
+    expect(lastQueryParams()).toMatchObject({ invNumber: 'DEMO-R2-101', page: 0 });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
   it('restores filters, page, and the seller/buyer autocomplete text from sessionStorage on mount', async () => {
     window.sessionStorage.setItem('csp.table.search.v1.hasSearched', 'true');
     window.sessionStorage.setItem('csp.table.search.v1.page', '2');
