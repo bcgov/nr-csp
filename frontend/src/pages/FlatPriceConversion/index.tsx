@@ -188,7 +188,8 @@ function FlatPriceConversionFormFields({
             id={`${mode}-effective-date`}
             labelText={<RequiredLabel>Effective date</RequiredLabel>}
             aria-required="true"
-            placeholder="yyyy-mm-dd"
+            placeholder="YYYY-MM-DD"
+            helperText="year-month-day"
             invalid={!!errors.effectiveDate}
             invalidText={errors.effectiveDate}
             onChange={set('effectiveDate')}
@@ -205,7 +206,8 @@ function FlatPriceConversionFormFields({
           <DatePickerInput
             id={`${mode}-expiry-date`}
             labelText="Expiry date"
-            placeholder="yyyy-mm-dd"
+            placeholder="YYYY-MM-DD"
+            helperText="year-month-day"
             invalid={!!errors.expiryDate}
             invalidText={errors.expiryDate}
             onChange={set('expiryDate')}
@@ -602,7 +604,8 @@ export function FlatPriceConversionPage() {
               <strong>
                 {describeRow(modal.row)}, relative price {modal.row.flatPriceConversion},
               </strong>{' '}
-              will be deleted. This action cannot be undone.
+              will be deleted.{' '}
+              <span className="confirmation-modal__description-note">This action cannot be undone.</span>
             </>
           )
         }

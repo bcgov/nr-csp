@@ -109,7 +109,8 @@ function SortCodeFormFields({ form, mode }: { form: ReturnType<typeof useSortCod
             id={`${mode}-effective-date-input`}
             labelText={<RequiredLabel>Effective date</RequiredLabel>}
             aria-required="true"
-            placeholder="yyyy-mm-dd"
+            placeholder="YYYY-MM-DD"
+            helperText="year-month-day"
             invalid={!!errors.effectiveDate}
             invalidText={errors.effectiveDate}
             onChange={set('effectiveDate')}
@@ -127,7 +128,8 @@ function SortCodeFormFields({ form, mode }: { form: ReturnType<typeof useSortCod
             id={`${mode}-expiry-date-input`}
             labelText={<RequiredLabel>Expiry date</RequiredLabel>}
             aria-required="true"
-            placeholder="yyyy-mm-dd"
+            placeholder="YYYY-MM-DD"
+            helperText="year-month-day"
             invalid={!!errors.expiryDate}
             invalidText={errors.expiryDate}
             onChange={set('expiryDate')}
@@ -369,7 +371,8 @@ export function SortCodePage() {
               <strong>
                 Sort code {modal.row.sortCode} ({modal.row.description})
               </strong>{' '}
-              will be deleted. This action cannot be undone.
+              will be deleted.{' '}
+              <span className="confirmation-modal__description-note">This action cannot be undone.</span>
             </>
           )
         }

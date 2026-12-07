@@ -46,6 +46,7 @@ browser. Select **CSP Coast Selling Price System** in the header to return to
 
 Under **Support**, at the bottom of the menu, **User manual** downloads this
 manual. If you have more than one role, there is a manual for each.
+**Report an issue** opens an email to the CSP support team in your email app.
 
 ![The menu with its groups open](images/01-home.png)
 

@@ -30,6 +30,12 @@
   }
 }
 
+// A line set apart below the description, still read as part of it, as in LEXIS.
+.confirmation-modal__description-note {
+  display: block;
+  margin-block-start: 1rem;
+}
+
 .confirmation-modal .cds--inline-notification {
   max-inline-size: none;
   margin: 0;

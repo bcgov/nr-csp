@@ -1,4 +1,4 @@
-import { DocumentPdf } from '@carbon/icons-react';
+import { DocumentPdf, Email } from '@carbon/icons-react';
 import { SideNavItems, SideNavMenuItem } from '@carbon/react';
 import { useState } from 'react';
 import { Link, matchPath, useLocation } from 'react-router';
@@ -8,7 +8,7 @@ import { useLayout } from '@/context/layout/useLayout';
 import { visibleNavItems } from '@/routes/access';
 import { NAVIGATION_ITEMS } from '@/routes/navigation';
 import { isModifiedClick } from '@/utils/link';
-import { userManualsForRoles } from '@/utils/support';
+import { REPORT_ISSUE_HREF, userManualsForRoles } from '@/utils/support';
 
 import { SideNavigationGroup } from './SideNavigationGroup';
 import { SideNavigationTooltip } from './SideNavigationTooltip';
@@ -135,32 +135,45 @@ export function LayoutSideNav() {
           </SideNavItems>
         </nav>
 
-        {/* Downloads sit outside the navigation landmark so they aren't announced as destinations. */}
-        {userManuals.length > 0 && (
-          <div className="csp-side-nav__utility" role="group" aria-labelledby="side-navigation-support-heading">
-            <p id="side-navigation-support-heading" className="csp-side-nav__utility-heading" aria-hidden="true">
-              Support
-            </p>
-            {userManuals.map((userManual) => (
-              <SideNavigationTooltip key={userManual.href} enabled={isCollapsed} label={userManual.label}>
-                {(descriptionId) => (
-                  <a
-                    href={userManual.href}
-                    download
-                    className="cds--side-nav__link csp-side-nav__link"
-                    aria-label={isCollapsed ? userManual.label : undefined}
-                    aria-describedby={descriptionId}
-                  >
-                    <span className="cds--side-nav__icon csp-side-nav__icon" aria-hidden="true">
-                      <DocumentPdf size={20} />
-                    </span>
-                    <span className="cds--side-nav__link-text csp-side-nav__link-text">{userManual.label}</span>
-                  </a>
-                )}
-              </SideNavigationTooltip>
-            ))}
-          </div>
-        )}
+        {/* Actions sit outside the navigation landmark so they aren't announced as destinations. */}
+        <div className="csp-side-nav__utility" role="group" aria-labelledby="side-navigation-support-heading">
+          <p id="side-navigation-support-heading" className="csp-side-nav__utility-heading" aria-hidden="true">
+            Support
+          </p>
+          {userManuals.map((userManual) => (
+            <SideNavigationTooltip key={userManual.href} enabled={isCollapsed} label={userManual.label}>
+              {(descriptionId) => (
+                <a
+                  href={userManual.href}
+                  download
+                  className="cds--side-nav__link csp-side-nav__link"
+                  aria-label={isCollapsed ? userManual.label : undefined}
+                  aria-describedby={descriptionId}
+                >
+                  <span className="cds--side-nav__icon csp-side-nav__icon" aria-hidden="true">
+                    <DocumentPdf size={20} />
+                  </span>
+                  <span className="cds--side-nav__link-text csp-side-nav__link-text">{userManual.label}</span>
+                </a>
+              )}
+            </SideNavigationTooltip>
+          ))}
+          <SideNavigationTooltip enabled={isCollapsed} label="Report an issue">
+            {(descriptionId) => (
+              <a
+                href={REPORT_ISSUE_HREF}
+                className="cds--side-nav__link csp-side-nav__link"
+                aria-label={isCollapsed ? 'Report an issue' : undefined}
+                aria-describedby={descriptionId}
+              >
+                <span className="cds--side-nav__icon csp-side-nav__icon" aria-hidden="true">
+                  <Email size={20} />
+                </span>
+                <span className="cds--side-nav__link-text csp-side-nav__link-text">Report an issue</span>
+              </a>
+            )}
+          </SideNavigationTooltip>
+        </div>
       </div>
     </>
   );

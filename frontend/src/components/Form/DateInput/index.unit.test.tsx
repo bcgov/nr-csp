@@ -40,15 +40,22 @@ const pressEnter = (input: HTMLInputElement) => {
 const lastArgs = (onChange: ReturnType<typeof vi.fn>): Date[] => onChange.mock.calls.at(-1)?.[0] as Date[];
 
 describe('DateInput rendering', () => {
-  it('renders the label and the default yyyy-mm-dd placeholder', () => {
+  it('renders the label, the YYYY-MM-DD placeholder and the year-month-day hint', () => {
     const { input } = setup();
     expect(input).toBeInTheDocument();
-    expect(input).toHaveAttribute('placeholder', 'yyyy-mm-dd');
+    expect(input).toHaveAttribute('placeholder', 'YYYY-MM-DD');
+    expect(screen.getByText('year-month-day')).toBeInTheDocument();
   });
 
-  it('uses the yyyy-mm placeholder for the Y-m format', () => {
+  it('uses the YYYY-MM placeholder and year-month hint for the Y-m format', () => {
     const { input } = setup({ dateFormat: 'Y-m' });
-    expect(input).toHaveAttribute('placeholder', 'yyyy-mm');
+    expect(input).toHaveAttribute('placeholder', 'YYYY-MM');
+    expect(screen.getByText('year-month')).toBeInTheDocument();
+  });
+
+  it('leaves the hint out when the label is hidden', () => {
+    setup({ hideLabel: true });
+    expect(screen.queryByText('year-month-day')).not.toBeInTheDocument();
   });
 
   it('prefers an explicit placeholder over the derived one', () => {
