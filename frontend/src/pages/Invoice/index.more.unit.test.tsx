@@ -1042,6 +1042,20 @@ describe('InvoicePage — group edit & delete', () => {
     expect(editor.getByText('Bad combo')).toBeInTheDocument();
   });
 
+  it('group save errors that fit no field go to the page banner', async () => {
+    h.mutations.updateGroup.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
+      opts.onError?.(new Error('400'));
+    });
+    h.extractValidationErrors.mockReturnValue([
+      { messageKey: 'invoice.group.other.error', message: 'Group rule broken', type: 'ERROR', args: null },
+    ]);
+    await renderLoaded({ invStatus: 'DFT' });
+    const editor = await openGroupEdit();
+    await userEvent.click(editor.getByRole('button', { name: 'Save group' }));
+    expect(await screen.findByText('Group rule broken')).toBeInTheDocument();
+    expect(editor.queryByText('Group rule broken')).not.toBeInTheDocument();
+  });
+
   it('group save non-validation errors show the group error toast', async () => {
     h.mutations.updateGroup.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onError?.(new Error('500'));

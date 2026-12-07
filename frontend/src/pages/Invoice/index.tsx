@@ -93,7 +93,7 @@ import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDeliver
 
 import { validate as validateInvoiceFields, type InvoiceFieldValues } from '@/validations/invoice/invoice.ts';
 import { splitMessages } from '@/validations/validationResult';
-import { InvoiceLineItems, type InvoiceLineItemsHandle } from './InvoiceLineItems';
+import { InvoiceLineItems, type InvoiceLineItemsHandle, type InvoiceLineItemsState } from './InvoiceLineItems';
 import { buildLineLabelMap, groupLineItems, rewriteLineLabel } from './lineItemGroups';
 import { CLIENT_MESSAGE_KEY_TO_FIELD, MESSAGE_KEY_TO_FIELD } from './messageKeyMap';
 import './index.scss';
@@ -423,10 +423,8 @@ export function InvoicePage() {
   const [headerWriteFailed, setHeaderWriteFailed] = useState(false);
   // The stored clients already looked up, so a reload doesn't undo a client the user changed.
   const lookedUpClientsRef = useRef<{ submitter?: string; other?: string }>({});
-  // The line items card reports a running write and unsaved panel changes back to the page.
-  const [lineItemsBusy, setLineItemsBusy] = useState(false);
-  const [lineItemsDirty, setLineItemsDirty] = useState(false);
-  const [lineItemsEditing, setLineItemsEditing] = useState(false);
+  // The line items card reports its writes, open panel and draft back to the page.
+  const [lineItemsState, setLineItemsState] = useState<InvoiceLineItemsState | null>(null);
   // Moves an open line item editor's version forward after this user's own header writes.
   const lineItemsRef = useRef<InvoiceLineItemsHandle>(null);
 
@@ -801,11 +799,11 @@ export function InvoicePage() {
     duplicateMutation.isPending ||
     deleteMutation.isPending ||
     changeStatusMutation.isPending ||
-    lineItemsBusy;
+    !!lineItemsState?.busy;
   // While a line item panel is open the invoice's actions wait, as LEXIS holds its saves while an
   // item draft is open: a decision could change what the panel may save, and a Duplicate or Delete
   // would leave the page and drop the draft.
-  const invoiceActionsLocked = anyMutationPending || lineItemsEditing;
+  const invoiceActionsLocked = anyMutationPending || !!lineItemsState?.editing;
   const savePending = createMutation.isPending || updateMutation.isPending;
   // Save, Submit and status changes send the header; its fields are locked while one runs.
   const headerWritePending = savePending || submitMutation.isPending || changeStatusMutation.isPending;
@@ -857,9 +855,10 @@ export function InvoicePage() {
   // show its error.
   const { discardPrompt, isHoldingNavigation } = useDiscardChangesPrompt({
     // An open line item panel asks on its own before it closes; leaving the page asks here.
-    hasChanges: (hasUnsavedHeaderChanges || lineItemsDirty) && appNavigation === null,
-    isSaving: headerWritePending,
-    saveFailed: headerWriteFailed,
+    hasChanges: (hasUnsavedHeaderChanges || !!lineItemsState?.dirty) && appNavigation === null,
+    // A line item panel's save is held the same way.
+    isSaving: headerWritePending || !!lineItemsState?.saving,
+    saveFailed: headerWriteFailed || !!lineItemsState?.saveFailed,
     // Leaving unmounts the page, and another invoice's id resets the form.
     discard: () => {},
   });
@@ -1798,9 +1797,7 @@ export function InvoicePage() {
                 onWriteFailed={handleLineWriteFailed}
                 onPageErrors={setPageErrors}
                 onExport={handleExport}
-                onBusyChange={setLineItemsBusy}
-                onDirtyChange={setLineItemsDirty}
-                onEditingChange={setLineItemsEditing}
+                onStateChange={setLineItemsState}
               />
             ) : (
               <EmptyState

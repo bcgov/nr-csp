@@ -603,6 +603,49 @@ describe('InvoicePage — unsaved changes', () => {
     expect(screen.getByRole('combobox', { name: /Submitting client name/ })).toBeInTheDocument();
   });
 
+  // A line item panel's save is held the same way, since its change is already sent.
+  const leaveDuringLineSave = async () => {
+    let settle: { onSuccess?: (data: unknown) => void; onError?: (err: unknown) => void } = {};
+    h.mutations.updateLine.mutate.mockImplementation((_vars: unknown, opts: typeof settle) => {
+      settle = opts;
+    });
+    h.params.id = '1';
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT' }), isLoading: false };
+    const rerender = renderRerenderable();
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    await userEvent.click(screen.getByRole('button', { name: 'Edit group 1 line 1' }));
+    const panel = within(document.querySelector<HTMLElement>('.detail-side-panel')!);
+    fireEvent.change(panel.getByLabelText('Price ($)'), { target: { value: '123' } });
+    await userEvent.click(panel.getByRole('button', { name: 'Save line item' }));
+    // The mocked mutation can't re-render the memoised card as useMutation does, so a refetch of
+    // the same invoice does it.
+    h.mutations.updateLine.isPending = true;
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT' }), isLoading: false };
+    rerender();
+    h.blocker.state = 'blocked';
+    rerender();
+    expect(screen.queryByText('Your changes will be lost.')).not.toBeInTheDocument();
+    return { rerender, settle: () => settle };
+  };
+
+  it('holds a page change made during a line item save, then goes on once it is saved', async () => {
+    const { rerender, settle } = await leaveDuringLineSave();
+    h.mutations.updateLine.isPending = false;
+    act(() => settle().onSuccess?.(makeInvoice({ lineItems: [{ ...LINE_ITEM, price: 123 }] })));
+    rerender();
+    expect(h.blocker.proceed).toHaveBeenCalled();
+    expect(h.blocker.reset).not.toHaveBeenCalled();
+  });
+
+  it('stays on the page when the held line item save fails, so its error is seen', async () => {
+    const { rerender, settle } = await leaveDuringLineSave();
+    h.mutations.updateLine.isPending = false;
+    act(() => settle().onError?.(new Error('500')));
+    rerender();
+    expect(h.blocker.reset).toHaveBeenCalled();
+    expect(h.blocker.proceed).not.toHaveBeenCalled();
+  });
+
   it('lets a page change held for a create go where the user asked, not to the new invoice', async () => {
     h.invoiceQuery = { data: makeInvoice(), isLoading: false };
     let finishCreate = () => {};

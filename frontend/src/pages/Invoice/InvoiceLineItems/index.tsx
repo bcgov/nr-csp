@@ -96,6 +96,20 @@ type PendingDelete =
   | { kind: 'line'; line: LineItemResponse; label: string; openedAtVersion: string | undefined }
   | { kind: 'group'; group: GroupRow; openedAtVersion: string | undefined };
 
+/** What the page needs to know about the card, for its own actions and its leave prompt. */
+export type InvoiceLineItemsState = {
+  /** A line write is running. */
+  busy: boolean;
+  /** A panel save is running, so leaving the page waits for it, as it does for Save. */
+  saving: boolean;
+  /** The open panel's last save failed, so its error is on screen. */
+  saveFailed: boolean;
+  /** The open panel holds changes. */
+  dirty: boolean;
+  /** A panel is open; the page holds its own actions until it closes, as LEXIS does. */
+  editing: boolean;
+};
+
 export type InvoiceLineItemsHandle = {
   /** This user's own invoice writes move an open editor's version forward; another user's don't. */
   advanceOpenEditors: (fromVersion: string, toVersion: string) => void;
@@ -130,10 +144,8 @@ type InvoiceLineItemsProps = {
   /** Validation errors that belong to no panel field go to the page banner. */
   onPageErrors: (errors: ValidationMessageResponse[]) => void;
   onExport: (format: 'csv' | 'pdf', rows: GroupSummaryExportRow[]) => void;
-  onBusyChange: (busy: boolean) => void;
-  onDirtyChange: (dirty: boolean) => void;
-  /** A panel is open; the page holds its own actions until it closes, as LEXIS does. */
-  onEditingChange: (editing: boolean) => void;
+  /** Reports the card's state to the page whenever it changes, and null once it unmounts. */
+  onStateChange: (state: InvoiceLineItemsState | null) => void;
 };
 
 const findByCode = (items: LookupItemResponse[], code: string): LookupItemResponse | null =>
@@ -229,9 +241,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
   onWriteFailed,
   onPageErrors,
   onExport,
-  onBusyChange,
-  onDirtyChange,
-  onEditingChange,
+  onStateChange,
 }: InvoiceLineItemsProps) {
   const { addNotification } = useNotification();
   const addLineItemMutation = useAddInvoiceLineItemMutation();
@@ -242,6 +252,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
 
   const [panel, setPanel] = useState<OpenPanel | null>(null);
   const [panelServerErrors, setPanelServerErrors] = useState<Record<string, string>>({});
+  const [panelSaveFailed, setPanelSaveFailed] = useState(false);
   const [isAskingToDiscard, setAskingToDiscard] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
   const panelLauncherRef = useRef<HTMLElement | null>(null);
@@ -261,23 +272,19 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
   const isPanelDirty =
     panel !== null && !sameDraft(panel.draft, panel.kind === 'add' ? EMPTY_LINE_DRAFT : panel.original);
 
+  const isEditing = panel !== null;
+
+  // One report per change, so a save that ends and closes its panel reaches the page at once.
   useEffect(() => {
-    onBusyChange(isBusy);
-  }, [isBusy, onBusyChange]);
-  useEffect(() => {
-    onDirtyChange(isPanelDirty);
-  }, [isPanelDirty, onDirtyChange]);
-  useEffect(() => {
-    onEditingChange(panel !== null);
-  }, [panel, onEditingChange]);
-  useEffect(
-    () => () => {
-      onBusyChange(false);
-      onDirtyChange(false);
-      onEditingChange(false);
-    },
-    [onBusyChange, onDirtyChange, onEditingChange],
-  );
+    onStateChange({
+      busy: isBusy,
+      saving: isSavingPanel,
+      saveFailed: panelSaveFailed,
+      dirty: isPanelDirty,
+      editing: isEditing,
+    });
+  }, [isBusy, isSavingPanel, panelSaveFailed, isPanelDirty, isEditing, onStateChange]);
+  useEffect(() => () => onStateChange(null), [onStateChange]);
   // The invoice's status or this user's access can change while a panel is open, for example a
   // decision still saving when it opened, so its Save follows the current permission.
   const isPanelAllowed =
@@ -317,12 +324,14 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
   const openPanel = (next: OpenPanel, launcher: HTMLElement) => {
     panelLauncherRef.current = launcher;
     setPanelServerErrors({});
+    setPanelSaveFailed(false);
     setPanel(next);
   };
 
   const closePanel = () => {
     setAskingToDiscard(false);
     setPanelServerErrors({});
+    setPanelSaveFailed(false);
     setPanel(null);
   };
 
@@ -401,6 +410,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
     Object.keys(clientLineErrors).length === 0;
 
   const handleLineWriteError = (error: unknown, failureTitle: string) => {
+    setPanelSaveFailed(true);
     const errors = extractValidationErrors(error);
     if (errors.length > 0) {
       const { fieldErrors, pageErrors } = splitLineServerErrors(errors);
@@ -417,6 +427,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
     if (!expectedVersion) return;
     onBeforeWrite();
     setPanelServerErrors({});
+    setPanelSaveFailed(false);
     if (panel.kind === 'add') {
       const previousLineIds = new Set(lineItems.map((line) => line.lineItemID));
       addLineItemMutation.mutate(
@@ -484,6 +495,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
     }
     onBeforeWrite();
     setPanelServerErrors({});
+    setPanelSaveFailed(false);
     // One request for the whole group: the backend validates every line and saves all or none.
     updateLineItemGroupMutation.mutate(
       { invoiceId, expectedVersion: openedAtVersion, body: { lineItemIds, secondSort, species } },
@@ -496,6 +508,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
           addNotification({ kind: 'success', title: 'Group updated.' });
         },
         onError: (error) => {
+          setPanelSaveFailed(true);
           const errors = extractValidationErrors(error);
           if (errors.length === 0) {
             addNotification({
@@ -505,16 +518,16 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
             });
             return;
           }
+          // The new secondary sort shows on its field; the new species against the lines' grades
+          // and values on Species; anything else in the page banner, as a line save does.
+          const { fieldErrors: lineFieldErrors, pageErrors } = splitLineServerErrors(errors);
           const fieldErrors: Record<string, string> = {};
-          errors.forEach((validationError) => {
-            const field = LINE_ITEM_MESSAGE_KEY_TO_FIELD[validationError.messageKey];
-            const message = validationError.message || validationError.messageKey;
-            if (field === 'secondarySort') fieldErrors.secondSort = message;
-            // The new species against the lines' grades and values shows on Species.
-            else if (field === 'grade' || field === 'pieces' || field === 'volume' || field === 'price')
-              fieldErrors.species = message;
-          });
+          if (lineFieldErrors.secondarySort) fieldErrors.secondSort = lineFieldErrors.secondarySort;
+          const speciesError =
+            lineFieldErrors.grade ?? lineFieldErrors.pieces ?? lineFieldErrors.volume ?? lineFieldErrors.price;
+          if (speciesError) fieldErrors.species = speciesError;
           setPanelServerErrors(fieldErrors);
+          onPageErrors(pageErrors);
         },
       },
     );
