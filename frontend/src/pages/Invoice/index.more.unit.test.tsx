@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -835,25 +835,37 @@ describe('InvoicePage — line item edit & delete', () => {
     );
   });
 
-  it("a line edit follows this user's own save that finishes after it opened", async () => {
-    let finishSave = () => {};
-    h.mutations.update.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
-      finishSave = () => opts.onSuccess?.(makeInvoice({ invStatus: 'DFT', version: 'v5' }));
-    });
-    await renderLoaded({ invStatus: 'DFT' });
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await openLineEdit();
-    act(() => finishSave());
-    await userEvent.click(panel().getByRole('button', { name: 'Save line item' }));
-
-    expect(h.mutations.updateLine.mutate).toHaveBeenCalledWith(
-      expect.objectContaining({ lineId: 1, expectedVersion: 'v5' }),
-      expect.anything(),
+  // The other half of the lock: an invoice action that is saving holds the card's own actions, so a
+  // panel never opens on a status or version that is about to change.
+  it('holds the line item actions while an invoice action saves', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => (
+      <QueryClientProvider client={qc}>
+        <InvoicePage />
+      </QueryClientProvider>
     );
+    h.params.id = '1';
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'PRO' }), isLoading: false };
+    const { rerender } = render(tree());
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    const lineActions = [
+      'Add line item',
+      'Edit group 1',
+      'Delete group 1',
+      'Edit group 1 line 1',
+      'Delete group 1 line 1',
+    ];
+    lineActions.forEach((name) => expect(screen.getByRole('button', { name })).toBeEnabled());
+
+    h.mutations.changeStatus.isPending = true;
+    rerender(tree());
+    lineActions.forEach((name) => expect(screen.getByRole('button', { name })).toBeDisabled());
+
+    h.mutations.changeStatus.isPending = false;
+    rerender(tree());
+    lineActions.forEach((name) => expect(screen.getByRole('button', { name })).toBeEnabled());
   });
 
-  // As LEXIS holds its saves while an item draft is open: a decision could change what the panel may
-  // save, and Duplicate or Delete would leave the page and drop the draft.
   it("holds the invoice's actions while a panel is open", async () => {
     await renderLoaded({ invStatus: 'DFT', submissionNumber: null });
     const invoiceActions = ['Save', 'Submit', 'Duplicate', 'Delete'];

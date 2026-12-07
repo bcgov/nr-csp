@@ -9,7 +9,7 @@ import {
   TableRow,
   TextInput,
 } from '@carbon/react';
-import { memo, useEffect, useImperativeHandle, useMemo, useRef, useState, type MouseEvent, type Ref } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 
 import ConfirmationModal from '@/components/core/ConfirmationModal';
@@ -110,15 +110,12 @@ export type InvoiceLineItemsState = {
   editing: boolean;
 };
 
-export type InvoiceLineItemsHandle = {
-  /** This user's own invoice writes move an open editor's version forward; another user's don't. */
-  advanceOpenEditors: (fromVersion: string, toVersion: string) => void;
-};
-
 type InvoiceLineItemsProps = {
-  ref?: Ref<InvoiceLineItemsHandle>;
   invoiceId: number;
+  /** Editors and deletes keep the version they opened at, so a refetch can't move them on. */
   invoiceVersion: string | undefined;
+  /** An invoice action is saving, so the card's own actions wait, as the invoice's wait for a panel. */
+  invoiceBusy: boolean;
   /** The header's invoice type: an adjustment allows negative lines. */
   invType: string;
   isManual: boolean;
@@ -220,9 +217,9 @@ const exportRowsFromGroups = (groupRows: GroupRow[]): GroupSummaryExportRow[] =>
  * callback the page passes is stable, so typing in the header doesn't re-render the tables.
  */
 export const InvoiceLineItems = memo(function InvoiceLineItems({
-  ref,
   invoiceId,
   invoiceVersion,
+  invoiceBusy,
   invType,
   isManual,
   lineItems,
@@ -267,8 +264,8 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
     addLineItemMutation.isPending || updateLineItemMutation.isPending || updateLineItemGroupMutation.isPending;
   const isDeleting = deleteLineItemMutation.isPending || deleteLineItemGroupMutation.isPending;
   const isBusy = isSavingPanel || isDeleting;
-  // While a panel or dialog is open, the table's own actions wait.
-  const actionsLocked = panel !== null || pendingDelete !== null || isBusy;
+  // While a panel or dialog is open, or any write runs, the table's own actions wait.
+  const actionsLocked = panel !== null || pendingDelete !== null || isBusy || invoiceBusy;
   const isPanelDirty =
     panel !== null && !sameDraft(panel.draft, panel.kind === 'add' ? EMPTY_LINE_DRAFT : panel.original);
 
@@ -289,19 +286,6 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
   // decision still saving when it opened, so its Save follows the current permission.
   const isPanelAllowed =
     panel?.kind === 'add' ? canAddLineItem : panel?.kind === 'edit-line' ? canEditLines : canEditGroups;
-
-  useImperativeHandle(
-    ref,
-    () => ({
-      advanceOpenEditors: (fromVersion, toVersion) =>
-        setPanel((open) =>
-          open && open.kind !== 'add' && open.openedAtVersion === fromVersion
-            ? { ...open, openedAtVersion: toVersion }
-            : open,
-        ),
-    }),
-    [],
-  );
 
   // After a write that replaces the lines, keep open the groups that still exist and open the ones
   // holding the lines it touched.

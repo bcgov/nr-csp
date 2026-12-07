@@ -58,8 +58,10 @@
     background-color: var(--cds-layer-02);
   }
 
-  // Over the page, a shadow separates the panel from what it covers.
+  // Over the page, a shadow separates the panel from what it covers. The menu's 48px rail stays on
+  // screen above the panel, so on a phone the panel starts after it instead of under it.
   &.detail-side-panel--over-page {
+    max-inline-size: calc(100vw - 3rem);
     box-shadow: 0 0.125rem 0.375rem rgb(0 0 0 / 30%);
   }
 

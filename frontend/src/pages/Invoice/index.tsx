@@ -93,7 +93,7 @@ import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDeliver
 
 import { validate as validateInvoiceFields, type InvoiceFieldValues } from '@/validations/invoice/invoice.ts';
 import { splitMessages } from '@/validations/validationResult';
-import { InvoiceLineItems, type InvoiceLineItemsHandle, type InvoiceLineItemsState } from './InvoiceLineItems';
+import { InvoiceLineItems, type InvoiceLineItemsState } from './InvoiceLineItems';
 import { buildLineLabelMap, groupLineItems, rewriteLineLabel } from './lineItemGroups';
 import { CLIENT_MESSAGE_KEY_TO_FIELD, MESSAGE_KEY_TO_FIELD } from './messageKeyMap';
 import './index.scss';
@@ -425,8 +425,6 @@ export function InvoicePage() {
   const lookedUpClientsRef = useRef<{ submitter?: string; other?: string }>({});
   // The line items card reports its writes, open panel and draft back to the page.
   const [lineItemsState, setLineItemsState] = useState<InvoiceLineItemsState | null>(null);
-  // Moves an open line item editor's version forward after this user's own header writes.
-  const lineItemsRef = useRef<InvoiceLineItemsHandle>(null);
 
   // Inline error / warning state
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -792,14 +790,14 @@ export function InvoicePage() {
   // Unapprove / Cancel / Reject all share `changeStatusMutation`, so we read
   // the in-flight target status to know which one to spin.
   const statusInFlight = changeStatusMutation.isPending ? changeStatusMutation.variables?.body?.status : undefined;
-  const anyMutationPending =
+  const invoiceWritePending =
     createMutation.isPending ||
     updateMutation.isPending ||
     submitMutation.isPending ||
     duplicateMutation.isPending ||
     deleteMutation.isPending ||
-    changeStatusMutation.isPending ||
-    !!lineItemsState?.busy;
+    changeStatusMutation.isPending;
+  const anyMutationPending = invoiceWritePending || !!lineItemsState?.busy;
   // While a line item panel is open the invoice's actions wait, as LEXIS holds its saves while an
   // item draft is open: a decision could change what the panel may save, and a Duplicate or Delete
   // would leave the page and drop the draft.
@@ -1076,11 +1074,6 @@ export function InvoicePage() {
     };
   };
 
-  // An open line item editor keeps the version it opened at, so a background refetch can't pair its
-  // draft with a newer version. This user's own writes move it forward.
-  const advanceOpenEditors = (fromVersion: string, toVersion: string) =>
-    lineItemsRef.current?.advanceOpenEditors(fromVersion, toVersion);
-
   // Stable, so the memoised line items don't re-render while the header is typed in.
   const handleLineItemsSaved = useStableCallback((data: InvoiceResponse) => {
     setLineItems(data.lineItems ?? []);
@@ -1121,7 +1114,6 @@ export function InvoicePage() {
         { id: invoiceId, expectedVersion, body },
         {
           onSuccess: (data) => {
-            advanceOpenEditors(expectedVersion, data.version);
             setSaveWarnings(data.warnings ?? []);
             addNotification({ kind: 'success', title: `Invoice '${data.invNumber}' saved.` });
           },
@@ -1160,7 +1152,6 @@ export function InvoicePage() {
       { id: invoiceId, expectedVersion, body: buildRequestBody() },
       {
         onSuccess: (data) => {
-          advanceOpenEditors(expectedVersion, data.version);
           setWarnings(data.warnings ?? []);
           addNotification({ kind: 'success', title: `Invoice '${data.invNumber}' submitted.` });
         },
@@ -1190,7 +1181,6 @@ export function InvoicePage() {
       },
       {
         onSuccess: (data) => {
-          advanceOpenEditors(expectedVersion, data.version);
           setWarnings(data.warnings ?? []);
           const verb =
             status === 'APP'
@@ -1776,9 +1766,9 @@ export function InvoicePage() {
             {isExisting && invoiceId !== undefined ? (
               <InvoiceLineItems
                 key={invoiceId}
-                ref={lineItemsRef}
                 invoiceId={invoiceId}
                 invoiceVersion={loadedInvoice?.version}
+                invoiceBusy={invoiceWritePending}
                 invType={invTypeCode}
                 isManual={isManual}
                 lineItems={lineItems}
