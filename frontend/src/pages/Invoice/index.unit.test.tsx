@@ -561,6 +561,36 @@ describe('InvoicePage — unsaved changes', () => {
     expect(leavingTo('/search')).toBe(true);
   });
 
+  // A numbered other party's name, city and province come from the client lookup; the invoice has them blank.
+  it("keeps a numbered other party's looked-up name and city after Save and after a reload", async () => {
+    h.getClientsByNumber.mockImplementation(async (clientNumber: string) =>
+      clientNumber === '456'
+        ? [{ ...CLIENT, clientNumber, clientName: 'Coastal Mills', city: 'Nanaimo' }]
+        : [{ ...CLIENT, clientNumber }],
+    );
+    const otherName = () => screen.getByRole('combobox', { name: /Other party name/ });
+    const otherCity = () => screen.getAllByText('City', { selector: 'dt' })[1].nextElementSibling;
+    const { rerender } = await editAndSave();
+    expect(otherName()).toHaveValue('Coastal Mills');
+    expect(otherCity()).toHaveTextContent('Nanaimo');
+    h.mutations.update.isPending = false;
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT', fobCode: 'NEW FOB', version: 'v5' }), isLoading: false };
+    rerender();
+    expect(otherName()).toHaveValue('Coastal Mills');
+    expect(otherCity()).toHaveTextContent('Nanaimo');
+    // A line item change reloads the invoice too.
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT', fobCode: 'NEW FOB', version: 'v6' }), isLoading: false };
+    rerender();
+    expect(otherName()).toHaveValue('Coastal Mills');
+    expect(otherCity()).toHaveTextContent('Nanaimo');
+    expect(leavingTo('/search')).toBe(false);
+    // A status change reloads it read-only, where the name shows as text.
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'APP', fobCode: 'NEW FOB', version: 'v7' }), isLoading: false };
+    rerender();
+    expect(readOnlyValue('Other party name')).toHaveTextContent('Coastal Mills');
+    expect(otherCity()).toHaveTextContent('Nanaimo');
+  });
+
   // Another location would move the whole submission to it on the next save.
   it('keeps the stored location when the client lookup has no row for it', async () => {
     h.getClientsByNumber.mockImplementation(async (clientNumber: string) => [

@@ -647,8 +647,15 @@ export function InvoicePage() {
     if (!loadedInvoice) return;
     const server = headerValuesFromInvoice(loadedInvoice);
     const seeded = seededHeaderRef.current;
-    applyHeaderValues(seeded ? keepHeaderEdits(currentHeaderValues, seeded, server) : server);
-    if (!seeded || currentHeaderValues.otherClientNum === seeded.otherClientNum) {
+    const next = seeded ? keepHeaderEdits(currentHeaderValues, seeded, server) : server;
+    applyHeaderValues(next);
+    // A numbered other party's name, city and province come from the client lookup, which runs once per
+    // client and location; the invoice has them blank. Only a party saved by name keeps them on the invoice.
+    if (next.otherClientNum && otherClient?.clientNumber === next.otherClientNum) {
+      setOtherClientName(otherClient.clientName ?? '');
+      setOtherClientCity(otherClient.city ?? '');
+      setOtherClientProvState(otherClient.province ?? '');
+    } else if (!seeded || currentHeaderValues.otherClientNum === seeded.otherClientNum) {
       setOtherClientCity(loadedInvoice.otherClientCity ?? '');
       setOtherClientProvState(loadedInvoice.otherClientProvState ?? '');
     }
