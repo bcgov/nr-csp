@@ -83,6 +83,7 @@ const CONTENT_TYPES: Record<string, string> = {
 
 const heading = (page: Page, name: string | RegExp) => page.getByRole('heading', { level: 1, name });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).first();
+const card = (page: Page, name: string) => page.getByRole('heading', { level: 2, name, exact: true });
 
 const openProfilePanel = async (page: Page) => {
   await page.getByRole('button', { name: 'User settings' }).click();
@@ -239,23 +240,23 @@ const SHOTS: Shot[] = [
     file: '04-invoice',
     scenario: 'ministry',
     route: `/invoice/${SAMPLE_INVOICE_ID}`,
-    ready: (page) => page.getByText('Invoice address information').first(),
-    maxHeight: 1100,
+    ready: (page) => card(page, 'Parties'),
+    maxHeight: 1040,
   },
   {
     edition: 'ministry',
     file: '04-invoice-groups',
     scenario: 'ministry',
     route: `/invoice/${SAMPLE_INVOICE_ID}`,
-    ready: (page) => page.getByText('Invoice group summary').first(),
-    focus: (page) => page.getByText('Invoice group summary').first(),
+    ready: (page) => card(page, 'Line items'),
+    focus: (page) => card(page, 'Line items'),
   },
   {
     edition: 'ministry',
     file: '04-add-line-item',
     scenario: 'ministry',
     route: `/invoice/${SAMPLE_INVOICE_ID}`,
-    ready: (page) => page.getByText('Invoice group summary').first(),
+    ready: (page) => card(page, 'Line items'),
     steps: async (page) => {
       await button(page, 'Add new item').click();
       await expect(page.getByRole('dialog').first()).toBeVisible();

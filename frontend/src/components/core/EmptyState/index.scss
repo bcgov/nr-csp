@@ -1,0 +1,43 @@
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 3rem 2rem;
+  color: var(--cds-text-primary);
+  text-align: center;
+}
+
+.empty-state__pictogram {
+  display: flex;
+  margin-block-end: 1.25rem;
+  color: var(--cds-link-primary);
+
+  svg {
+    display: block;
+    fill: currentColor;
+  }
+}
+
+.empty-state__title {
+  margin: 0 0 0.5rem;
+  color: var(--cds-text-primary);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.empty-state__description {
+  max-inline-size: 22.5rem;
+  color: var(--cds-text-secondary);
+  font-size: 1rem;
+  line-height: 1.5rem;
+
+  > :first-child {
+    margin-block-start: 0;
+  }
+
+  > :last-child {
+    margin-block-end: 0;
+  }
+}

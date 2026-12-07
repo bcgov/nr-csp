@@ -50,7 +50,7 @@ invoice path had no coverage anywhere; the review journey covers Inbox → submi
 | Submission ID displayed | S01 `:32` | `InvoiceResponse.submissionNumber` (null when manual) | `journey` `@S01 @p0` (asserts the em-dash) | covered, re-grounded | Spec gap #3 |
 | Total pieces / volume / amount displayed | S01 `:33-35` | header meta values + totals footer row | `journey` `@S01 @p0` (both renderings, against the API's stored totals) | covered, strengthened | — |
 | No Save / Approve / Reject / Submit / Delete / Cancel buttons | S01 `:36-41` | one shared Invoice screen, buttons gated by status | `journey` `@S01 @p0` (asserts each is **disabled**) | covered, re-grounded | **Spec gap #1** |
-| "Back" button visible | S01 `:42` | the "Invoice search" breadcrumb from `fromSearch` | `journey` `@S01 @p0` | covered, re-grounded | Spec gap #2 |
+| "Back" button visible | S01 `:42` | the "Back to Invoice search" link from `fromSearch` | `journey` `@S01 @p0` | covered, re-grounded | Spec gap #2 |
 | Every validation error on the record is shown | implied by "review … for audit" | `routeServerErrors` + Carbon's disabled-field behaviour | `journey` `@S01 @p0` — asserts **both** banner errors | covered (was BUG-001, now fixed) | BUG-001 (fixed) |
 | Background — WebADE auth + `search/Search`, `search/Clear`, `search/Details` | both Backgrounds | FAM roles / `usePermission` | — | not-applicable | Coverage gap #3 |
 

@@ -1,0 +1,15 @@
+@use '@carbon/react/scss/type' as type;
+
+.detail-tile-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  color: var(--cds-text-primary);
+  @include type.type-style('heading-03');
+
+  > svg {
+    flex-shrink: 0;
+    fill: var(--cds-icon-secondary);
+  }
+}

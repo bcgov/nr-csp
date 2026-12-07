@@ -73,11 +73,19 @@ export class InvoicePage {
   }
 
   /**
-   * Readiness: the header form is painted. `#inv-number` is the first editable control and only
-   * renders once the page is past its skeleton, so it is the cheapest honest readiness signal.
+   * Readiness: the header cards are painted. The "Invoice" card only renders once the page is past
+   * its skeleton, and in every status: a header the user can't edit shows its values as text, so
+   * `#inv-number` exists only while the header is editable.
    */
   async waitForFormReady(): Promise<void> {
-    await expect(this.invoiceNumberInput).toBeVisible({ timeout: 30_000 });
+    await expect(this.page.getByRole('heading', { level: 2, name: 'Invoice', exact: true })).toBeVisible({
+      timeout: 30_000,
+    });
+  }
+
+  /** The page's h1: "Create invoice" until the first save, then "Invoice <saved number>". */
+  get pageTitle(): Locator {
+    return this.page.getByRole('heading', { level: 1 });
   }
 
   /** The invoice id in the URL, or null while the invoice is still unsaved (`/invoice`). */
@@ -247,9 +255,8 @@ export class InvoicePage {
   // -------------------------------------------------------------------------
 
   /**
-   * The status pill beside the page title. Renders the raw status code for a saved invoice
-   * (InvoiceStatusTag: "DFT", "PRO", …) and the literal "New" for an unsaved one
-   * (InvoiceDetailsTag). Both live in the same `.invoice-page__status-tag` slot.
+   * The status pill beside the page title: the raw status code of a saved invoice (InvoiceStatusTag:
+   * "DFT", "PRO", …). An unsaved invoice has none; its title reads "Create invoice".
    */
   get statusTag(): Locator {
     return this.page.locator('.invoice-page__status-tag');
@@ -302,22 +309,16 @@ export class InvoicePage {
   }
 
   /**
-   * A breadcrumb crumb by its label.
+   * The "Back to <label>" link above the title, as LEXIS names it.
    *
-   * The "Invoice search" crumb appears ONLY when the page was reached with
-   * `state: { fromSearch: true }` — which the search results' invoice link sets. It is this app's
+   * "Back to Invoice search" appears ONLY when the page was reached with
+   * `state: { fromSearch: true }`, which the search results' invoice link sets. It is this app's
    * equivalent of the legacy screen's Back button, so a scenario arriving from search asserts it,
-   * and one arriving any other way asserts it is absent.
-   *
-   * Addressed by the `link` role, which is also the assertion: a navigable crumb must be a real
-   * anchor. It used to be a `<span>` with an `onClick` — clickable by mouse, but with no link
-   * semantics and no keyboard focus — which forced this locator to be structural. That was BUG-002
-   * in the UC-SRCH defects.md, now fixed, so the role-based locator both works and guards it.
+   * and one arriving any other way asserts it is absent. Addressed by the `link` role, which is also
+   * the assertion that it is a real, keyboard-reachable anchor (BUG-002 in the UC-SRCH defects.md).
    */
-  breadcrumb(label: string): Locator {
-    return this.page
-      .locator('.page-title-breadcrumb')
-      .getByRole('link', { name: label, exact: true });
+  backLink(label: string): Locator {
+    return this.page.getByRole('link', { name: `Back to ${label}`, exact: true });
   }
 
   /** Every action button in the page's action row, by visible label. */
@@ -326,17 +327,29 @@ export class InvoicePage {
   }
 
   /**
-   * A read-only meta value from the header sections, addressed by its visible label
-   * ("Total pieces", "Total volume (m3)", "Total amount", "Submission ID", …).
+   * A read-only field's value in the header cards, addressed by its visible label ("Total pieces",
+   * "Total volume (m3)", "Total amount", or any field of a header the user can't edit).
    *
-   * The label and value are sibling spans inside one `.invoice-page__meta-col`, so this filters to
-   * the column holding the label and reads its value span — no positional indexing.
+   * Each read-only field is a `dl.record-field` holding its label `dt` and value `dd`, so this
+   * filters to the field whose label matches exactly and reads its value — no positional indexing.
+   * An empty value reads "—" plus the screen-reader text "Not provided".
    */
-  metaValue(label: string): Locator {
+  fieldValue(label: string): Locator {
     return this.page
-      .locator('.invoice-page__meta-col')
-      .filter({ has: this.page.locator('.invoice-page__meta-label', { hasText: label }) })
-      .locator('.invoice-page__meta-value');
+      .locator('dl.record-field')
+      .filter({ has: this.page.locator('dt').getByText(label, { exact: true }) })
+      .locator('dd');
+  }
+
+  /**
+   * A value from the subtitle under the title: "Submission ID", "Entered/Submitted by" or
+   * "Date entered/received". A blank one reads "—".
+   */
+  subtitleValue(label: string): Locator {
+    return this.page
+      .locator('.invoice-page__subtitle-item')
+      .filter({ hasText: `${label}:` })
+      .locator('.invoice-page__subtitle-value');
   }
 
   // -------------------------------------------------------------------------
@@ -413,8 +426,8 @@ export class InvoicePage {
   /**
    * The reviewer-comment box. Required by Reject / Cancel / Unapprove, but NOT by Approve.
    *
-   * Stays editable in every status — unlike the header fields, it carries no `disabled` prop, so a
-   * reviewer can still annotate a locked (REJ/APP/CAN) invoice.
+   * Stays editable in every status, unlike the other header fields, which show as text on a locked
+   * (REJ/APP/CAN) invoice, so a reviewer can still annotate one.
    */
   get reviewerCommentInput(): Locator {
     return this.page.locator('#reviewer-comment');

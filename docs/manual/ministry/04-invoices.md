@@ -25,25 +25,41 @@ change one.
 
 ## The invoice page
 
-The tag beside the **Invoice** title shows the status code, for example
-**PRO** for Processing. The page has four sections.
+The title shows the invoice number, and the tag beside it the status code,
+for example **PRO** for Processing. Under the title are the **Submission ID**
+(**—** for a manual invoice), who entered or submitted the invoice, and when.
+If you opened the invoice from Search, **Back to Invoice search** above the
+title returns to your results.
 
-- **Invoice details**: when and by whom the invoice was entered or
-  submitted, its **Submission ID** (**—** for a manual invoice), **Invoice
-  number**, **Invoice type**, **Invoice date**, and the invoice numbers it
-  replaces or adjusts.
-- **Invoice address information**: **Submitted by** (**Buyer** or
-  **Seller**), the submitting client and location, and the other party. City
-  and province fill in from the client.
-- **Invoice detail information**: **Maturity**, **FOB**, **Primary sort
-  code**, the totals, **Boom numbers**, **Timber marks**, **Weigh slips**,
-  **Client primary sort code** and the comments. **Reviewer comment** is the
-  ministry's note; **Submitted comment** is the submitter's note from the XML
-  file.
-- **Invoice group summary**: the line items, grouped. It appears once the
-  invoice is saved.
+The page has five cards, one below the other.
+
+- **Invoice**: **Invoice number**, **Invoice type**, **Invoice date**, and
+  the invoice numbers it replaces or adjusts.
+- **Parties**: **Submitted by** (**Buyer** or **Seller**), then the
+  **Submitting client** and the **Other party**, each with its name, client
+  number and location. City and province fill in from the client.
+- **Log details**: **Maturity**, **FOB**, **Primary sort code**, the totals,
+  **Boom numbers**, **Timber marks**, **Weigh slips** and **Client primary
+  sort code**.
+- **Comments**: **Reviewer comment** is the ministry's note; **Submitted
+  comment** is the submitter's note from the XML file.
+- **Line items**: the line items, grouped.
 
 ![An invoice under review](images/04-invoice.png)
+
+When you can change the invoice, its fields are boxes to fill in, and each
+card marks its required fields with \*. When you can't, because of the
+invoice's status or your role, the cards show the values as text.
+<!-- roles: admin, approver -->
+**Reviewer comment** stays open in every status, so you can type the reason
+for a decision.
+<!-- /roles -->
+
+<!-- roles: admin, approver, data-entry -->
+If you leave the page with changes you haven't saved, CSP asks **Discard
+changes?** Select **Keep editing** to stay, or **Discard changes** to leave
+without saving. Your browser also asks before you reload or close the tab.
+<!-- /roles -->
 
 ### Groups and line items
 
@@ -81,22 +97,21 @@ and yellow warnings you can close.
 <!-- roles: admin, approver, data-entry -->
 ### Enter a manual invoice
 
-1. **Invoice**. The tag reads **New**. **Location** fields start at `00` and
-   **Maturity** at Old Growth.
-2. Under **Invoice details**, enter the **Invoice number** (uppercase
+1. **Invoice**. The page is titled **Create invoice**. **Location** fields
+   start at `00` and **Maturity** at Old Growth.
+2. In the **Invoice** card, enter the **Invoice number** (uppercase
    letters, digits and hyphens, up to 15), **Invoice type** and **Invoice
    date**. To replace or adjust other invoices, type each number in
    **Replaces invoice number(s)** or **Adjusts invoice numbers(s)** and press
    Enter. Use one or the other, up to 5 numbers.
    You can replace only a manual invoice that is still Draft, because saving the replacement cancels the original. To replace an electronic invoice, or one that is under review, ask an Approver to save the replacement. <!-- roles: data-entry -->
-3. Under **Invoice address information**, choose **Submitted by**, then the
-   submitting client by name or number (choosing one fills the other) and
-   its **Location**. Then choose the other party the same way.
-4. Under **Invoice detail information**, choose **Maturity** and enter the
-   **FOB** location. Enter at least one **Boom numbers**, **Timber marks** or
+3. In **Parties**, choose **Submitted by**, then the submitting client by
+   name or number (choosing one fills the other) and its **Location**. Then
+   choose the other party the same way.
+4. In **Log details**, choose **Maturity** and enter the **FOB** location. Enter at least one **Boom numbers**, **Timber marks** or
    **Weigh slips** entry: type it and press Enter.
-5. Select **Save**. The invoice is saved as Draft and CSP reminds you to
-   submit it.
+5. Select **Save**. The invoice is saved as Draft, the title changes to its
+   number, and CSP reminds you to submit it.
 6. Add the line items. See the next task.
 7. Check the groups and totals, then select **Submit**. The invoice moves to
    Processing for review.
@@ -111,7 +126,8 @@ seller reporting a purchase or a buyer reporting a sale.
 
 ### Add, change and delete line items
 
-1. Save the invoice first.
+1. Save the invoice first. Until then, **Line items** says there are none
+   yet.
 2. Select **Add new item**.
 3. Enter **Secondary Sort Code**, **Species**, **#Pieces**, **Grade**,
    **Volume** and **$Price**. The species and grade lists only offer valid
@@ -132,8 +148,8 @@ afterwards.
 
 <!-- roles: data-entry -->
 You can change a manual invoice only while it is Draft or Unapproved. Once it
-is submitted, its buttons are greyed out for you until a reviewer unapproves
-it.
+is submitted, its fields show as text and its buttons are greyed out for you
+until a reviewer unapproves it.
 <!-- /roles -->
 
 <!-- roles: admin, approver -->
@@ -206,7 +222,7 @@ instead.
 <!-- roles: admin, approver, viewer -->
 ### Export the group summary
 
-1. In **Invoice group summary**, select **Export table**.
+1. In **Line items**, select **Export table**.
 2. Choose **Export to CSV** or **Export to PDF**. A CSV file downloads. A PDF
    opens in a new browser tab, where you can read, save or print it.
    If your browser blocks the new tab, CSP downloads the PDF instead and says
