@@ -646,6 +646,58 @@ describe('InvoicePage — unsaved changes', () => {
     expect(h.blocker.proceed).not.toHaveBeenCalled();
   });
 
+  // Only one write runs at a time, so a held line save decides by its own result, not an older one.
+  it('goes on after a held line item save even when an earlier invoice action failed', async () => {
+    h.mutations.changeStatus.mutate.mockImplementation((_vars: unknown, opts: MutateOpts) => {
+      opts.onError?.(new Error('409'));
+    });
+    let settle: MutateOpts = {};
+    h.mutations.updateLine.mutate.mockImplementation((_vars: unknown, opts: MutateOpts) => {
+      settle = opts;
+    });
+    h.params.id = '1';
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'PRO' }), isLoading: false };
+    const rerender = renderRerenderable();
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(h.mutations.changeStatus.mutate).toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit group 1 line 1' }));
+    const panel = within(document.querySelector<HTMLElement>('.detail-side-panel')!);
+    fireEvent.change(panel.getByLabelText('Price ($)'), { target: { value: '123' } });
+    await userEvent.click(panel.getByRole('button', { name: 'Save line item' }));
+    h.mutations.updateLine.isPending = true;
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'PRO' }), isLoading: false };
+    rerender();
+    h.blocker.state = 'blocked';
+    rerender();
+    h.mutations.updateLine.isPending = false;
+    act(() => settle.onSuccess?.(makeInvoice({ invStatus: 'PRO', lineItems: [{ ...LINE_ITEM, price: 123 }] })));
+    rerender();
+    expect(h.blocker.proceed).toHaveBeenCalled();
+    expect(h.blocker.reset).not.toHaveBeenCalled();
+  });
+
+  // A line save doesn't send the header, so leaving with header edits asks instead of waiting on it.
+  it('asks before leaving during a line item save when the header has its own edits', async () => {
+    h.mutations.updateLine.mutate.mockImplementation(() => {});
+    h.params.id = '1';
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT' }), isLoading: false };
+    const rerender = renderRerenderable();
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    fireEvent.change(screen.getByLabelText(/FOB/), { target: { value: 'NEW FOB' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Edit group 1 line 1' }));
+    const panel = within(document.querySelector<HTMLElement>('.detail-side-panel')!);
+    fireEvent.change(panel.getByLabelText('Price ($)'), { target: { value: '123' } });
+    await userEvent.click(panel.getByRole('button', { name: 'Save line item' }));
+    h.mutations.updateLine.isPending = true;
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT' }), isLoading: false };
+    rerender();
+    h.blocker.state = 'blocked';
+    rerender();
+    expect(screen.getByText('Your changes will be lost.')).toBeInTheDocument();
+  });
+
   it('lets a page change held for a create go where the user asked, not to the new invoice', async () => {
     h.invoiceQuery = { data: makeInvoice(), isLoading: false };
     let finishCreate = () => {};

@@ -854,8 +854,11 @@ export function InvoicePage() {
   const { discardPrompt, isHoldingNavigation } = useDiscardChangesPrompt({
     // An open line item panel asks on its own before it closes; leaving the page asks here.
     hasChanges: (hasUnsavedHeaderChanges || !!lineItemsState?.dirty) && appNavigation === null,
-    // A line item panel's save is held the same way.
-    isSaving: headerWritePending || !!lineItemsState?.saving,
+    // A line item panel's save is held the same way, unless the header has edits of its own: that
+    // save doesn't send them, so leaving asks first.
+    isSaving: headerWritePending || (!!lineItemsState?.saving && !hasUnsavedHeaderChanges),
+    // One write runs at a time and each clears the other's failure as it starts, so this is the
+    // result of the write being waited on. A panel is closed, with no failure, during a header write.
     saveFailed: headerWriteFailed || !!lineItemsState?.saveFailed,
     // Leaving unmounts the page, and another invoice's id resets the form.
     discard: () => {},
@@ -1080,7 +1083,10 @@ export function InvoicePage() {
     setWarnings(data.warnings ?? []);
     applyServerErrors(data.errors ?? []);
   });
-  const handleBeforeLineWrite = useStableCallback(clearErrors);
+  const handleBeforeLineWrite = useStableCallback(() => {
+    clearErrors();
+    setHeaderWriteFailed(false);
+  });
   const handleLineWriteFailed = useStableCallback((err: unknown, failureTitle: string) =>
     handleMutationError(err, failureTitle),
   );

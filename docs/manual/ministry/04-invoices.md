@@ -154,7 +154,9 @@ seller reporting a purchase or a buyer reporting a sale.
   **Delete** and confirm.
 
 If CSP can't save a panel, it says why under the field concerned or at the
-top of the panel, and the panel stays open with your changes.
+top of the panel, and the panel stays open with your changes. If you go to
+another page while a panel saves, CSP waits for it in the same way, unless
+the invoice's own fields also have unsaved changes: then it asks first.
 
 If you close a panel with changes you haven't saved, CSP asks **Discard
 changes?** Select **Keep editing** to go back to the panel. While a panel is

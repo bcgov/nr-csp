@@ -993,6 +993,77 @@ describe('InvoicePage — line item edit & delete', () => {
 });
 
 // ---------------------------------------------------------------------------
+// Header edits across line writes
+// ---------------------------------------------------------------------------
+describe('InvoicePage — header edits across line item writes', () => {
+  // Each line write returns the invoice and refreshes it; an unsaved header edit stays, as in legacy.
+  it('keeps an unsaved header edit through a line add, edit and delete and a group edit', async () => {
+    h.getClientsByNumber.mockImplementation(async (clientNumber: string) => [{ ...CLIENT, clientNumber }]);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => (
+      <QueryClientProvider client={qc}>
+        <InvoicePage />
+      </QueryClientProvider>
+    );
+    const lines = [{ ...LINE_ITEM }, { ...LINE_ITEM, lineItemID: 2, secondSort: 'SORT02', price: 50 }];
+    h.params.id = '1';
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT', lineItems: lines }), isLoading: false };
+    const { rerender } = render(tree());
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    fireEvent.change(screen.getByLabelText(/FOB/), { target: { value: 'NEW FOB' } });
+
+    // A line write's reply also refreshes the cached invoice, which the page reloads from.
+    let version = 4;
+    const replyWith = (lineItems: unknown[]) => (_vars: unknown, opts: MutationOpts) => {
+      version += 1;
+      const invoice = makeInvoice({ invStatus: 'DFT', version: `v${version}`, lineItems });
+      opts.onSuccess?.(invoice);
+      h.invoiceQuery = { data: invoice, isLoading: false };
+    };
+    const expectHeaderEditKept = () => {
+      rerender(tree());
+      expect(screen.getByLabelText(/FOB/)).toHaveValue('NEW FOB');
+    };
+
+    h.mutations.updateLine.mutate.mockImplementation(replyWith([{ ...LINE_ITEM, price: 123 }, lines[1]]));
+    await userEvent.click(screen.getByRole('button', { name: 'Edit group 1 line 1' }));
+    fireEvent.change(panel().getByLabelText('Price ($)'), { target: { value: '123' } });
+    await userEvent.click(panel().getByRole('button', { name: 'Save line item' }));
+    expectHeaderEditKept();
+
+    h.mutations.addLine.mutate.mockImplementation(
+      replyWith([{ ...LINE_ITEM, price: 123 }, lines[1], { ...LINE_ITEM, lineItemID: 3, price: 7 }]),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Add line item' }));
+    await pickOption(panel().getByRole('combobox', { name: /grade/i }), '1');
+    await pickOption(panel().getByRole('combobox', { name: /secondary sort code/i }), 'SORT01 - Sort One');
+    await pickOption(panel().getByRole('combobox', { name: /species/i }), 'FIR');
+    fireEvent.change(panel().getByLabelText(/Pieces/), { target: { value: '5' } });
+    await userEvent.click(panel().getByRole('button', { name: 'Save line item' }));
+    expect(h.mutations.addLine.mutate).toHaveBeenCalled();
+    expectHeaderEditKept();
+
+    h.mutations.delLine.mutate.mockImplementation(replyWith([{ ...LINE_ITEM, price: 123 }, lines[1]]));
+    await userEvent.click(screen.getAllByRole('button', { name: /^Delete group \d+ line 1$/ })[0]);
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    expect(h.mutations.delLine.mutate).toHaveBeenCalled();
+    expectHeaderEditKept();
+
+    h.mutations.updateGroup.mutate.mockImplementation(
+      replyWith([{ ...LINE_ITEM, price: 123, species: 'SPR' }, lines[1]]),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Edit group 1' }));
+    await pickOption(panel().getByRole('combobox', { name: /species/i }), 'SPR');
+    await userEvent.click(panel().getByRole('button', { name: 'Save group' }));
+    expect(h.mutations.updateGroup.mutate).toHaveBeenCalled();
+    expectHeaderEditKept();
+    expect(h.shouldBlock({ currentLocation: { pathname: '/invoice/1' }, nextLocation: { pathname: '/search' } })).toBe(
+      true,
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Group edit panel + group delete
 // ---------------------------------------------------------------------------
 describe('InvoicePage — group edit & delete', () => {
