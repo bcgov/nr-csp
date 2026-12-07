@@ -611,6 +611,26 @@ describe('InvoicePage — field length validation', () => {
   });
 });
 
+describe('InvoicePage — source document limits', () => {
+  it.each([
+    ['Boom numbers', 'boomNumbers'],
+    ['Timber marks', 'timberMarks'],
+    ['Weigh slips', 'weightSlips'],
+  ])('accepts 10 %s and blocks an 11th', async (label, invoiceField) => {
+    const user = userEvent.setup();
+    const nineEntries = Array.from({ length: 9 }, (_, index) => `DOC-${index + 1}`);
+    await renderLoaded({ invStatus: 'DFT', [invoiceField]: nineEntries });
+
+    await user.click(screen.getByLabelText(label));
+    await user.paste('DOC-10, DOC-11');
+    await user.keyboard('{Enter}');
+
+    expect(screen.getByText('DOC-10')).toBeInTheDocument();
+    expect(screen.queryByText('DOC-11')).not.toBeInTheDocument();
+    expect(screen.getByText('Maximum 10 reached')).toBeInTheDocument();
+  });
+});
+
 describe('InvoicePage — line items & export', () => {
   it('opens the Add New Item modal with the submit disabled until valid', async () => {
     await renderLoaded({ invStatus: 'DFT' });

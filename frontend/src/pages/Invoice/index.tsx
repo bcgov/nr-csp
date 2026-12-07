@@ -2131,7 +2131,7 @@ export function InvoicePage() {
                       invalid={!!displayFieldErrors.boomNumbers}
                       invalidText={displayFieldErrors.boomNumbers}
                       disabled={!canEdit}
-                      maxTags={5}
+                      maxTags={10}
                       uppercase
                     />
                   </Column>
@@ -2144,7 +2144,7 @@ export function InvoicePage() {
                       invalid={!!displayFieldErrors.timberMarks}
                       invalidText={displayFieldErrors.timberMarks}
                       disabled={!canEdit}
-                      maxTags={5}
+                      maxTags={10}
                       uppercase
                     />
                   </Column>
@@ -2157,7 +2157,7 @@ export function InvoicePage() {
                       invalid={!!displayFieldErrors.weighSlips}
                       invalidText={displayFieldErrors.weighSlips}
                       disabled={!canEdit}
-                      maxTags={5}
+                      maxTags={10}
                       uppercase
                     />
                   </Column>
