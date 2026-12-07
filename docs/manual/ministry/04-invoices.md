@@ -25,8 +25,9 @@ change one.
 
 ## The invoice page
 
-The title shows the invoice number, and the tag beside it the status code,
-for example **PRO** for Processing. Under the title are the **Submission ID**
+A new invoice is titled **Create invoice** until you save it. A saved
+invoice's title shows its number, and the tag beside it the status code, for
+example **PRO** for Processing. Under the title are the **Submission ID**
 (**—** for a manual invoice), who entered or submitted the invoice, and when.
 If you opened the invoice from Search, **Back to Invoice search** above the
 title returns to your results.
