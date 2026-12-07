@@ -62,9 +62,7 @@ const DEFAULT_PAGE_SIZE = 100;
 export function InboxPage() {
   const {
     hasSearched,
-    setHasSearched,
     appliedFilters,
-    setAppliedFilters,
     page: currentPage,
     setPage: setCurrentPage,
     pageSize,
@@ -75,6 +73,8 @@ export function InboxPage() {
     setKeyword,
     tableKey,
     reset: resetTableState,
+    applySearch,
+    isRerunning,
   } = useSearchTableState<InboxSearchParams>(NS, DEFAULT_PAGE_SIZE);
 
   // Filter inputs
@@ -103,7 +103,7 @@ export function InboxPage() {
 
   const [dateRangeError, setDateRangeError] = useState<string | null>(null);
 
-  const { data, isLoading, isPlaceholderData, isError, error } = useInboxSearchQuery(queryParams, hasSearched);
+  const { data, isLoading, isPlaceholderData, isError, error, refetch } = useInboxSearchQuery(queryParams, hasSearched);
 
   // Extract the most specific message from a backend 400 validation response.
   const apiErrorMessage = (() => {
@@ -166,9 +166,8 @@ export function InboxPage() {
 
   const executeSearch = () => {
     if (dateRangeError) return;
-    setAppliedFilters(buildSearchParams());
-    setHasSearched(true);
-    setCurrentPage(1);
+    // Coalesce repeat clicks onto a rerun already in flight instead of restarting it.
+    applySearch(buildSearchParams(), () => refetch({ cancelRefetch: false }));
   };
 
   const handleClearFilters = () => {
@@ -275,7 +274,7 @@ export function InboxPage() {
         initialSort={sortParam}
         hasSearched={hasSearched}
         isLoading={hasSearched && isLoading}
-        isFetching={hasSearched && isPlaceholderData}
+        isFetching={hasSearched && (isPlaceholderData || isRerunning)}
         page={currentPage}
         pageSize={pageSize}
         totalItems={totalElements}
