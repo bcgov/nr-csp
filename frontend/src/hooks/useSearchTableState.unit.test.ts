@@ -85,4 +85,51 @@ describe('useSearchTableState.applySearch', () => {
     act(() => finish());
     await waitFor(() => expect(result.current.isRerunning).toBe(false));
   });
+
+  // A rerun that stays pending until the test settles it.
+  const pendingRerun = () => {
+    let settle: () => void = () => {};
+    const rerun = vi.fn(() => new Promise<void>((resolve) => (settle = resolve)));
+    return { rerun, settle: () => settle() };
+  };
+
+  it('ends the rerun indicator when the page changes to another search', () => {
+    const { rerun } = pendingRerun();
+    const { result } = renderHook(() => useSearchTableState<Filters>(NS, 100));
+    act(() => result.current.applySearch({ invoiceNum: 'DEMO-*' }, rerun));
+    act(() => result.current.applySearch({ invoiceNum: 'DEMO-*' }, rerun));
+
+    act(() => result.current.setPage(2));
+
+    expect(result.current.isRerunning).toBe(false);
+  });
+
+  it('ends the rerun indicator when the filters are cleared', async () => {
+    const { rerun, settle } = pendingRerun();
+    const { result } = renderHook(() => useSearchTableState<Filters>(NS, 100));
+    act(() => result.current.applySearch({ invoiceNum: 'DEMO-*' }, rerun));
+    act(() => result.current.applySearch({ invoiceNum: 'DEMO-*' }, rerun));
+
+    act(() => result.current.reset());
+    act(() => result.current.applySearch({ invoiceNum: 'DEMO-*' }, rerun));
+    await act(async () => settle());
+
+    expect(result.current.isRerunning).toBe(false);
+  });
+
+  it('keeps a later rerun on screen when an earlier one settles', async () => {
+    const first = pendingRerun();
+    const second = pendingRerun();
+    const { result } = renderHook(() => useSearchTableState<Filters>(NS, 100));
+    act(() => result.current.applySearch({ invoiceNum: 'DEMO-*' }, first.rerun));
+    act(() => result.current.applySearch({ invoiceNum: 'DEMO-*' }, first.rerun));
+    act(() => result.current.applySearch({ invoiceNum: 'DEMO-R2-*' }, second.rerun));
+    act(() => result.current.applySearch({ invoiceNum: 'DEMO-R2-*' }, second.rerun));
+
+    await act(async () => first.settle());
+    expect(result.current.isRerunning).toBe(true);
+
+    await act(async () => second.settle());
+    expect(result.current.isRerunning).toBe(false);
+  });
 });
