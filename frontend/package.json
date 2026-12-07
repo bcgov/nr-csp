@@ -72,6 +72,9 @@
   "overrides": {
     "@carbon/ibm-products": {
       "@carbon/ibm-products-styles": "2.89.0"
+    },
+    "workbox-build": {
+      "glob": "^14.0.6"
     }
   }
 }
