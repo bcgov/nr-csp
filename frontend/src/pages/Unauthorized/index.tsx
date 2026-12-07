@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 import bcGovLogoReverse from '@/assets/img/bc-gov-logo-rev.png';
 import bcGovLogo from '@/assets/img/bc-gov-logo.png';
 import forestPhoto from '@/assets/img/welcome-forest.webp';
-import { BCEID_BUSINESS } from '@/context/auth/famRoles';
+import { BCEID_BUSINESS, STAFF_PROVIDERS } from '@/context/auth/famRoles';
 import { useAuth } from '@/context/auth/useAuth';
 import { useTheme } from '@/context/theme/useTheme';
 
@@ -15,14 +15,19 @@ import './index.scss';
 
 const ACCESS_NOT_GRANTED_TITLE = 'Access not granted';
 
+/** The directory LEXIS and CSP's audit columns prefix a username with; none for other providers. */
+function auditDirectory(identityProvider?: string) {
+  if (identityProvider === BCEID_BUSINESS) return 'BCEID';
+  return identityProvider && STAFF_PROVIDERS.includes(identityProvider) ? 'IDIR' : undefined;
+}
+
 /** LEXIS's "Access not granted" page, shown by ProtectedRoute outside the app shell to an account with no CSP role. */
 export function UnauthorizedPage() {
   const { user, signOut } = useAuth();
   const { theme } = useTheme();
   // Names the account as LEXIS and CSP's audit columns do: IDIR\JSMITH or BCEID\JSMITH.
-  const principal = user?.idirUsername
-    ? `${user.identityProvider === BCEID_BUSINESS ? 'BCEID' : 'IDIR'}\\${user.idirUsername.toUpperCase()}`
-    : undefined;
+  const directory = auditDirectory(user?.identityProvider);
+  const principal = directory && user?.idirUsername ? `${directory}\\${user.idirUsername.toUpperCase()}` : undefined;
   const signedInDescription = principal
     ? `You’re signed in as ${principal}, but your account is not authorized to use CSP.`
     : 'Your account is signed in, but it is not authorized to use CSP.';

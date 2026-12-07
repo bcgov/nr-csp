@@ -6,7 +6,7 @@ import { STAFF_ROLES, type Role } from './permissions';
  * clients from CSP_SUBMITTER_FOREST_CLIENT-00012345 roles; anything else gets nothing.
  */
 
-const STAFF_PROVIDERS: readonly string[] = ['idir', 'azureidir'];
+export const STAFF_PROVIDERS: readonly string[] = ['idir', 'azureidir'];
 export const BCEID_BUSINESS = 'bceidbusiness';
 const FAM_SUBMITTER = 'CSP_SUBMITTER';
 

@@ -60,6 +60,14 @@ describe('UnauthorizedPage', () => {
     ).toBeVisible();
   });
 
+  it.each([undefined, 'github'])('does not name an account from identity provider %s', (identityProvider) => {
+    signedInAs({ idirUsername: 'jsample', identityProvider });
+    render(<UnauthorizedPage />);
+
+    expect(screen.getByText(/^Your account is signed in, but it is not authorized to use CSP\./)).toBeVisible();
+    expect(screen.queryByText(/JSAMPLE/)).not.toBeInTheDocument();
+  });
+
   it('names the browser tab after the heading and restores the previous name on leave', () => {
     document.title = 'Invoice search';
     signedInAs({ idirUsername: 'jsample', identityProvider: 'idir' });
