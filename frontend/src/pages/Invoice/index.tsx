@@ -1785,7 +1785,6 @@ export function InvoicePage() {
                 onBeforeWrite={handleBeforeLineWrite}
                 onLineItemsSaved={handleLineItemsSaved}
                 onWriteFailed={handleLineWriteFailed}
-                onPageErrors={setPageErrors}
                 onExport={handleExport}
                 onStateChange={setLineItemsState}
               />

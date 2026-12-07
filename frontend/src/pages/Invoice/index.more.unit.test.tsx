@@ -911,18 +911,32 @@ describe('InvoicePage — line item edit & delete', () => {
     expect(editor.getByText('Price is bad')).toBeInTheDocument();
   });
 
-  it('line non-validation errors show the update-line error toast', async () => {
+  // As LEXIS's drawers do, a failed save explains itself in the open panel, not behind it.
+  it('a failed line save shows its reason in the panel', async () => {
     h.mutations.updateLine.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
-      opts.onError?.(new Error('500'));
+      opts.onError?.(new Error('409'));
     });
     await renderLoaded({ invStatus: 'DFT' });
     const editor = await openLineEdit();
     await userEvent.click(editor.getByRole('button', { name: 'Save line item' }));
-    expect(h.addNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'error', title: 'Failed to update line item.', subtitle: 'An error occurred.' }),
-    );
+    expect(editor.getByText('Failed to update line item.')).toBeInTheDocument();
+    expect(editor.getByText('An error occurred.')).toBeInTheDocument();
+    expect(h.addNotification).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'error' }));
   });
 
+  it('a line validation message that fits no field shows in the panel, naming the line', async () => {
+    h.extractValidationErrors.mockReturnValue([
+      { messageKey: 'invoice.line.other.error', message: 'Line #1 is not allowed.', type: 'ERROR', args: null },
+    ]);
+    h.mutations.updateLine.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
+      opts.onError?.(new Error('400'));
+    });
+    await renderLoaded({ invStatus: 'DFT' });
+    const editor = await openLineEdit();
+    await userEvent.click(editor.getByRole('button', { name: 'Save line item' }));
+    expect(editor.getByText('Group 1 Line 1 - is not allowed.')).toBeInTheDocument();
+    expect(screen.queryByText('Validation error')).not.toBeInTheDocument();
+  });
   it('deleting a line confirms what goes, then fires the delete-line mutation', async () => {
     h.mutations.delLine.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onSuccess?.(makeInvoice({ lineItems: [] }));
@@ -1054,7 +1068,7 @@ describe('InvoicePage — group edit & delete', () => {
     expect(editor.getByText('Bad combo')).toBeInTheDocument();
   });
 
-  it('group save errors that fit no field go to the page banner', async () => {
+  it('group save errors that fit no field show in the panel', async () => {
     h.mutations.updateGroup.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onError?.(new Error('400'));
     });
@@ -1064,24 +1078,19 @@ describe('InvoicePage — group edit & delete', () => {
     await renderLoaded({ invStatus: 'DFT' });
     const editor = await openGroupEdit();
     await userEvent.click(editor.getByRole('button', { name: 'Save group' }));
-    expect(await screen.findByText('Group rule broken')).toBeInTheDocument();
-    expect(editor.queryByText('Group rule broken')).not.toBeInTheDocument();
+    expect(editor.getByText('Group rule broken')).toBeInTheDocument();
+    expect(screen.queryByText('Validation error')).not.toBeInTheDocument();
   });
-
-  it('group save non-validation errors show the group error toast', async () => {
+  it('a failed group save shows its reason in the panel', async () => {
     h.mutations.updateGroup.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onError?.(new Error('500'));
     });
     await renderLoaded({ invStatus: 'DFT' });
     const editor = await openGroupEdit();
     await userEvent.click(editor.getByRole('button', { name: 'Save group' }));
-    await waitFor(() =>
-      expect(h.addNotification).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: 'error', title: 'Failed to update group.' }),
-      ),
-    );
+    expect(editor.getByText('Failed to update group.')).toBeInTheDocument();
+    expect(editor.getByText('An error occurred.')).toBeInTheDocument();
   });
-
   it('deleting a group confirms what goes, deletes every line in one request and shows a toast', async () => {
     h.mutations.deleteGroup.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onSuccess?.(makeInvoice({ version: 'v5', lineItems: [] }));
@@ -1190,7 +1199,7 @@ describe('InvoicePage — add line item', () => {
     expect(editor.getByText('Pieces must be positive')).toBeInTheDocument();
   });
 
-  it('shows the add-line error toast for non-validation failures', async () => {
+  it('shows a failed add in the panel', async () => {
     h.mutations.addLine.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onError?.(new Error('500'));
     });
@@ -1198,11 +1207,9 @@ describe('InvoicePage — add line item', () => {
     const editor = await openAddPanel();
     await fillValidNewLine(editor);
     await userEvent.click(editor.getByRole('button', { name: 'Save line item' }));
-    expect(h.addNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'error', title: 'Failed to add line item.', subtitle: 'An error occurred.' }),
-    );
+    expect(editor.getByText('Failed to add line item.')).toBeInTheDocument();
+    expect(editor.getByText('An error occurred.')).toBeInTheDocument();
   });
-
   it('discarding the panel clears the new line', async () => {
     await renderLoaded({ invStatus: 'DFT' });
     let editor = await openAddPanel();

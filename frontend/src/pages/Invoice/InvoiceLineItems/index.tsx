@@ -138,8 +138,6 @@ type InvoiceLineItemsProps = {
   /** Takes the invoice a line write returned: its lines, warnings and errors. */
   onLineItemsSaved: (invoice: InvoiceResponse) => void;
   onWriteFailed: (error: unknown, failureTitle: string) => void;
-  /** Validation errors that belong to no panel field go to the page banner. */
-  onPageErrors: (errors: ValidationMessageResponse[]) => void;
   onExport: (format: 'csv' | 'pdf', rows: GroupSummaryExportRow[]) => void;
   /** Reports the card's state to the page whenever it changes, and null once it unmounts. */
   onStateChange: (state: InvoiceLineItemsState | null) => void;
@@ -236,7 +234,6 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
   onBeforeWrite,
   onLineItemsSaved,
   onWriteFailed,
-  onPageErrors,
   onExport,
   onStateChange,
 }: InvoiceLineItemsProps) {
@@ -250,6 +247,8 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
   const [panel, setPanel] = useState<OpenPanel | null>(null);
   const [panelServerErrors, setPanelServerErrors] = useState<Record<string, string>>({});
   const [panelSaveFailed, setPanelSaveFailed] = useState(false);
+  // Why the open panel's last save failed, when no field can show it.
+  const [panelError, setPanelError] = useState<{ title: string; messages: string[] } | null>(null);
   const [isAskingToDiscard, setAskingToDiscard] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
   const panelLauncherRef = useRef<HTMLElement | null>(null);
@@ -308,6 +307,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
   const openPanel = (next: OpenPanel, launcher: HTMLElement) => {
     panelLauncherRef.current = launcher;
     setPanelServerErrors({});
+    setPanelError(null);
     setPanelSaveFailed(false);
     setPanel(next);
   };
@@ -315,6 +315,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
   const closePanel = () => {
     setAskingToDiscard(false);
     setPanelServerErrors({});
+    setPanelError(null);
     setPanelSaveFailed(false);
     setPanel(null);
   };
@@ -393,17 +394,28 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
     lineDraft.pieces.trim() !== '' &&
     Object.keys(clientLineErrors).length === 0;
 
-  const handleLineWriteError = (error: unknown, failureTitle: string) => {
+  // A failed save shows in the open panel, as LEXIS's drawers do: field errors beside their fields
+  // and anything else, such as another user's change, above them.
+  const showPanelSaveFailure = (
+    error: unknown,
+    failureTitle: string,
+    placeFieldErrors: (lineFieldErrors: Record<string, string>) => Record<string, string>,
+  ) => {
     setPanelSaveFailed(true);
     const errors = extractValidationErrors(error);
-    if (errors.length > 0) {
-      const { fieldErrors, pageErrors } = splitLineServerErrors(errors);
-      setPanelServerErrors(fieldErrors);
-      onPageErrors(pageErrors);
-    } else {
-      addNotification({ kind: 'error', title: failureTitle, subtitle: extractApiErrorMessage(error) });
+    if (errors.length === 0) {
+      setPanelError({ title: failureTitle, messages: [extractApiErrorMessage(error)] });
+      return;
+    }
+    const { fieldErrors, pageErrors } = splitLineServerErrors(errors);
+    setPanelServerErrors(placeFieldErrors(fieldErrors));
+    if (pageErrors.length > 0) {
+      setPanelError({ title: failureTitle, messages: pageErrors.map((e) => relabel(e.message || e.messageKey)) });
     }
   };
+
+  const handleLineWriteError = (error: unknown, failureTitle: string) =>
+    showPanelSaveFailure(error, failureTitle, (lineFieldErrors) => lineFieldErrors);
 
   const saveLinePanel = () => {
     if (!panel || panel.kind === 'edit-group' || !canSaveLine || !isPanelAllowed) return;
@@ -411,6 +423,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
     if (!expectedVersion) return;
     onBeforeWrite();
     setPanelServerErrors({});
+    setPanelError(null);
     setPanelSaveFailed(false);
     if (panel.kind === 'add') {
       const previousLineIds = new Set(lineItems.map((line) => line.lineItemID));
@@ -479,6 +492,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
     }
     onBeforeWrite();
     setPanelServerErrors({});
+    setPanelError(null);
     setPanelSaveFailed(false);
     // One request for the whole group: the backend validates every line and saves all or none.
     updateLineItemGroupMutation.mutate(
@@ -491,28 +505,17 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
           closePanel();
           addNotification({ kind: 'success', title: 'Group updated.' });
         },
-        onError: (error) => {
-          setPanelSaveFailed(true);
-          const errors = extractValidationErrors(error);
-          if (errors.length === 0) {
-            addNotification({
-              kind: 'error',
-              title: 'Failed to update group.',
-              subtitle: extractApiErrorMessage(error),
-            });
-            return;
-          }
-          // The new secondary sort shows on its field; the new species against the lines' grades
-          // and values on Species; anything else in the page banner, as a line save does.
-          const { fieldErrors: lineFieldErrors, pageErrors } = splitLineServerErrors(errors);
-          const fieldErrors: Record<string, string> = {};
-          if (lineFieldErrors.secondarySort) fieldErrors.secondSort = lineFieldErrors.secondarySort;
-          const speciesError =
-            lineFieldErrors.grade ?? lineFieldErrors.pieces ?? lineFieldErrors.volume ?? lineFieldErrors.price;
-          if (speciesError) fieldErrors.species = speciesError;
-          setPanelServerErrors(fieldErrors);
-          onPageErrors(pageErrors);
-        },
+        // The new secondary sort shows on its field, and the new species against the lines' grades
+        // and values on Species.
+        onError: (error) =>
+          showPanelSaveFailure(error, 'Failed to update group.', (lineFieldErrors) => {
+            const fieldErrors: Record<string, string> = {};
+            if (lineFieldErrors.secondarySort) fieldErrors.secondSort = lineFieldErrors.secondarySort;
+            const speciesError =
+              lineFieldErrors.grade ?? lineFieldErrors.pieces ?? lineFieldErrors.volume ?? lineFieldErrors.price;
+            if (speciesError) fieldErrors.species = speciesError;
+            return fieldErrors;
+          }),
       },
     );
   };
@@ -823,6 +826,16 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
                 hideCloseButton
                 title="This change can't be saved now."
                 subtitle="The invoice's status or your access changed while the panel was open."
+                className="detail-side-panel__notification"
+              />
+            ) : null}
+            {panelError ? (
+              <InlineNotification
+                kind="error"
+                lowContrast
+                hideCloseButton
+                title={panelError.title}
+                subtitle={panelError.messages.join(' ')}
                 className="detail-side-panel__notification"
               />
             ) : null}

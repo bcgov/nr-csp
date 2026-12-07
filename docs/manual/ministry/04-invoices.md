@@ -153,6 +153,9 @@ seller reporting a purchase or a buyer reporting a sale.
 - To delete a line, or a whole group with all its lines, select its
   **Delete** and confirm.
 
+If CSP can't save a panel, it says why under the field concerned or at the
+top of the panel, and the panel stays open with your changes.
+
 If you close a panel with changes you haven't saved, CSP asks **Discard
 changes?** Select **Keep editing** to go back to the panel. While a panel is
 open, the invoice's own buttons, such as **Save** and **Duplicate**, are
