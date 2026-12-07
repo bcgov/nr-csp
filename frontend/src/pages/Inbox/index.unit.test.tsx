@@ -131,6 +131,26 @@ describe('InboxPage', () => {
     expect(lastQueryParams()).toMatchObject({ size: 100 });
   });
 
+  it('runs the search again when Search is selected with unchanged filters', () => {
+    // Stays pending, so the rerun is still in flight when the table is checked.
+    const refetch = vi.fn(() => new Promise(() => {}));
+    mockInboxSearchQuery.mockReturnValue({ ...defaultInboxSearchResult, refetch } as unknown as ReturnType<
+      typeof useInboxSearchQuery
+    >);
+    renderInboxPage();
+    fireEvent.change(screen.getByLabelText(/invoice number/i), { target: { value: 'DEMO-R2-*' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect(refetch).not.toHaveBeenCalled();
+    expect(document.querySelector('.cds--skeleton')).not.toBeInTheDocument();
+    expect(lastQueryParams()).toMatchObject({ invoiceNum: 'DEMO-R2-*', page: 0 });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(refetch).toHaveBeenCalledWith({ cancelRefetch: false });
+    expect(document.querySelector('.cds--skeleton')).toBeInTheDocument();
+  });
+
   it('restores page, keyword, invoice number, applied filters, and start date from sessionStorage on mount', async () => {
     window.sessionStorage.setItem('csp.table.inbox.v1.hasSearched', 'true');
     window.sessionStorage.setItem('csp.table.inbox.v1.page', '2');

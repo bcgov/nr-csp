@@ -67,9 +67,7 @@ export function SearchPage() {
   const NS = 'csp.table.search.v1';
   const {
     hasSearched,
-    setHasSearched,
     appliedFilters,
-    setAppliedFilters,
     page: currentPage,
     setPage: setCurrentPage,
     pageSize,
@@ -80,6 +78,8 @@ export function SearchPage() {
     setKeyword,
     tableKey,
     reset: resetTableState,
+    applySearch,
+    isRerunning,
   } = useSearchTableState<SearchParams>(NS, DEFAULT_PAGE_SIZE);
 
   const invoiceColumns: ResultsTableColumn<InvoiceRow>[] = [
@@ -155,7 +155,7 @@ export function SearchPage() {
     keyword: keyword || undefined,
   };
 
-  const { data, isLoading, isPlaceholderData, isError } = useSearchQuery(queryParams, hasSearched);
+  const { data, isLoading, isPlaceholderData, isError, refetch } = useSearchQuery(queryParams, hasSearched);
 
   const rows: InvoiceRow[] = hasSearched ? (data?.content ?? []).map(toInvoiceRow) : [];
   const totalElements = hasSearched ? (data?.totalElements ?? 0) : 0;
@@ -185,9 +185,8 @@ export function SearchPage() {
 
   const executeSearch = () => {
     if (dateRangeError) return;
-    setAppliedFilters(buildSearchParams());
-    setHasSearched(true);
-    setCurrentPage(1);
+    // Coalesce repeat clicks onto a rerun already in flight instead of restarting it.
+    applySearch(buildSearchParams(), () => refetch({ cancelRefetch: false }));
   };
 
   const handleClearFilters = () => {
@@ -336,7 +335,7 @@ export function SearchPage() {
         serverSide
         hasSearched={hasSearched}
         isLoading={hasSearched && isLoading}
-        isFetching={hasSearched && isPlaceholderData}
+        isFetching={hasSearched && (isPlaceholderData || isRerunning)}
         page={currentPage}
         pageSize={pageSize}
         onSortChange={(sortKey, sortDir) => {
