@@ -38,12 +38,13 @@ The page has five cards, one below the other.
   the invoice numbers it replaces or adjusts.
 - **Parties**: **Submitted by** (**Buyer** or **Seller**), then the
   **Submitting client** and the **Other party**, each with its name, client
-  number and location. City and province fill in from the client.
+  number and location. City and province fill in from the client. An other
+  party that an XML file names without a client number shows as text.
 - **Log details**: **Maturity**, **FOB**, **Primary sort code**, the totals,
   **Boom numbers**, **Timber marks**, **Weigh slips** and **Client primary
   sort code**.
 - **Comments**: **Reviewer comment** is the ministry's note; **Submitted
-  comment** is the submitter's note from the XML file.
+  comment** is the submitter's note from the XML file, and can't be changed.
 - **Line items**: the line items, grouped.
 
 ![An invoice under review](images/04-invoice.png)
@@ -60,8 +61,11 @@ for a decision.
 If you leave the page with changes you haven't saved, CSP asks **Discard
 changes?** Select **Keep editing** to stay, or **Discard changes** to leave
 without saving. Your browser also asks before you reload or close the tab.
-If you go to another page while CSP is saving, it waits: it goes once the
-save succeeds, or keeps the invoice open with the error if the save fails.
+Changing line items keeps your unsaved changes to the other cards.
+
+While CSP is saving, the cards can't be changed. If you go to another page
+then, CSP waits: it goes once the save succeeds, or keeps the invoice open
+with the error if the save fails.
 <!-- /roles -->
 
 ### Groups and line items

@@ -324,9 +324,11 @@ describe('InvoicePage — rendering', () => {
     expect(readOnlyValue('Submitted comment')).toHaveTextContent('Not provided');
   });
 
-  it('keeps the submitted comment editable on an ESF invoice in draft', async () => {
-    await renderLoaded({ invStatus: 'DFT' });
-    expect(screen.getByLabelText('Submitted comment')).toBeEnabled();
+  // Legacy disables the submitter's note on every invoice (details_info.xhtml).
+  it('shows the submitted comment as text on an ESF invoice in draft', async () => {
+    await renderLoaded({ invStatus: 'DFT', submitComments: 'From the XML file' });
+    expect(screen.queryByLabelText('Submitted comment')).not.toBeInTheDocument();
+    expect(readOnlyValue('Submitted comment')).toHaveTextContent('From the XML file');
   });
 });
 
@@ -434,21 +436,35 @@ describe('InvoicePage — unsaved changes', () => {
     return () => rerender(tree());
   };
 
-  const leaveDuringSave = async (save: { isPending: boolean; isError: boolean }) => {
+  type MutateOpts = { onSuccess?: (data: unknown) => void; onError?: (err: unknown) => void };
+
+  // Edits FOB on a loaded draft and clicks Save, whose reply the test sends with the returned options.
+  const editAndSave = async () => {
+    let saveOpts: MutateOpts = {};
     h.params.id = '1';
     h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT' }), isLoading: false };
+    h.mutations.update.mutate.mockImplementation((_vars: unknown, opts: MutateOpts) => {
+      saveOpts = opts;
+    });
     const rerender = renderRerenderable();
     await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
     fireEvent.change(screen.getByLabelText(/FOB/), { target: { value: 'NEW FOB' } });
-    save.isPending = true;
-    h.blocker.state = 'blocked';
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    h.mutations.update.isPending = true;
     rerender();
+    return { rerender, reply: () => saveOpts };
+  };
+
+  const leaveDuringSave = async () => {
+    const save = await editAndSave();
+    h.blocker.state = 'blocked';
+    save.rerender();
     expect(screen.queryByText('Your changes will be lost.')).not.toBeInTheDocument();
-    return rerender;
+    return save;
   };
 
   it('holds a page change made during Save, then goes on once it is saved', async () => {
-    const rerender = await leaveDuringSave(h.mutations.update);
+    const { rerender } = await leaveDuringSave();
     h.mutations.update.isPending = false;
     rerender();
     expect(h.blocker.proceed).toHaveBeenCalled();
@@ -456,12 +472,86 @@ describe('InvoicePage — unsaved changes', () => {
   });
 
   it('stays on the page when the held Save fails, so its error is seen', async () => {
-    const rerender = await leaveDuringSave(h.mutations.update);
+    const { rerender, reply } = await leaveDuringSave();
     h.mutations.update.isPending = false;
-    h.mutations.update.isError = true;
+    act(() => reply().onError?.(new Error('Save failed')));
     rerender();
     expect(h.blocker.reset).toHaveBeenCalled();
     expect(h.blocker.proceed).not.toHaveBeenCalled();
+  });
+
+  it('locks the header during Save, then shows what the server saved', async () => {
+    const { rerender } = await editAndSave();
+    expect(document.querySelector('.invoice-page__cards')).toHaveAttribute('inert');
+    h.mutations.update.isPending = false;
+    h.invoiceQuery = {
+      data: makeInvoice({ invStatus: 'DFT', fobCode: 'NEW FOB (SAVED)', version: 'v5' }),
+      isLoading: false,
+    };
+    rerender();
+    expect(document.querySelector('.invoice-page__cards')).not.toHaveAttribute('inert');
+    expect(screen.getByLabelText(/FOB/)).toHaveValue('NEW FOB (SAVED)');
+    expect(leavingTo('/search')).toBe(false);
+  });
+
+  it('keeps unsaved edits when the invoice reloads after a failed Save', async () => {
+    const { rerender, reply } = await editAndSave();
+    h.mutations.update.isPending = false;
+    act(() => reply().onError?.(new Error('Save failed')));
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT', version: 'v5' }), isLoading: false };
+    rerender();
+    expect(screen.getByLabelText(/FOB/)).toHaveValue('NEW FOB');
+    expect(leavingTo('/search')).toBe(true);
+  });
+
+  // A line save reloads the invoice. Legacy kept header edits across line changes (updateButtonStatus).
+  it('keeps header edits when the invoice reloads, and takes the server value for untouched fields', async () => {
+    h.params.id = '1';
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT' }), isLoading: false };
+    const rerender = renderRerenderable();
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    fireEvent.change(screen.getByLabelText(/FOB/), { target: { value: 'NEW FOB' } });
+    const lookups = h.getClientsByNumber.mock.calls.length;
+    h.invoiceQuery = {
+      data: makeInvoice({ invStatus: 'DFT', clientPrimarySortCode: 'CPS-NEW', version: 'v5' }),
+      isLoading: false,
+    };
+    rerender();
+    expect(screen.getByLabelText(/FOB/)).toHaveValue('NEW FOB');
+    expect(screen.getByLabelText('Client primary sort code')).toHaveValue('CPS-NEW');
+    expect(h.getClientsByNumber.mock.calls.length).toBe(lookups);
+    expect(leavingTo('/search')).toBe(true);
+  });
+
+  // Another location would move the whole submission to it on the next save.
+  it('keeps the stored location when the client lookup has no row for it', async () => {
+    h.getClientsByNumber.mockImplementation(async (clientNumber: string) => [
+      { ...CLIENT, clientNumber, clientLocnCode: '01', city: 'Nanaimo' },
+    ]);
+    await renderLoaded({ invStatus: 'DFT', submitterLocation: '00' });
+    expect(screen.getByLabelText(/^\* Location$/)).toHaveValue('00');
+    // The submitting client's city isn't known for a location the lookup doesn't have.
+    const [submittingCity] = screen.getAllByText('City', { selector: 'dt' });
+    expect(submittingCity.nextElementSibling).toHaveTextContent('Not provided');
+    expect(leavingTo('/search')).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(h.mutations.update.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ body: expect.objectContaining({ submitterLocation: '00' }) }),
+      expect.any(Object),
+    );
+  });
+
+  // Legacy disables the other party's fields when it was saved by name only (InvoiceBean.initPage).
+  it('shows an other party saved by name only as text', async () => {
+    await renderLoaded({
+      invStatus: 'DFT',
+      otherClientNum: null,
+      otherClientLocation: null,
+      otherClientName: 'COASTAL MILLS',
+    });
+    expect(readOnlyValue('Other party name')).toHaveTextContent('COASTAL MILLS');
+    expect(screen.queryByRole('combobox', { name: /Other party name/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /Submitting client name/ })).toBeInTheDocument();
   });
 
   it('lets a page change held for a create go where the user asked, not to the new invoice', async () => {
@@ -797,12 +887,6 @@ describe('InvoicePage — field length validation', () => {
     await renderLoaded({ invStatus: 'DFT' });
     fireEvent.change(screen.getByLabelText('Client primary sort code'), { target: { value: 'A'.repeat(101) } });
     expect(screen.getByText('Client primary sort code must be at most 100 characters.')).toBeInTheDocument();
-  });
-
-  it('shows an inline error when the submitted comment exceeds 4000 characters', async () => {
-    await renderLoaded({ invStatus: 'DFT' });
-    fireEvent.change(screen.getByLabelText('Submitted comment'), { target: { value: 'A'.repeat(4001) } });
-    expect(screen.getByText('Submitted comment must be at most 4000 characters.')).toBeInTheDocument();
   });
 });
 

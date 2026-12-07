@@ -270,6 +270,33 @@ const sameHeaderValues = (left: InvoiceHeaderValues, right: InvoiceHeaderValues)
   return JSON.stringify(saved(left)) === JSON.stringify(saved(right));
 };
 
+// The form after the invoice is reloaded: a field changed since the last load or save keeps the change,
+// and the rest take the server's value. Legacy also kept header edits across line item changes.
+const keepHeaderEdits = (
+  current: InvoiceHeaderValues,
+  seeded: InvoiceHeaderValues,
+  server: InvoiceHeaderValues,
+): InvoiceHeaderValues =>
+  Object.fromEntries(
+    (Object.keys(server) as (keyof InvoiceHeaderValues)[]).map((field) => [
+      field,
+      JSON.stringify(current[field]) === JSON.stringify(seeded[field]) ? server[field] : current[field],
+    ]),
+  ) as InvoiceHeaderValues;
+
+// The lookup row for a stored client, keeping its stored location when the lookup has no row for that
+// location. Another location would move the whole submission to it on the next save.
+const storedClient = (
+  results: ClientLocationResponse[],
+  location: string | null | undefined,
+  city: string | null | undefined,
+  province: string | null | undefined,
+): ClientLocationResponse | null => {
+  const exact = results.find((r) => r.clientLocnCode === location);
+  if (exact || !results[0]) return exact ?? null;
+  return { ...results[0], clientLocnCode: location ?? '', city: city ?? '', province: province ?? '' };
+};
+
 // Maps a backend LineItemResponse into the row shape expected by EditableLineItemsTable.
 const toLineItemRow = (line: LineItemResponse): EditableLineItemRow => ({
   id: String(line.lineItemID),
@@ -505,6 +532,35 @@ export function InvoicePage() {
 
   // Section 5 — Line items (the source of truth; group rows are derived)
   const [lineItems, setLineItems] = useState<LineItemResponse[]>([]);
+
+  const currentHeaderValues: InvoiceHeaderValues = {
+    invNumber,
+    invType: invTypeCode,
+    invDate,
+    replaceInvNum,
+    adjustInvNum,
+    submittedBy: submittedByCode,
+    submitterClientNum: submittingClientNumber,
+    submitterLocation: submittingClientLocation,
+    otherClientNum: otherClientNumber,
+    otherClientLocation,
+    otherClientName,
+    maturity: maturityCode,
+    fobCode: fobCodeValue,
+    primarySortCode: primarySortCodeValue,
+    clientPrimarySortCode,
+    boomNumbers,
+    timberMarks,
+    weighSlips,
+    reviewComments: reviewerComment,
+    submitComments: submitterComment,
+  };
+  // The header values the form was last loaded with or sent, which a reload compares against.
+  const seededHeaderRef = useRef<InvoiceHeaderValues | null>(null);
+  // Whether the last Save, Submit or status change failed, for the unsaved-changes prompt.
+  const [headerWriteFailed, setHeaderWriteFailed] = useState(false);
+  // The stored clients already looked up, so a reload doesn't undo a client the user changed.
+  const lookedUpClientsRef = useRef<{ submitter?: string; other?: string }>({});
 
   // Section 6 — Add New Line Item form
   const [newLineSecondarySort, setNewLineSecondarySort] = useState<LookupItemResponse | null>(null);
@@ -867,6 +923,9 @@ export function InvoicePage() {
     hasAutoExpandedGroupsRef.current = false;
     setInitialLoadComplete(false);
     setAppNavigation(null);
+    seededHeaderRef.current = null;
+    setHeaderWriteFailed(false);
+    lookedUpClientsRef.current = {};
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoiceId]);
 
@@ -876,9 +935,14 @@ export function InvoicePage() {
   // -----------------------------------------------------------------
   useEffect(() => {
     if (!loadedInvoice) return;
-    applyHeaderValues(headerValuesFromInvoice(loadedInvoice));
-    setOtherClientCity(loadedInvoice.otherClientCity ?? '');
-    setOtherClientProvState(loadedInvoice.otherClientProvState ?? '');
+    const server = headerValuesFromInvoice(loadedInvoice);
+    const seeded = seededHeaderRef.current;
+    applyHeaderValues(seeded ? keepHeaderEdits(currentHeaderValues, seeded, server) : server);
+    if (!seeded || currentHeaderValues.otherClientNum === seeded.otherClientNum) {
+      setOtherClientCity(loadedInvoice.otherClientCity ?? '');
+      setOtherClientProvState(loadedInvoice.otherClientProvState ?? '');
+    }
+    seededHeaderRef.current = server;
     const loadedLines = loadedInvoice.lineItems ?? [];
     setLineItems(loadedLines);
     // On first load of this invoice, expand every line-item group. Guarded by a
@@ -906,30 +970,50 @@ export function InvoicePage() {
   useEffect(() => {
     if (!loadedInvoice) return;
     let cancelled = false;
-    const pickMatch = (results: ClientLocationResponse[], locn: string | null | undefined) =>
-      (locn && results.find((r) => r.clientLocnCode === locn)) || results[0] || null;
-    if (loadedInvoice.submitterClientNum) {
+    let submitterPending = false;
+    let otherPending = false;
+    const looked = lookedUpClientsRef.current;
+    const submitterKey = `${loadedInvoice.submitterClientNum}|${loadedInvoice.submitterLocation}`;
+    if (loadedInvoice.submitterClientNum && looked.submitter !== submitterKey) {
+      looked.submitter = submitterKey;
+      submitterPending = true;
       getClientsByNumber(loadedInvoice.submitterClientNum)
         .then((results) => {
+          submitterPending = false;
           if (cancelled) return;
-          const match = pickMatch(results, loadedInvoice.submitterLocation);
+          const match = storedClient(results, loadedInvoice.submitterLocation, null, null);
           if (match) handleSubmittingClientSelect(match);
         })
         .catch(() => {
-          /* swallow — combo box stays empty if lookup fails */
+          // The combo box stays empty if the lookup fails.
+          submitterPending = false;
         });
     }
-    if (loadedInvoice.otherClientNum) {
+    const otherKey = `${loadedInvoice.otherClientNum}|${loadedInvoice.otherClientLocation}`;
+    if (loadedInvoice.otherClientNum && looked.other !== otherKey) {
+      looked.other = otherKey;
+      otherPending = true;
       getClientsByNumber(loadedInvoice.otherClientNum)
         .then((results) => {
+          otherPending = false;
           if (cancelled) return;
-          const match = pickMatch(results, loadedInvoice.otherClientLocation);
+          const match = storedClient(
+            results,
+            loadedInvoice.otherClientLocation,
+            loadedInvoice.otherClientCity,
+            loadedInvoice.otherClientProvState,
+          );
           if (match) handleOtherClientSelect(match);
         })
-        .catch(() => {});
+        .catch(() => {
+          otherPending = false;
+        });
     }
     return () => {
       cancelled = true;
+      // A lookup cut short is asked again by the next run.
+      if (submitterPending) looked.submitter = undefined;
+      if (otherPending) looked.other = undefined;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadedInvoice]);
@@ -940,6 +1024,8 @@ export function InvoicePage() {
   // A manual invoice has no business submission number; an ESF invoice does.
   // (A brand-new invoice entered here is manual by definition.)
   const isManual = submissionNumber == null;
+  // An other party saved by name only (from an XML file, with no location) can't be changed, as in legacy.
+  const isOtherPartyParticipant = !!loadedInvoice && !loadedInvoice.otherClientLocation?.trim();
 
   // Permission flags
   const canSavePerm = usePermission(INVOICE_DETAILS_SAVE);
@@ -1010,6 +1096,8 @@ export function InvoicePage() {
     updateLineItemGroupMutation.isPending ||
     deleteLineItemGroupMutation.isPending;
   const savePending = createMutation.isPending || updateMutation.isPending;
+  // Save, Submit and status changes send the header; its fields are locked while one runs.
+  const headerWritePending = savePending || submitMutation.isPending || changeStatusMutation.isPending;
   const approvePending = statusInFlight === 'APP';
   const unapprovePending = statusInFlight === 'UNA';
   const cancelPending = statusInFlight === 'CAN';
@@ -1044,28 +1132,6 @@ export function InvoicePage() {
     : formatUsername(currentUser?.idirUsername ?? currentUser?.username);
 
   // ------ Unsaved changes: leaving with header edits asks "Discard changes?", as in LEXIS ------
-  const currentHeaderValues: InvoiceHeaderValues = {
-    invNumber,
-    invType: invTypeCode,
-    invDate,
-    replaceInvNum,
-    adjustInvNum,
-    submittedBy: submittedByCode,
-    submitterClientNum: submittingClientNumber,
-    submitterLocation: submittingClientLocation,
-    otherClientNum: otherClientNumber,
-    otherClientLocation,
-    otherClientName,
-    maturity: maturityCode,
-    fobCode: fobCodeValue,
-    primarySortCode: primarySortCodeValue,
-    clientPrimarySortCode,
-    boomNumbers,
-    timberMarks,
-    weighSlips,
-    reviewComments: reviewerComment,
-    submitComments: submitterComment,
-  };
   const savedHeaderValues = isExisting
     ? loadedInvoice
       ? headerValuesFromInvoice(loadedInvoice)
@@ -1076,11 +1142,12 @@ export function InvoicePage() {
     !invoiceNotFound &&
     savedHeaderValues !== null &&
     !sameHeaderValues(currentHeaderValues, savedHeaderValues);
-  // A page change during Save waits for it: a saved change goes on, a failed one stays to show its error.
+  // A page change during a header write waits for it: a saved change goes on, a failed one stays to
+  // show its error.
   const { discardPrompt, isHoldingNavigation } = useDiscardChangesPrompt({
     hasChanges: hasUnsavedHeaderChanges && appNavigation === null,
-    isSaving: savePending,
-    saveFailed: createMutation.isError || updateMutation.isError,
+    isSaving: headerWritePending,
+    saveFailed: headerWriteFailed,
     // Leaving unmounts the page, and another invoice's id resets the form.
     discard: () => {},
   });
@@ -1567,9 +1634,24 @@ export function InvoicePage() {
   // Action handlers — each runs the matching mutation and surfaces the
   // result via the notification context + per-field error mapping.
   // -----------------------------------------------------------------
+  // A header write's reply replaces what it sent. A status change sends only the reviewer comment, but
+  // its reply still replaces every field: other unsaved changes are lost, as the manual says. A failure
+  // restores the earlier baseline, so the edits stay unsaved.
+  const beginHeaderWrite = () => {
+    const previous = seededHeaderRef.current;
+    const sent = currentHeaderValues;
+    seededHeaderRef.current = sent;
+    setHeaderWriteFailed(false);
+    return () => {
+      if (seededHeaderRef.current === sent) seededHeaderRef.current = previous;
+      setHeaderWriteFailed(true);
+    };
+  };
+
   const handleSave = () => {
     clearErrors();
     const body = buildRequestBody();
+    const failHeaderWrite = beginHeaderWrite();
     if (isExisting && invoiceId) {
       if (!loadedInvoice) return;
       const expectedVersion = loadedInvoice.version;
@@ -1581,7 +1663,10 @@ export function InvoicePage() {
             setSaveWarnings(data.warnings ?? []);
             addNotification({ kind: 'success', title: `Invoice '${data.invNumber}' saved.` });
           },
-          onError: (err) => handleMutationError(err, 'Failed to save invoice.'),
+          onError: (err) => {
+            failHeaderWrite();
+            handleMutationError(err, 'Failed to save invoice.');
+          },
         },
       );
     } else {
@@ -1593,7 +1678,10 @@ export function InvoicePage() {
           // Switch the URL to edit mode so subsequent saves PUT instead of POST.
           setAppNavigation({ to: `/invoice/${data.invID}`, options: { replace: true, state: location.state } });
         },
-        onError: (err) => handleMutationError(err, 'Failed to create invoice.'),
+        onError: (err) => {
+          failHeaderWrite();
+          handleMutationError(err, 'Failed to create invoice.');
+        },
       });
     }
   };
@@ -1605,6 +1693,7 @@ export function InvoicePage() {
     }
     clearErrors();
     const expectedVersion = loadedInvoice.version;
+    const failHeaderWrite = beginHeaderWrite();
     submitMutation.mutate(
       { id: invoiceId, expectedVersion, body: buildRequestBody() },
       {
@@ -1613,7 +1702,10 @@ export function InvoicePage() {
           setWarnings(data.warnings ?? []);
           addNotification({ kind: 'success', title: `Invoice '${data.invNumber}' submitted.` });
         },
-        onError: (err) => handleMutationError(err, 'Failed to submit invoice.'),
+        onError: (err) => {
+          failHeaderWrite();
+          handleMutationError(err, 'Failed to submit invoice.');
+        },
       },
     );
   };
@@ -1627,6 +1719,7 @@ export function InvoicePage() {
     setReviewerCommentError('');
     clearErrors();
     const expectedVersion = loadedInvoice.version;
+    const failHeaderWrite = beginHeaderWrite();
     changeStatusMutation.mutate(
       {
         id: invoiceId,
@@ -1647,7 +1740,10 @@ export function InvoicePage() {
                   : 'unapproved';
           addNotification({ kind: 'success', title: `Invoice '${data.invNumber}' ${verb}.` });
         },
-        onError: (err) => handleMutationError(err, 'Failed to change invoice status.'),
+        onError: (err) => {
+          failHeaderWrite();
+          handleMutationError(err, 'Failed to change invoice status.');
+        },
       },
     );
   };
@@ -1993,7 +2089,11 @@ export function InvoicePage() {
       {!invoiceNotFound && isLoadingInvoice ? <InvoiceFormSkeleton /> : null}
 
       {showForm ? (
-        <div className="invoice-page__cards">
+        <div
+          className="invoice-page__cards"
+          inert={headerWritePending || undefined}
+          aria-busy={headerWritePending || undefined}
+        >
           <InvoiceCard icon={Receipt} title="Invoice" showRequiredLegend={isHeaderEditable}>
             <RecordFieldGrid editing={isHeaderEditable}>
               <RecordFieldRow>
@@ -2159,7 +2259,7 @@ export function InvoicePage() {
             </InvoiceCardSubsection>
 
             <InvoiceCardSubsection title={`Other party (${otherPartyRole})`}>
-              <RecordFieldGrid editing={isHeaderEditable}>
+              <RecordFieldGrid editing={isHeaderEditable && !isOtherPartyParticipant}>
                 <RecordFieldRow>
                   <RecordField
                     span="wide"
@@ -2392,27 +2492,13 @@ export function InvoicePage() {
                   }
                 />
               </RecordFieldRow>
-              {/* The submitted comment arrives with the ESF submission, so it is read-only on a
-                  manual invoice: there is nothing submitting it. */}
+              {/* The submitter's note from the XML file. Read-only, as in legacy. */}
               <RecordFieldRow>
                 <RecordField
                   span="full"
                   className="record-field--multiline"
                   label="Submitted comment"
                   value={submitterComment}
-                  edit={
-                    isHeaderEditable && !isManual ? (
-                      <TextArea
-                        id="submitter-comment"
-                        labelText="Submitted comment"
-                        value={submitterComment}
-                        onChange={(e) => setSubmitterComment(e.target.value)}
-                        rows={6}
-                        invalid={!!displayFieldErrors.submitterComment}
-                        invalidText={displayFieldErrors.submitterComment}
-                      />
-                    ) : undefined
-                  }
                 />
               </RecordFieldRow>
             </RecordFieldGrid>
