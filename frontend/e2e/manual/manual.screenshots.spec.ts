@@ -258,10 +258,22 @@ const SHOTS: Shot[] = [
     route: `/invoice/${SAMPLE_INVOICE_ID}`,
     ready: (page) => card(page, 'Line items'),
     steps: async (page) => {
-      await button(page, 'Add new item').click();
-      await expect(page.getByRole('dialog').first()).toBeVisible();
+      await button(page, 'Add line item').click();
+      const panel = page.locator('aside.detail-side-panel');
+      await expect(panel).toBeVisible();
+      const choose = async (fieldId: string, option: string) => {
+        await panel.locator(fieldId).click();
+        await page.getByRole('option', { name: option, exact: true }).click();
+      };
+      await choose('#line-item-secondary-sort', 'A - Sawlog');
+      await choose('#line-item-species', 'H');
+      await choose('#line-item-grade', 'X');
+      await panel.locator('#line-item-pieces').fill('150');
+      await panel.locator('#line-item-volume').fill('320.500');
+      await panel.locator('#line-item-price').fill('92.00');
+      await expect(panel.locator('#line-item-amount')).toHaveValue('29486.00');
     },
-    area: (page) => page.locator('.cds--modal.is-visible .cds--modal-container').first(),
+    focus: (page) => card(page, 'Line items'),
   },
   {
     edition: 'ministry',

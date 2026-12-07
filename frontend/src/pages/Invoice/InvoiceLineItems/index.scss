@@ -1,0 +1,90 @@
+@use '@carbon/react/scss/spacing' as *;
+@use '@carbon/react/scss/type' as type;
+
+// LEXIS's "Summary of scale": a titled bar with the table's actions on the right, then the table.
+.invoice-line-items {
+  &:focus {
+    outline: none;
+  }
+
+  &__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: $spacing-05;
+    margin-block-end: $spacing-06;
+  }
+
+  &__title {
+    margin: 0;
+    color: var(--cds-text-primary);
+    @include type.type-style('heading-compact-02');
+    font-weight: 600;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: $spacing-03;
+  }
+
+  // A group's lines, inside its expanded row.
+  &__group-lines {
+    padding: $spacing-04 $spacing-05;
+
+    .cds--data-table thead th {
+      border-bottom: 1px solid var(--cds-border-subtle);
+    }
+
+    .cds--table-header-label {
+      color: var(--cds-text-primary) !important;
+    }
+
+    .cds--data-table tbody td {
+      padding-left: $spacing-05 !important;
+    }
+  }
+
+  &__group-lines-title {
+    margin: 0 0 $spacing-04;
+    color: var(--cds-text-primary);
+    @include type.type-style('heading-compact-01');
+  }
+
+  // Labelled row actions can make the table wider than the card, so it scrolls sideways, as LEXIS's
+  // scale table does, instead of spilling out of the card or under an open panel.
+  > .results-table .cds--data-table-content {
+    overflow-x: auto;
+  }
+
+  // The totals row sits in the expandable table's tbody, where the paired-zebra rules (high
+  // specificity and !important) would tint it grey, so the full table ancestry outranks them.
+  .results-table .cds--data-table tbody tr.invoice-line-items__totals-row td {
+    background-color: var(--cds-background) !important;
+    font-weight: 700 !important;
+    color: var(--cds-text-primary) !important;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--cds-border-subtle) !important;
+  }
+}
+
+// Two fields side by side in a line item panel, as LEXIS pairs its scale fields.
+.invoice-line-items__field-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: $spacing-05;
+}
+
+// On a phone the toolbar's actions take their own full-width row.
+@media (max-width: 671px) {
+  .invoice-line-items__actions {
+    flex: 1 1 100%;
+
+    > * {
+      flex: 1 1 auto;
+    }
+  }
+}

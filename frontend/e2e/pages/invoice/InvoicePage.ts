@@ -504,34 +504,30 @@ export class InvoicePage {
   }
 
   // -------------------------------------------------------------------------
-  // Invoice group summary + Add New Item modal
+  // Invoice group summary + Add line item panel
   // -------------------------------------------------------------------------
 
-  /**
-   * The toolbar trigger that opens the Add New Item modal. Scoped by its own class because the
-   * modal's footer button carries the SAME visible label ("Add new item") — a bare
-   * getByRole('button', { name: 'Add new item' }) is a strict-mode violation once the modal opens.
-   */
-  get addNewItemTrigger(): Locator {
-    return this.page.locator('.invoice-page__add-line-item-btn');
+  /** The toolbar button that opens the Add line item panel. */
+  get addLineItemButton(): Locator {
+    return this.page.getByRole('button', { name: 'Add line item', exact: true });
   }
 
-  /** The Add New Item / Edit group / delete-confirmation modal (Carbon ComposedModal). */
-  get modal(): Locator {
-    return this.page.getByRole('dialog');
+  /** The line item side panel: add a line, edit a line or edit a group. */
+  get lineItemPanel(): Locator {
+    return this.page.locator('aside.detail-side-panel');
   }
 
-  get modalSubmitButton(): Locator {
-    return this.modal.getByRole('button', { name: 'Add new item', exact: true });
+  get lineItemPanelSaveButton(): Locator {
+    return this.lineItemPanel.getByRole('button', { name: 'Save line item', exact: true });
   }
 
   /**
-   * Fill and submit the Add New Item modal.
+   * Fill and save the Add line item panel.
    *
-   * Species is chosen BEFORE Grade deliberately: `filteredGradeItems` narrows the Grade list to the
-   * pairs valid for the chosen species, so this exercises the same cross-filtering a user hits.
-   * The modal's submit stays disabled until `isAddLineItemValid`, so waiting for it to enable also
-   * asserts the form was accepted client-side.
+   * Species is chosen BEFORE Grade deliberately: the Grade list narrows to the pairs valid for the
+   * chosen species, so this exercises the same cross-filtering a user hits. Save line item stays
+   * disabled until the line is valid, so waiting for it to enable also asserts the form was
+   * accepted client-side.
    */
   async addLineItem(item: {
     secondarySortLabel: string;
@@ -541,26 +537,26 @@ export class InvoicePage {
     volume: string;
     price: string;
   }): Promise<void> {
-    await this.addNewItemTrigger.click();
-    await expect(this.modal).toBeVisible();
+    await this.addLineItemButton.click();
+    await expect(this.lineItemPanel).toBeVisible();
 
-    await this.selectFromDropdown('#new-line-secondary-sort', item.secondarySortLabel, this.modal);
-    await this.selectFromDropdown('#new-line-species', item.species, this.modal);
-    await this.selectFromDropdown('#new-line-grade', item.grade, this.modal);
-    await this.modal.locator('#new-line-pieces').fill(String(item.pieces));
-    await this.modal.locator('#new-line-volume').fill(item.volume);
-    await this.modal.locator('#new-line-price').fill(item.price);
+    await this.selectFromDropdown('#line-item-secondary-sort', item.secondarySortLabel, this.lineItemPanel);
+    await this.selectFromDropdown('#line-item-species', item.species, this.lineItemPanel);
+    await this.selectFromDropdown('#line-item-grade', item.grade, this.lineItemPanel);
+    await this.lineItemPanel.locator('#line-item-pieces').fill(String(item.pieces));
+    await this.lineItemPanel.locator('#line-item-volume').fill(item.volume);
+    await this.lineItemPanel.locator('#line-item-price').fill(item.price);
 
-    await expect(this.modalSubmitButton).toBeEnabled();
-    await this.modalSubmitButton.click();
-    // The modal closes only on a SUCCESSFUL add (`onSuccess` -> `setAddLineItemOpen(false)`), so its
-    // disappearance is the proof the POST was accepted rather than rejected into the modal's fields.
-    await expect(this.modal).toBeHidden({ timeout: 30_000 });
+    await expect(this.lineItemPanelSaveButton).toBeEnabled();
+    await this.lineItemPanelSaveButton.click();
+    // The panel closes only on a SUCCESSFUL add, so its disappearance is the proof the POST was
+    // accepted rather than rejected into the panel's fields.
+    await expect(this.lineItemPanel).toBeHidden({ timeout: 30_000 });
   }
 
-  /** The read-only "$Amount" preview inside the Add New Item modal. */
-  get modalAmountPreview(): Locator {
-    return this.modal.locator('#new-line-amount');
+  /** The read-only "Amount ($)" preview inside the line item panel. */
+  get lineItemPanelAmountPreview(): Locator {
+    return this.lineItemPanel.locator('#line-item-amount');
   }
 
   /**
@@ -568,7 +564,7 @@ export class InvoicePage {
    *
    * Not a bare `getByRole('table')`: ResultsTable is expandable and Carbon renders every group's
    * expansion content in the DOM whether or not it is expanded, so each group contributes a nested
-   * EditableLineItemsTable. On a seeded invoice with a dozen groups that is a dozen-plus tables and
+   * line items table. On a seeded invoice with a dozen groups that is a dozen-plus tables and
    * any direct assertion on the locator is a strict-mode violation. Filtering on the "Group number"
    * column header — which only the outer table has — picks it unambiguously.
    */
@@ -609,6 +605,6 @@ export class InvoicePage {
 
   /** The bold "Invoice totals" footer row under the group summary. */
   get invoiceTotalsRow(): Locator {
-    return this.page.locator('.invoice-page__line-items-totals-row');
+    return this.page.locator('.invoice-line-items__totals-row');
   }
 }

@@ -268,7 +268,7 @@ next person adding an unfiltered Inbox assertion.
 
 ### #2 — Line items post immediately instead of on the next Save — VERIFIED
 **What's wrong:** nothing. The legacy screen queued a new line item in the page and wrote it on the
-next Save; this app posts it to `/api/invoices/{id}/line-items` the moment the modal is submitted,
+next Save; this app posts it to `/api/invoices/{id}/line-items` the moment the panel is saved,
 and the invoice's stored totals are recalculated server-side at the same time.
 **Expected vs actual:** a behavioural change between the apps, not a fault. It is also why a line
 item cannot be added before the invoice has been saved once.

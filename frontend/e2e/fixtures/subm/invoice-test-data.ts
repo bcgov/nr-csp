@@ -106,7 +106,7 @@ export const invoiceHeaderCodes = {
  *     -> includes {"species":"BA","grade":"D"}              (an ACTIVE pair in csp_species_grade_xref)
  *
  * The species/grade pair must be in that xref or `InvoiceLineValidator.checkSpeciesGradeCombination`
- * rejects it with `invoice.species.grade.combination.error`. The Add New Item modal also filters the
+ * rejects it with `invoice.species.grade.combination.error`. The Add line item panel also filters the
  * Grade list against the chosen Species, so an invalid pair is not even selectable in the UI.
  *
  * `expectedAmount` is what the BACKEND computes and stores — volume x price, HALF_UP to 2dp

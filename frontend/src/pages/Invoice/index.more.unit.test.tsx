@@ -239,17 +239,9 @@ const pickOption = async (combo: HTMLElement, optionName: string | RegExp) => {
   await userEvent.click(await screen.findByRole('option', { name: optionName }));
 };
 
-// Carbon IconButtons take their accessible name from a Tooltip popover whose
-// text is `visibility: hidden` until hovered, so `getByRole('button', { name })`
-// computes an empty name in happy-dom. Locate the button through its tooltip
-// text instead.
-const iconButton = (scope: ParentNode, label: string): HTMLElement => {
-  const holders = Array.from(scope.querySelectorAll('.cds--popover-container'));
-  const holder = holders.find((s) => s.querySelector('.cds--tooltip-content')?.textContent?.startsWith(label));
-  const btn = holder?.querySelector('button');
-  if (!btn) throw new Error(`Icon button "${label}" not found`);
-  return btn as HTMLElement;
-};
+// The open line item side panel. Closed Carbon modals stay in the DOM, so queries scope to it.
+const panelElement = () => document.querySelector<HTMLElement>('.detail-side-panel');
+const panel = () => within(panelElement()!);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -711,7 +703,7 @@ describe('InvoicePage — submit, status change, duplicate & delete results', ()
       opts.onSuccess?.(undefined);
     });
     await renderLoaded({ invStatus: 'DFT', submissionNumber: null });
-    await userEvent.click(screen.getByRole('button', { name: /delete/i }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: /delete/i }));
     expect(h.addNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Invoice deleted.' }));
@@ -723,7 +715,7 @@ describe('InvoicePage — submit, status change, duplicate & delete results', ()
       opts.onError?.(new Error('boom'));
     });
     await renderLoaded({ invStatus: 'DFT', submissionNumber: null });
-    await userEvent.click(screen.getByRole('button', { name: /delete/i }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: /delete/i }));
     expect(h.addNotification).toHaveBeenCalledWith(
@@ -733,63 +725,92 @@ describe('InvoicePage — submit, status change, duplicate & delete results', ()
 });
 
 // ---------------------------------------------------------------------------
-// Line-item row edit / delete
+// Line-item edit / delete
 // ---------------------------------------------------------------------------
-describe('InvoicePage — line item row edit & delete', () => {
-  // Legacy shows the row editor and line trash only while Save is enabled; groups stay editable.
-  const hasIconButton = (label: string) => {
-    try {
-      iconButton(document.body, label);
-      return true;
-    } catch {
-      return false;
-    }
+describe('InvoicePage — line item edit & delete', () => {
+  const hasButton = (name: string) => screen.queryByRole('button', { name }) !== null;
+  const leavingTo = (pathname: string) =>
+    h.shouldBlock({ currentLocation: { pathname: '/invoice/1' }, nextLocation: { pathname } });
+  const openLineEdit = async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'Edit group 1 line 1' }));
+    return panel();
   };
 
-  it.each(['APP', 'REJ', 'CAN'])('%s: hides row edit and delete but keeps the group controls', async (invStatus) => {
+  // Legacy offers the line editor and delete only while Save is enabled; groups stay editable.
+  it.each(['APP', 'REJ', 'CAN'])('%s: hides line edit and delete but keeps the group actions', async (invStatus) => {
     await renderLoaded({ invStatus });
-    expect(hasIconButton('Edit line item')).toBe(false);
-    expect(hasIconButton('Delete line item')).toBe(false);
-    expect(hasIconButton('Edit group')).toBe(true);
-    expect(hasIconButton('Delete group')).toBe(true);
+    expect(hasButton('Edit group 1 line 1')).toBe(false);
+    expect(hasButton('Delete group 1 line 1')).toBe(false);
+    expect(hasButton('Edit group 1')).toBe(true);
+    expect(hasButton('Delete group 1')).toBe(true);
   });
 
-  it.each(['DFT', 'PRO', 'UNA'])('%s: offers row edit and delete', async (invStatus) => {
+  it.each(['DFT', 'PRO', 'UNA'])('%s: offers labelled line edit and delete', async (invStatus) => {
     await renderLoaded({ invStatus });
-    expect(hasIconButton('Edit line item')).toBe(true);
-    expect(hasIconButton('Delete line item')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Edit group 1 line 1' })).toHaveTextContent('Edit');
+    expect(screen.getByRole('button', { name: 'Delete group 1 line 1' })).toHaveTextContent('Delete');
   });
 
-  it('starting and cancelling a row edit toggles the inline editors', async () => {
-    const { container } = await renderLoaded({ invStatus: 'DFT' });
-    await userEvent.click(iconButton(document.body, 'Edit line item'));
-    expect(container.querySelector('#edit-1-price')).not.toBeNull();
-    const table = container.querySelector('.editable-line-items-table') as HTMLElement;
-    await userEvent.click(iconButton(table, 'Cancel'));
-    expect(container.querySelector('#edit-1-price')).toBeNull();
+  it('edits a line in a side panel, holds the table actions meanwhile, and closes unchanged without asking', async () => {
+    await renderLoaded({ invStatus: 'DFT' });
+    const editor = await openLineEdit();
+    expect(editor.getByText('Edit line item')).toBeInTheDocument();
+    expect(editor.getByText(/^Group 1 Line 1\./)).toBeInTheDocument();
+    expect(editor.getByLabelText('Price ($)')).toHaveValue('100');
+    expect(editor.getByLabelText('Amount ($)')).toHaveValue('500.00');
+    expect(screen.getByRole('button', { name: 'Add line item' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Edit group 1' })).toBeDisabled();
+    await userEvent.click(editor.getByRole('button', { name: 'Cancel' }));
+    expect(panelElement()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add line item' })).toBeEnabled();
   });
 
-  it('saving a row edit fires the update-line mutation and shows a toast', async () => {
+  it('asks before discarding a changed line, and keeps it when asked to', async () => {
+    await renderLoaded({ invStatus: 'DFT' });
+    const editor = await openLineEdit();
+    fireEvent.change(editor.getByLabelText('Price ($)'), { target: { value: '123' } });
+    await userEvent.click(editor.getByRole('button', { name: 'Cancel' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Discard changes?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+    expect(panel().getByLabelText('Price ($)')).toHaveValue('123');
+    await userEvent.click(panel().getByRole('button', { name: 'Cancel' }));
+    dialog = await screen.findByRole('dialog', { name: 'Discard changes?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Discard changes' }));
+    expect(panelElement()).toBeNull();
+  });
+
+  it('counts a changed line as unsaved when leaving the page', async () => {
+    // Each client lookup finds the number it was asked for, so the loaded header stays unchanged.
+    h.getClientsByNumber.mockImplementation(async (clientNumber: string) => [{ ...CLIENT, clientNumber }]);
+    await renderLoaded({ invStatus: 'DFT' });
+    const editor = await openLineEdit();
+    expect(leavingTo('/search')).toBe(false);
+    fireEvent.change(editor.getByLabelText('Price ($)'), { target: { value: '123' } });
+    expect(leavingTo('/search')).toBe(true);
+  });
+
+  it('saving a line fires the update-line mutation, closes the panel and shows a toast', async () => {
     h.mutations.updateLine.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onSuccess?.(makeInvoice({ lineItems: [{ ...LINE_ITEM, price: 123 }] }));
     });
-    const { container } = await renderLoaded({ invStatus: 'DFT' });
-    await userEvent.click(iconButton(document.body, 'Edit line item'));
-    fireEvent.change(container.querySelector('#edit-1-price') as HTMLElement, { target: { value: '123' } });
-    await userEvent.click(iconButton(document.body, 'Save line item'));
+    await renderLoaded({ invStatus: 'DFT' });
+    const editor = await openLineEdit();
+    fireEvent.change(editor.getByLabelText('Price ($)'), { target: { value: '123' } });
+    await userEvent.click(editor.getByRole('button', { name: 'Save line item' }));
     expect(h.mutations.updateLine.mutate).toHaveBeenCalledWith(
       expect.objectContaining({
         invoiceId: 1,
         lineId: 1,
         expectedVersion: 'v4',
-        body: expect.objectContaining({ price: 123 }),
+        body: expect.objectContaining({ lineItemID: 1, secondSort: 'SORT01', species: 'FIR', grade: '1', price: 123 }),
       }),
       expect.anything(),
     );
     expect(h.addNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Line item updated.' }));
+    expect(panelElement()).toBeNull();
   });
 
-  it('a row edit sends the version it opened at, even after a background refetch', async () => {
+  it('a line edit sends the version it opened at, even after a background refetch', async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const tree = () => (
       <QueryClientProvider client={qc}>
@@ -798,15 +819,15 @@ describe('InvoicePage — line item row edit & delete', () => {
     );
     h.params.id = '1';
     h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT' }), isLoading: false };
-    const { container, rerender } = render(tree());
+    const { rerender } = render(tree());
     await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
-    await userEvent.click(iconButton(document.body, 'Edit line item'));
-    fireEvent.change(container.querySelector('#edit-1-price') as HTMLElement, { target: { value: '123' } });
+    const editor = await openLineEdit();
+    fireEvent.change(editor.getByLabelText('Price ($)'), { target: { value: '123' } });
 
-    // Another user's change arrives through the window-focus refetch while the row is open.
+    // Another user's change arrives through the window-focus refetch while the panel is open.
     h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT', version: 'v5' }), isLoading: false };
     rerender(tree());
-    await userEvent.click(iconButton(document.body, 'Save line item'));
+    await userEvent.click(panel().getByRole('button', { name: 'Save line item' }));
 
     expect(h.mutations.updateLine.mutate).toHaveBeenCalledWith(
       expect.objectContaining({ lineId: 1, expectedVersion: 'v4' }),
@@ -814,22 +835,70 @@ describe('InvoicePage — line item row edit & delete', () => {
     );
   });
 
-  it("a row edit follows this user's own writes made while it is open", async () => {
-    h.mutations.update.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
-      opts.onSuccess?.(makeInvoice({ invStatus: 'DFT', version: 'v5' }));
-    });
-    await renderLoaded({ invStatus: 'DFT' });
-    await userEvent.click(iconButton(document.body, 'Edit line item'));
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await userEvent.click(iconButton(document.body, 'Save line item'));
-
-    expect(h.mutations.updateLine.mutate).toHaveBeenCalledWith(
-      expect.objectContaining({ lineId: 1, expectedVersion: 'v5' }),
-      expect.anything(),
+  // The other half of the lock: an invoice action that is saving holds the card's own actions, so a
+  // panel never opens on a status or version that is about to change.
+  it('holds the line item actions while an invoice action saves', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => (
+      <QueryClientProvider client={qc}>
+        <InvoicePage />
+      </QueryClientProvider>
     );
+    h.params.id = '1';
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'PRO' }), isLoading: false };
+    const { rerender } = render(tree());
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    const lineActions = [
+      'Add line item',
+      'Edit group 1',
+      'Delete group 1',
+      'Edit group 1 line 1',
+      'Delete group 1 line 1',
+    ];
+    lineActions.forEach((name) => expect(screen.getByRole('button', { name })).toBeEnabled());
+
+    h.mutations.changeStatus.isPending = true;
+    rerender(tree());
+    lineActions.forEach((name) => expect(screen.getByRole('button', { name })).toBeDisabled());
+
+    h.mutations.changeStatus.isPending = false;
+    rerender(tree());
+    lineActions.forEach((name) => expect(screen.getByRole('button', { name })).toBeEnabled());
   });
 
-  it('row-edit validation errors light up the inline field', async () => {
+  it("holds the invoice's actions while a panel is open", async () => {
+    await renderLoaded({ invStatus: 'DFT', submissionNumber: null });
+    const invoiceActions = ['Save', 'Submit', 'Duplicate', 'Delete'];
+    invoiceActions.forEach((name) => expect(screen.getByRole('button', { name })).toBeEnabled());
+    const editor = await openLineEdit();
+    invoiceActions.forEach((name) => expect(screen.getByRole('button', { name })).toBeDisabled());
+    await userEvent.click(editor.getByRole('button', { name: 'Cancel' }));
+    invoiceActions.forEach((name) => expect(screen.getByRole('button', { name })).toBeEnabled());
+  });
+
+  it("stops a panel saving once the invoice's status no longer allows it", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => (
+      <QueryClientProvider client={qc}>
+        <InvoicePage />
+      </QueryClientProvider>
+    );
+    h.params.id = '1';
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'PRO' }), isLoading: false };
+    const { rerender } = render(tree());
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    await userEvent.click(screen.getByRole('button', { name: 'Add line item' }));
+    expect(panel().queryByText("This change can't be saved now.")).not.toBeInTheDocument();
+
+    // The invoice is approved meanwhile, and an approved invoice takes no new lines.
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'APP', version: 'v5' }), isLoading: false };
+    rerender(tree());
+    expect(panel().getByText("This change can't be saved now.")).toBeInTheDocument();
+    expect(panel().getByRole('button', { name: 'Save line item' })).toBeDisabled();
+    expect(h.mutations.addLine.mutate).not.toHaveBeenCalled();
+  });
+
+  it('line validation errors show on the panel field', async () => {
     h.extractValidationErrors.mockReturnValue([
       { messageKey: 'invoice.price.negative.value.error', message: 'Price is bad', type: 'ERROR', args: null },
     ]);
@@ -837,32 +906,46 @@ describe('InvoicePage — line item row edit & delete', () => {
       opts.onError?.(new Error('400'));
     });
     await renderLoaded({ invStatus: 'DFT' });
-    await userEvent.click(iconButton(document.body, 'Edit line item'));
-    await userEvent.click(iconButton(document.body, 'Save line item'));
-    expect(screen.getByText('Price is bad')).toBeInTheDocument();
+    const editor = await openLineEdit();
+    await userEvent.click(editor.getByRole('button', { name: 'Save line item' }));
+    expect(editor.getByText('Price is bad')).toBeInTheDocument();
   });
 
-  it('row-edit non-validation errors show the update-line error toast', async () => {
+  // As LEXIS's drawers do, a failed save explains itself in the open panel, not behind it.
+  it('a failed line save shows its reason in the panel', async () => {
     h.mutations.updateLine.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
-      opts.onError?.(new Error('500'));
+      opts.onError?.(new Error('409'));
     });
     await renderLoaded({ invStatus: 'DFT' });
-    await userEvent.click(iconButton(document.body, 'Edit line item'));
-    await userEvent.click(iconButton(document.body, 'Save line item'));
-    expect(h.addNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'error', title: 'Failed to update line item.', subtitle: 'An error occurred.' }),
-    );
+    const editor = await openLineEdit();
+    await userEvent.click(editor.getByRole('button', { name: 'Save line item' }));
+    expect(editor.getByText('Failed to update line item.')).toBeInTheDocument();
+    expect(editor.getByText('An error occurred.')).toBeInTheDocument();
+    expect(h.addNotification).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'error' }));
   });
 
-  it('deleting a row confirms then fires the delete-line mutation', async () => {
+  it('a line validation message that fits no field shows in the panel, naming the line', async () => {
+    h.extractValidationErrors.mockReturnValue([
+      { messageKey: 'invoice.line.other.error', message: 'Line #1 is not allowed.', type: 'ERROR', args: null },
+    ]);
+    h.mutations.updateLine.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
+      opts.onError?.(new Error('400'));
+    });
+    await renderLoaded({ invStatus: 'DFT' });
+    const editor = await openLineEdit();
+    await userEvent.click(editor.getByRole('button', { name: 'Save line item' }));
+    expect(editor.getByText('Group 1 Line 1 - is not allowed.')).toBeInTheDocument();
+    expect(screen.queryByText('Validation error')).not.toBeInTheDocument();
+  });
+  it('deleting a line confirms what goes, then fires the delete-line mutation', async () => {
     h.mutations.delLine.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onSuccess?.(makeInvoice({ lineItems: [] }));
     });
     await renderLoaded({ invStatus: 'DFT' });
-    await userEvent.click(iconButton(document.body, 'Delete line item'));
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/delete this line item/i)).toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole('button', { name: /delete/i }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete group 1 line 1' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Are you sure you want to delete this line item?' });
+    expect(within(dialog).getByText('Group 1 Line 1 · SORT01 · FIR · Grade 1 · 5.000 m³')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     expect(h.mutations.delLine.mutate).toHaveBeenCalledWith(
       expect.objectContaining({ invoiceId: 1, lineId: 1, expectedVersion: 'v4' }),
       expect.anything(),
@@ -870,14 +953,39 @@ describe('InvoicePage — line item row edit & delete', () => {
     expect(h.addNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Line item deleted.' }));
   });
 
-  it('row delete failure shows the delete-line error toast', async () => {
+  it('a line delete sends the version its dialog opened at, even after a background refetch', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => (
+      <QueryClientProvider client={qc}>
+        <InvoicePage />
+      </QueryClientProvider>
+    );
+    h.params.id = '1';
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT' }), isLoading: false };
+    const { rerender } = render(tree());
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    await userEvent.click(screen.getByRole('button', { name: 'Delete group 1 line 1' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Are you sure you want to delete this line item?' });
+
+    // Another user's change arrives while the dialog is open: the delete must meet a version conflict.
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT', version: 'v5' }), isLoading: false };
+    rerender(tree());
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(h.mutations.delLine.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ lineId: 1, expectedVersion: 'v4' }),
+      expect.anything(),
+    );
+  });
+
+  it('line delete failure shows the delete-line error toast', async () => {
     h.mutations.delLine.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onError?.(new Error('boom'));
     });
     await renderLoaded({ invStatus: 'DFT' });
-    await userEvent.click(iconButton(document.body, 'Delete line item'));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete group 1 line 1' }));
     const dialog = await screen.findByRole('dialog');
-    await userEvent.click(within(dialog).getByRole('button', { name: /delete/i }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     expect(h.addNotification).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'error', title: 'Failed to delete line item.' }),
     );
@@ -885,28 +993,100 @@ describe('InvoicePage — line item row edit & delete', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Group edit modal + group delete
+// Header edits across line writes
+// ---------------------------------------------------------------------------
+describe('InvoicePage — header edits across line item writes', () => {
+  // Each line write returns the invoice and refreshes it; an unsaved header edit stays, as in legacy.
+  it('keeps an unsaved header edit through a line add, edit and delete and a group edit', async () => {
+    h.getClientsByNumber.mockImplementation(async (clientNumber: string) => [{ ...CLIENT, clientNumber }]);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => (
+      <QueryClientProvider client={qc}>
+        <InvoicePage />
+      </QueryClientProvider>
+    );
+    const lines = [{ ...LINE_ITEM }, { ...LINE_ITEM, lineItemID: 2, secondSort: 'SORT02', price: 50 }];
+    h.params.id = '1';
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT', lineItems: lines }), isLoading: false };
+    const { rerender } = render(tree());
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    fireEvent.change(screen.getByLabelText(/FOB/), { target: { value: 'NEW FOB' } });
+
+    // A line write's reply also refreshes the cached invoice, which the page reloads from.
+    let version = 4;
+    const replyWith = (lineItems: unknown[]) => (_vars: unknown, opts: MutationOpts) => {
+      version += 1;
+      const invoice = makeInvoice({ invStatus: 'DFT', version: `v${version}`, lineItems });
+      opts.onSuccess?.(invoice);
+      h.invoiceQuery = { data: invoice, isLoading: false };
+    };
+    const expectHeaderEditKept = () => {
+      rerender(tree());
+      expect(screen.getByLabelText(/FOB/)).toHaveValue('NEW FOB');
+    };
+
+    h.mutations.updateLine.mutate.mockImplementation(replyWith([{ ...LINE_ITEM, price: 123 }, lines[1]]));
+    await userEvent.click(screen.getByRole('button', { name: 'Edit group 1 line 1' }));
+    fireEvent.change(panel().getByLabelText('Price ($)'), { target: { value: '123' } });
+    await userEvent.click(panel().getByRole('button', { name: 'Save line item' }));
+    expectHeaderEditKept();
+
+    h.mutations.addLine.mutate.mockImplementation(
+      replyWith([{ ...LINE_ITEM, price: 123 }, lines[1], { ...LINE_ITEM, lineItemID: 3, price: 7 }]),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Add line item' }));
+    await pickOption(panel().getByRole('combobox', { name: /grade/i }), '1');
+    await pickOption(panel().getByRole('combobox', { name: /secondary sort code/i }), 'SORT01 - Sort One');
+    await pickOption(panel().getByRole('combobox', { name: /species/i }), 'FIR');
+    fireEvent.change(panel().getByLabelText(/Pieces/), { target: { value: '5' } });
+    await userEvent.click(panel().getByRole('button', { name: 'Save line item' }));
+    expect(h.mutations.addLine.mutate).toHaveBeenCalled();
+    expectHeaderEditKept();
+
+    h.mutations.delLine.mutate.mockImplementation(replyWith([{ ...LINE_ITEM, price: 123 }, lines[1]]));
+    await userEvent.click(screen.getAllByRole('button', { name: /^Delete group \d+ line 1$/ })[0]);
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    expect(h.mutations.delLine.mutate).toHaveBeenCalled();
+    expectHeaderEditKept();
+
+    h.mutations.updateGroup.mutate.mockImplementation(
+      replyWith([{ ...LINE_ITEM, price: 123, species: 'SPR' }, lines[1]]),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Edit group 1' }));
+    await pickOption(panel().getByRole('combobox', { name: /species/i }), 'SPR');
+    await userEvent.click(panel().getByRole('button', { name: 'Save group' }));
+    expect(h.mutations.updateGroup.mutate).toHaveBeenCalled();
+    expectHeaderEditKept();
+    expect(h.shouldBlock({ currentLocation: { pathname: '/invoice/1' }, nextLocation: { pathname: '/search' } })).toBe(
+      true,
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Group edit panel + group delete
 // ---------------------------------------------------------------------------
 describe('InvoicePage — group edit & delete', () => {
   const openGroupEdit = async () => {
-    await userEvent.click(iconButton(document.body, 'Edit group'));
-    return screen.findByRole('dialog');
+    await userEvent.click(screen.getByRole('button', { name: 'Edit group 1' }));
+    return panel();
   };
 
-  it('opens the group edit modal with the group identity in the title, and cancels', async () => {
+  it('edits a group in a side panel titled with its number, and cancels', async () => {
     await renderLoaded({ invStatus: 'DFT' });
-    const dialog = await openGroupEdit();
-    expect(within(dialog).getByText(/Edit group — SORT01 \/ FIR/)).toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByText(/Edit group — SORT01 \/ FIR/)).not.toBeInTheDocument());
+    const editor = await openGroupEdit();
+    expect(editor.getByText('Edit group 1')).toBeInTheDocument();
+    expect(editor.getByText(/change on the line in group 1/)).toBeInTheDocument();
+    await userEvent.click(editor.getByRole('button', { name: 'Cancel' }));
+    expect(panelElement()).toBeNull();
   });
 
   it('blocks group save when species is cleared', async () => {
     await renderLoaded({ invStatus: 'DFT' });
-    const dialog = await openGroupEdit();
-    await pickOption(within(dialog).getByRole('combobox', { name: /species/i }), 'Select...');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    expect(within(dialog).getByText('Species is required.')).toBeInTheDocument();
+    const editor = await openGroupEdit();
+    await pickOption(editor.getByRole('combobox', { name: /species/i }), 'Select...');
+    await userEvent.click(editor.getByRole('button', { name: 'Save group' }));
+    expect(editor.getByText('Species is required.')).toBeInTheDocument();
     expect(h.mutations.updateGroup.mutate).not.toHaveBeenCalled();
   });
 
@@ -924,10 +1104,10 @@ describe('InvoicePage — group edit & delete', () => {
       );
     });
     await renderLoaded({ invStatus: 'DFT', lineItems: [{ ...LINE_ITEM }, { ...LINE_ITEM, lineItemID: 2 }] });
-    const dialog = await openGroupEdit();
-    await pickOption(within(dialog).getByRole('combobox', { name: /secondary sort code/i }), 'SORT02 - Sort Two');
-    await pickOption(within(dialog).getByRole('combobox', { name: /species/i }), 'SPR');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    const editor = await openGroupEdit();
+    await pickOption(editor.getByRole('combobox', { name: /secondary sort code/i }), 'SORT02 - Sort Two');
+    await pickOption(editor.getByRole('combobox', { name: /species/i }), 'SPR');
+    await userEvent.click(editor.getByRole('button', { name: 'Save group' }));
     await waitFor(() =>
       expect(h.addNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Group updated.' })),
     );
@@ -941,9 +1121,10 @@ describe('InvoicePage — group edit & delete', () => {
       expect.anything(),
     );
     expect(h.mutations.updateLine.mutate).not.toHaveBeenCalled();
+    expect(panelElement()).toBeNull();
   });
 
-  it('group save validation errors map onto the modal fields', async () => {
+  it('group save validation errors map onto the panel fields', async () => {
     h.mutations.updateGroup.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onError?.(new Error('400'));
     });
@@ -952,35 +1133,44 @@ describe('InvoicePage — group edit & delete', () => {
       { messageKey: 'invoice.species.grade.combination.error', message: 'Bad combo', type: 'ERROR', args: null },
     ]);
     await renderLoaded({ invStatus: 'DFT' });
-    const dialog = await openGroupEdit();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(within(dialog).getByText('Bad sort')).toBeInTheDocument());
-    expect(within(dialog).getByText('Bad combo')).toBeInTheDocument();
+    const editor = await openGroupEdit();
+    await userEvent.click(editor.getByRole('button', { name: 'Save group' }));
+    await waitFor(() => expect(editor.getByText('Bad sort')).toBeInTheDocument());
+    expect(editor.getByText('Bad combo')).toBeInTheDocument();
   });
 
-  it('group save non-validation errors show the group error toast', async () => {
+  it('group save errors that fit no field show in the panel', async () => {
+    h.mutations.updateGroup.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
+      opts.onError?.(new Error('400'));
+    });
+    h.extractValidationErrors.mockReturnValue([
+      { messageKey: 'invoice.group.other.error', message: 'Group rule broken', type: 'ERROR', args: null },
+    ]);
+    await renderLoaded({ invStatus: 'DFT' });
+    const editor = await openGroupEdit();
+    await userEvent.click(editor.getByRole('button', { name: 'Save group' }));
+    expect(editor.getByText('Group rule broken')).toBeInTheDocument();
+    expect(screen.queryByText('Validation error')).not.toBeInTheDocument();
+  });
+  it('a failed group save shows its reason in the panel', async () => {
     h.mutations.updateGroup.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onError?.(new Error('500'));
     });
     await renderLoaded({ invStatus: 'DFT' });
-    const dialog = await openGroupEdit();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() =>
-      expect(h.addNotification).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: 'error', title: 'Failed to update group.' }),
-      ),
-    );
+    const editor = await openGroupEdit();
+    await userEvent.click(editor.getByRole('button', { name: 'Save group' }));
+    expect(editor.getByText('Failed to update group.')).toBeInTheDocument();
+    expect(editor.getByText('An error occurred.')).toBeInTheDocument();
   });
-
-  it('deleting a group confirms, deletes every line in one request and shows a toast', async () => {
+  it('deleting a group confirms what goes, deletes every line in one request and shows a toast', async () => {
     h.mutations.deleteGroup.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onSuccess?.(makeInvoice({ version: 'v5', lineItems: [] }));
     });
     await renderLoaded({ invStatus: 'DFT', lineItems: [{ ...LINE_ITEM }, { ...LINE_ITEM, lineItemID: 2 }] });
-    await userEvent.click(iconButton(document.body, 'Delete group'));
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/delete all line items in this group/i)).toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole('button', { name: /delete/i }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete group 1' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Are you sure you want to delete this group?' });
+    expect(within(dialog).getByText(/and its 2 line items will be deleted/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     await waitFor(() =>
       expect(h.addNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Group deleted.' })),
     );
@@ -997,9 +1187,9 @@ describe('InvoicePage — group edit & delete', () => {
       opts.onError?.(new Error('boom'));
     });
     await renderLoaded({ invStatus: 'DFT' });
-    await userEvent.click(iconButton(document.body, 'Delete group'));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete group 1' }));
     const dialog = await screen.findByRole('dialog');
-    await userEvent.click(within(dialog).getByRole('button', { name: /delete/i }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     await waitFor(() =>
       expect(h.addNotification).toHaveBeenCalledWith(
         expect.objectContaining({ kind: 'error', title: 'Failed to delete group.' }),
@@ -1009,38 +1199,38 @@ describe('InvoicePage — group edit & delete', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Add New Line Item modal
+// Add line item panel
 // ---------------------------------------------------------------------------
-describe('InvoicePage — add new line item', () => {
-  const openAddModal = async () => {
-    await userEvent.click(screen.getByRole('button', { name: 'Add new item' }));
-    return screen.findByRole('dialog');
+describe('InvoicePage — add line item', () => {
+  const openAddPanel = async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'Add line item' }));
+    return panel();
   };
 
-  const fillValidNewLine = async (dialog: HTMLElement) => {
+  const fillValidNewLine = async (editor: ReturnType<typeof panel>) => {
     // Grade first so the species list is filtered by grade (and vice versa).
-    await pickOption(within(dialog).getByRole('combobox', { name: /grade/i }), '1');
-    await pickOption(within(dialog).getByRole('combobox', { name: /secondary sort code/i }), 'SORT01 - Sort One');
-    await pickOption(within(dialog).getByRole('combobox', { name: /species/i }), 'FIR');
-    fireEvent.change(within(dialog).getByLabelText(/#Pieces/), { target: { value: '5' } });
-    fireEvent.change(within(dialog).getByLabelText(/Volume/), { target: { value: '2' } });
-    fireEvent.change(within(dialog).getByLabelText(/\$Price/), { target: { value: '10' } });
+    await pickOption(editor.getByRole('combobox', { name: /grade/i }), '1');
+    await pickOption(editor.getByRole('combobox', { name: /secondary sort code/i }), 'SORT01 - Sort One');
+    await pickOption(editor.getByRole('combobox', { name: /species/i }), 'FIR');
+    fireEvent.change(editor.getByLabelText(/Pieces/), { target: { value: '5' } });
+    fireEvent.change(editor.getByLabelText('Volume (m³)'), { target: { value: '2' } });
+    fireEvent.change(editor.getByLabelText('Price ($)'), { target: { value: '10' } });
   };
 
-  it('adds a valid line item and closes the modal on success', async () => {
+  it('adds a valid line item and closes the panel on success', async () => {
     h.mutations.addLine.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onSuccess?.(
         makeInvoice({ lineItems: [{ ...LINE_ITEM }, { ...LINE_ITEM, lineItemID: 2, secondSort: 'SORT02' }] }),
       );
     });
     await renderLoaded({ invStatus: 'DFT' });
-    const dialog = await openAddModal();
-    await fillValidNewLine(dialog);
+    const editor = await openAddPanel();
+    await fillValidNewLine(editor);
     // Computed amount preview = price × volume.
-    expect(within(dialog).getByLabelText(/\$Amount/)).toHaveValue('20.00');
-    const submit = within(dialog).getByRole('button', { name: 'Add new item' });
-    expect(submit).toBeEnabled();
-    await userEvent.click(submit);
+    expect(editor.getByLabelText('Amount ($)')).toHaveValue('20.00');
+    const save = editor.getByRole('button', { name: 'Save line item' });
+    expect(save).toBeEnabled();
+    await userEvent.click(save);
     expect(h.mutations.addLine.mutate).toHaveBeenCalledWith(
       expect.objectContaining({
         invoiceId: 1,
@@ -1050,9 +1240,18 @@ describe('InvoicePage — add new line item', () => {
       expect.anything(),
     );
     expect(h.addNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Line item added.' }));
+    expect(panelElement()).toBeNull();
   });
 
-  it('maps add-line validation errors onto the modal fields', async () => {
+  it('keeps Save line item off while a field is invalid', async () => {
+    await renderLoaded({ invStatus: 'DFT' });
+    const editor = await openAddPanel();
+    await fillValidNewLine(editor);
+    fireEvent.change(editor.getByLabelText(/Pieces/), { target: { value: '1.5' } });
+    expect(editor.getByRole('button', { name: 'Save line item' })).toBeDisabled();
+  });
+
+  it('maps add-line validation errors onto the panel fields', async () => {
     h.mutations.addLine.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onError?.(new Error('400'));
     });
@@ -1065,41 +1264,41 @@ describe('InvoicePage — add new line item', () => {
       },
     ]);
     await renderLoaded({ invStatus: 'DFT' });
-    const dialog = await openAddModal();
-    await fillValidNewLine(dialog);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Add new item' }));
-    expect(within(dialog).getByText('Pieces must be positive')).toBeInTheDocument();
+    const editor = await openAddPanel();
+    await fillValidNewLine(editor);
+    await userEvent.click(editor.getByRole('button', { name: 'Save line item' }));
+    expect(editor.getByText('Pieces must be positive')).toBeInTheDocument();
   });
 
-  it('shows the add-line error toast for non-validation failures', async () => {
+  it('shows a failed add in the panel', async () => {
     h.mutations.addLine.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onError?.(new Error('500'));
     });
     await renderLoaded({ invStatus: 'DFT' });
-    const dialog = await openAddModal();
-    await fillValidNewLine(dialog);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Add new item' }));
-    expect(h.addNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'error', title: 'Failed to add line item.', subtitle: 'An error occurred.' }),
-    );
+    const editor = await openAddPanel();
+    await fillValidNewLine(editor);
+    await userEvent.click(editor.getByRole('button', { name: 'Save line item' }));
+    expect(editor.getByText('Failed to add line item.')).toBeInTheDocument();
+    expect(editor.getByText('An error occurred.')).toBeInTheDocument();
   });
-
-  it('cancelling the modal clears the form', async () => {
+  it('discarding the panel clears the new line', async () => {
     await renderLoaded({ invStatus: 'DFT' });
-    let dialog = await openAddModal();
-    await fillValidNewLine(dialog);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    let editor = await openAddPanel();
+    await fillValidNewLine(editor);
+    await userEvent.click(editor.getByRole('button', { name: 'Cancel' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Discard changes?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Discard changes' }));
     // Re-open: the form is back to its pristine (invalid) state.
-    dialog = await openAddModal();
-    expect(within(dialog).getByLabelText(/#Pieces/)).toHaveValue('');
-    expect(within(dialog).getByRole('button', { name: 'Add new item' })).toBeDisabled();
+    editor = await openAddPanel();
+    expect(editor.getByLabelText(/Pieces/)).toHaveValue('');
+    expect(editor.getByRole('button', { name: 'Save line item' })).toBeDisabled();
   });
 
   it('uppercases characters typed into the client secondary sort code field', async () => {
     await renderLoaded({ invStatus: 'DFT' });
-    const dialog = await openAddModal();
-    fireEvent.change(within(dialog).getByLabelText('Client Secondary Sort Code'), { target: { value: 'abc' } });
-    expect(within(dialog).getByLabelText('Client Secondary Sort Code')).toHaveValue('ABC');
+    const editor = await openAddPanel();
+    fireEvent.change(editor.getByLabelText('Client secondary sort code'), { target: { value: 'abc' } });
+    expect(editor.getByLabelText('Client secondary sort code')).toHaveValue('ABC');
   });
 });
 

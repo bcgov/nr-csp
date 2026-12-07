@@ -9,12 +9,6 @@
   gap: 2rem;
   padding: $spacing-07;
 
-  // Kill Carbon's grid side padding so the modals' field columns line up with their edges.
-  .cds--css-grid {
-    padding-left: 0 !important;
-    padding-right: 0 !important;
-  }
-
   // LEXIS puts the back link 1.5rem above the title.
   .back-link + &__header {
     margin-block-start: -0.5rem;
@@ -120,12 +114,6 @@
     block-size: 2.5rem;
   }
 
-  // Field columns inside the line-item modals.
-  &__field-col {
-    padding-right: $spacing-05;
-    padding-bottom: $spacing-05;
-  }
-
   // The one-of-three source-document rule. Reads as quiet helper text until it is unmet, at which
   // point it carries the same colour as a Carbon field error so a disabled Save has a visible cause.
   &__field-note {
@@ -137,99 +125,6 @@
     &--unmet {
       color: var(--cds-text-error);
     }
-  }
-
-  &__group-actions {
-    display: inline-flex;
-    gap: $spacing-02;
-
-    .cds--btn--ghost,
-    .cds--icon-button {
-      color: var(--cds-link-primary) !important;
-
-      svg {
-        fill: var(--cds-link-primary) !important;
-      }
-
-      &:hover {
-        color: var(--cds-link-primary-hover) !important;
-
-        svg {
-          fill: var(--cds-link-primary-hover) !important;
-        }
-      }
-    }
-  }
-
-  // Carbon TableToolbar bar that sits above the line-items table. Carbon makes
-  // every action inside .cds--toolbar-content fill the toolbar's full height
-  // (so the Export hover + Add button stretch edge-to-edge). We only re-skin
-  // it: grey surface, rounded top corners, the "Details" heading on the left.
-  // `overflow: hidden` clips the Add button's corners to the toolbar radius.
-  // NB: TableToolbar discards any className passed to it, so we scope from the
-  // wrapping element down to the generated .cds--table-toolbar.
-  &__group-summary-toolbar .cds--table-toolbar {
-    align-items: center;
-    min-block-size: $spacing-09;
-    background-color: #f4f4f4;
-    border-top-left-radius: 4px;
-    border-top-right-radius: 4px;
-    overflow: hidden;
-  }
-
-  // Vertical divider separating the "Details" heading from the action cluster,
-  // matching the old layout. Lives on the Export menu's container (the first
-  // action). MenuButton forwards `className` to its container, so we hook it
-  // directly and force it to stretch the full toolbar height for the divider.
-  &__export-btn.cds--menu-button__container {
-    display: flex;
-    align-self: stretch;
-    border-left: 1px solid var(--cds-border-subtle);
-  }
-
-  &__group-summary-heading {
-    font-size: 1rem;
-    font-weight: 600;
-    margin: 0;
-    align-self: center;
-    padding-left: $spacing-07;
-  }
-
-  // Edge-to-edge "Add new item" trigger. It already fills the toolbar height
-  // and hugs the right edge by virtue of living in .cds--toolbar-content; we
-  // just square off the left/bottom corners (the toolbar's overflow clip
-  // rounds the top-right to match) and centre the label + icon as a group.
-  // Carbon absolutely-positions the icon on primary buttons with a big right
-  // pad, so pull it back into the inline flow and equalise the padding.
-  &__add-line-item-btn.cds--btn {
-    border-radius: 0;
-    justify-content: center;
-    align-items: center;
-    padding-inline: $spacing-05;
-
-    .cds--btn__icon {
-      position: static;
-      inset-inline-end: auto;
-      margin-block-start: 0;
-      margin-inline-start: $spacing-03;
-    }
-  }
-
-  // Nested line-items ResultsTable styling now lives with the
-  // EditableLineItemsTable component in `components/Form/EditableLineItemsTable`.
-
-  // The totals row sits in the expandable table's tbody, where the paired-zebra
-  // rules (high specificity + !important) would otherwise tint it grey whatever
-  // its position in the stripe cycle. Qualify the selector with the full table
-  // ancestry so it outranks the zebra and the totals row stays white.
-  .results-table .cds--data-table tbody tr.invoice-page__line-items-totals-row td {
-    // Theme-aware: pure white in the light theme, and the correct dark surface
-    // in g90/g100 — never a hard-coded white that breaks dark mode.
-    background-color: var(--cds-background) !important;
-    font-weight: 700 !important;
-    color: var(--cds-text-primary) !important;
-    white-space: nowrap;
-    border-bottom: 1px solid var(--cds-border-subtle) !important;
   }
 
   &__actions {
@@ -361,22 +256,11 @@
   }
 }
 
-// Dark-theme overrides. The group-summary toolbar uses a lighter grey than the card so it reads as
-// raised chrome. Fields sit below the card, on the page background, as in LEXIS.
-:root[data-carbon-theme='g90'] .invoice-page {
-  .invoice-page__group-summary-toolbar .cds--table-toolbar {
-    background-color: #6f6f6f;
-  }
-}
-
+// Dark theme: fields sit below the card, on the page background, as in LEXIS.
 :root[data-carbon-theme='g100'] .invoice-page {
   .invoice-page__card {
     --cds-field: var(--cds-background);
     --cds-field-01: var(--cds-background);
     --cds-field-hover: var(--cds-layer-hover-01);
-  }
-
-  .invoice-page__group-summary-toolbar .cds--table-toolbar {
-    background-color: #525252;
   }
 }
