@@ -59,6 +59,8 @@ for a decision.
 If you leave the page with changes you haven't saved, CSP asks **Discard
 changes?** Select **Keep editing** to stay, or **Discard changes** to leave
 without saving. Your browser also asks before you reload or close the tab.
+If you go to another page while CSP is saving, it waits: it goes once the
+save succeeds, or keeps the invoice open with the error if the save fails.
 <!-- /roles -->
 
 ### Groups and line items

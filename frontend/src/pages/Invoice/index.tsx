@@ -1076,17 +1076,19 @@ export function InvoicePage() {
     !invoiceNotFound &&
     savedHeaderValues !== null &&
     !sameHeaderValues(currentHeaderValues, savedHeaderValues);
-  const { discardPrompt } = useDiscardChangesPrompt({
+  // A page change during Save waits for it: a saved change goes on, a failed one stays to show its error.
+  const { discardPrompt, isHoldingNavigation } = useDiscardChangesPrompt({
     hasChanges: hasUnsavedHeaderChanges && appNavigation === null,
-    isSaving: false,
-    saveFailed: false,
+    isSaving: savePending,
+    saveFailed: createMutation.isError || updateMutation.isError,
     // Leaving unmounts the page, and another invoice's id resets the form.
     discard: () => {},
   });
-  // Declared after the prompt's hook, so its blocker already lets this move through.
+  // Declared after the prompt's hook, so its blocker already lets this move through. A page change
+  // held for the create goes where the user asked instead.
   useEffect(() => {
-    if (appNavigation) void navigate(appNavigation.to, appNavigation.options);
-  }, [appNavigation, navigate]);
+    if (appNavigation && !isHoldingNavigation) void navigate(appNavigation.to, appNavigation.options);
+  }, [appNavigation, isHoldingNavigation, navigate]);
 
   // ------ Add New Line Item validity ------
   const isAddLineItemValid =

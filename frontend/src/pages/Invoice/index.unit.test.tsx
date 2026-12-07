@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -14,6 +14,7 @@ const h = vi.hoisted(() => {
   const makeMutation = () => ({
     mutate: vi.fn(),
     isPending: false,
+    isError: false,
     variables: undefined as unknown,
   });
   return {
@@ -27,6 +28,7 @@ const h = vi.hoisted(() => {
       nextLocation: { pathname: string };
     }) => boolean,
     beforeUnload: (() => {}) as (event: BeforeUnloadEvent) => void,
+    blocker: { state: 'unblocked', reset: vi.fn(), proceed: vi.fn() },
     downloadBlob: vi.fn(),
     getClientsByNumber: vi.fn(),
     getClientsByName: vi.fn(),
@@ -62,7 +64,7 @@ vi.mock('react-router', () => ({
   useLocation: () => ({ pathname: '/invoice', search: '', state: h.locationState }),
   useBlocker: (shouldBlock: typeof h.shouldBlock) => {
     h.shouldBlock = shouldBlock;
-    return { state: 'unblocked', reset: vi.fn(), proceed: vi.fn() };
+    return h.blocker;
   },
   useBeforeUnload: (onBeforeUnload: typeof h.beforeUnload) => {
     h.beforeUnload = onBeforeUnload;
@@ -221,6 +223,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.params.id = undefined;
   h.locationState = null;
+  h.blocker = { state: 'unblocked', reset: vi.fn(), proceed: vi.fn() };
   h.invoiceQuery = { data: undefined, isLoading: false };
   h.usePermission.mockReturnValue(true);
   h.authUser = { username: 'keycloak-sub', idirUsername: 'TESTUSER', privileges: ['ADMIN'] };
@@ -229,6 +232,7 @@ beforeEach(() => {
   Object.values(h.mutations).forEach((m) => {
     m.mutate.mockReset();
     m.isPending = false;
+    m.isError = false;
     m.variables = undefined;
   });
 });
@@ -416,6 +420,68 @@ describe('InvoicePage — unsaved changes', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(h.navigate).toHaveBeenCalledWith('/invoice/42', { replace: true, state: null });
     expect(leavingTo('/invoice/42')).toBe(false);
+  });
+
+  // A page change made during Save is held without asking, as the side panels' prompt does.
+  const renderRerenderable = () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => (
+      <QueryClientProvider client={qc}>
+        <InvoicePage />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(tree());
+    return () => rerender(tree());
+  };
+
+  const leaveDuringSave = async (save: { isPending: boolean; isError: boolean }) => {
+    h.params.id = '1';
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT' }), isLoading: false };
+    const rerender = renderRerenderable();
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    fireEvent.change(screen.getByLabelText(/FOB/), { target: { value: 'NEW FOB' } });
+    save.isPending = true;
+    h.blocker.state = 'blocked';
+    rerender();
+    expect(screen.queryByText('Your changes will be lost.')).not.toBeInTheDocument();
+    return rerender;
+  };
+
+  it('holds a page change made during Save, then goes on once it is saved', async () => {
+    const rerender = await leaveDuringSave(h.mutations.update);
+    h.mutations.update.isPending = false;
+    rerender();
+    expect(h.blocker.proceed).toHaveBeenCalled();
+    expect(h.blocker.reset).not.toHaveBeenCalled();
+  });
+
+  it('stays on the page when the held Save fails, so its error is seen', async () => {
+    const rerender = await leaveDuringSave(h.mutations.update);
+    h.mutations.update.isPending = false;
+    h.mutations.update.isError = true;
+    rerender();
+    expect(h.blocker.reset).toHaveBeenCalled();
+    expect(h.blocker.proceed).not.toHaveBeenCalled();
+  });
+
+  it('lets a page change held for a create go where the user asked, not to the new invoice', async () => {
+    h.invoiceQuery = { data: makeInvoice(), isLoading: false };
+    let finishCreate = () => {};
+    h.mutations.create.mutate.mockImplementation((_body: unknown, opts: { onSuccess?: (data: unknown) => void }) => {
+      finishCreate = () => opts.onSuccess?.(makeInvoice({ invID: 42 }));
+    });
+    const rerender = renderRerenderable();
+    const save = screen.getByRole('button', { name: 'Save' });
+    await waitFor(() => expect(save).toBeEnabled(), { timeout: 5000 });
+    await userEvent.click(save);
+    h.mutations.create.isPending = true;
+    h.blocker.state = 'blocked';
+    rerender();
+    h.mutations.create.isPending = false;
+    act(() => finishCreate());
+    rerender();
+    expect(h.blocker.proceed).toHaveBeenCalled();
+    expect(h.navigate).not.toHaveBeenCalled();
   });
 });
 

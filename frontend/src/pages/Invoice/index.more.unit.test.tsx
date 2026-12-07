@@ -16,6 +16,7 @@ const h = vi.hoisted(() => {
   const makeMutation = () => ({
     mutate: vi.fn(),
     isPending: false,
+    isError: false,
     variables: undefined as unknown,
   });
   return {
@@ -28,6 +29,7 @@ const h = vi.hoisted(() => {
       nextLocation: { pathname: string };
     }) => boolean,
     beforeUnload: (() => {}) as (event: BeforeUnloadEvent) => void,
+    blocker: { state: 'unblocked', reset: vi.fn(), proceed: vi.fn() },
     downloadBlob: vi.fn(),
     getClientsByNumber: vi.fn(),
     getClientsByName: vi.fn(),
@@ -64,7 +66,7 @@ vi.mock('react-router', () => ({
   useLocation: () => ({ pathname: '/invoice', search: '', state: h.locationState }),
   useBlocker: (shouldBlock: typeof h.shouldBlock) => {
     h.shouldBlock = shouldBlock;
-    return { state: 'unblocked', reset: vi.fn(), proceed: vi.fn() };
+    return h.blocker;
   },
   useBeforeUnload: (onBeforeUnload: typeof h.beforeUnload) => {
     h.beforeUnload = onBeforeUnload;
@@ -253,6 +255,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.params.id = undefined;
   h.locationState = null;
+  h.blocker = { state: 'unblocked', reset: vi.fn(), proceed: vi.fn() };
   h.invoiceQuery = { data: undefined, isLoading: false };
   h.usePermission.mockReturnValue(true);
   h.authUser = { username: 'keycloak-sub', idirUsername: 'TESTUSER', privileges: ['ADMIN'] };
@@ -263,6 +266,7 @@ beforeEach(() => {
   Object.values(h.mutations).forEach((m) => {
     m.mutate.mockReset();
     m.isPending = false;
+    m.isError = false;
     m.variables = undefined;
   });
 });
