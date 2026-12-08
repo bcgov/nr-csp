@@ -5,8 +5,9 @@ import { AUTH_CALLBACK_PATH, hasSignOutStarted, isRenewingToken } from '@/servic
 
 // After a deploy, the new service worker takes over open tabs (skipWaiting, clientsClaim), but each tab keeps
 // running the build it loaded, so the first load after a deploy showed the previous release until a second
-// load. A tab moves onto the new build at the next moment the user isn't watching the page (a change of page,
-// or the tab going to the background), once a reload would lose nothing, and at most once a minute.
+// load. A tab moves onto the new build at the next change of page the user makes, once a reload would lose
+// nothing, and at most once a minute. A hidden tab isn't a safe moment: a report PDF opened in a new tab hides
+// this one, and that PDF tab reads a blob URL this document keeps alive.
 const RELEASE_RELOAD_KEY = 'csp:release-reload-at';
 const RELOAD_RETRY_MS = 1_000;
 // Longer than the API client's 60 s timeout: a write still counted after this never settled (it failed with an
@@ -61,12 +62,17 @@ const hasWriteInFlight = (now: number) => {
   return false;
 };
 
+/**
+ * Nothing a reload would cut short: no write in flight, no token renewal, not mid sign-in or sign-out. This alone
+ * holds a stale-chunk reload: the page change was already allowed, and the page left behind stays mounted (the
+ * navigation is a React transition) with whatever it holds, so waiting on screens would wait forever.
+ */
+export const isNothingInFlight = (pathname = window.location.pathname, now = Date.now()): boolean =>
+  !hasWriteInFlight(now) && !isRenewingToken() && pathname !== AUTH_CALLBACK_PATH && !hasSignOutStarted();
+
+/** Nothing in flight, and no screen with work a reload would lose: what a release reload waits for. */
 export const isSafeToReload = (pathname = window.location.pathname, now = Date.now()): boolean =>
-  screensWithUnsavedWork.size === 0 &&
-  !hasWriteInFlight(now) &&
-  !isRenewingToken() &&
-  pathname !== AUTH_CALLBACK_PATH &&
-  !hasSignOutStarted();
+  screensWithUnsavedWork.size === 0 && isNothingInFlight(pathname, now);
 
 /** Reloads once a reload would lose nothing, checking again every second until then. */
 export const reloadWhenSafe = (
@@ -105,7 +111,7 @@ interface ReleaseReloadDeps {
   reload: () => void;
 }
 
-/** Moves the tab onto a new release at a moment the user isn't watching the page. */
+/** Moves the tab onto a new release at a moment the user isn't watching the page: a change of page. */
 export const createReleaseReload = ({ canReload, claimReload: claim, reload }: ReleaseReloadDeps) => {
   let releaseWaiting = false;
   const unseenMoment = () => {
@@ -147,17 +153,10 @@ export const registerReleaseUpdateReload = (): void => {
     claimReload: () => claimReload(RELEASE_RELOAD_KEY, () => window.sessionStorage),
     reload: () => window.location.reload(),
   });
-  const tabHidden = () => document.visibilityState === 'hidden';
   atUnseenMoment = releaseReload.unseenMoment;
-  document.addEventListener('visibilitychange', () => {
-    if (tabHidden()) releaseReload.unseenMoment();
-  });
   watchForNewRelease(
     navigator.serviceWorker,
-    () => {
-      releaseReload.newRelease();
-      if (tabHidden()) releaseReload.unseenMoment();
-    },
+    () => releaseReload.newRelease(),
     // This module's own bundle chunk, which the build's worker precaches with every other asset.
     () => precachedByWorker(import.meta.url),
   );

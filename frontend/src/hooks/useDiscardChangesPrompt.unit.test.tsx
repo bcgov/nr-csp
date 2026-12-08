@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useState } from 'react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { lazy, Suspense, useState } from 'react';
+import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { isSafeToReload } from '@/config/releaseUpdate';
@@ -14,7 +14,7 @@ vi.mock('@/service/oidc-service', () => ({
   isRenewingToken: () => false,
 }));
 
-function Editor() {
+function Editor({ discardKeepsChanges = false }: { discardKeepsChanges?: boolean }) {
   const [hasChanges, setHasChanges] = useState(false);
   const [isSaving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -22,7 +22,8 @@ function Editor() {
     hasChanges,
     isSaving,
     saveFailed,
-    discard: () => setHasChanges(false),
+    // The Invoice page's discard is a no-op: leaving unmounts it.
+    discard: discardKeepsChanges ? () => {} : () => setHasChanges(false),
   });
   return (
     <>
@@ -156,6 +157,37 @@ describe('useDiscardChangesPrompt', () => {
 
     cleanup();
     expect(isSafeToReload('/editor')).toBe(true);
+  });
+
+  // If the next page's chunk is gone, the tab reloads (stale-chunk recovery) with this page still mounted.
+  it("doesn't make the browser ask again about changes the user chose to leave", async () => {
+    const NeverLoads = lazy(() => new Promise<never>(() => {}));
+    const router = createMemoryRouter(
+      [
+        {
+          element: (
+            <Suspense fallback={<p>Loading</p>}>
+              <Outlet />
+            </Suspense>
+          ),
+          children: [
+            { path: '/editor', element: <Editor discardKeepsChanges /> },
+            { path: '/inbox', element: <NeverLoads /> },
+          ],
+        },
+      ],
+      { initialEntries: ['/editor'] },
+    );
+    render(<RouterProvider router={router} />);
+    click('Change');
+
+    act(() => void router.navigate('/inbox'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard changes' }));
+
+    // The next page is still loading, so this one and its changes are still on screen.
+    await waitFor(() => expect(router.state.location.pathname).toBe('/inbox'));
+    expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument();
+    expect(asksBeforeUnload()).toBe(false);
   });
 
   it('never holds a sign-out, which leaves with changes on screen', async () => {

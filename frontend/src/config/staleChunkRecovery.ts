@@ -1,5 +1,5 @@
+import { isNothingInFlight, reloadWhenSafe } from '@/config/releaseUpdate';
 import { claimReload, type ReloadStorage } from '@/config/reloadCooldown';
-import { reloadWhenSafe } from '@/config/releaseUpdate';
 
 // After a deploy, a tab opened on the previous build asks for hashed chunks that no longer exist.
 // Ported from LEXIS (frontend/src/config/stale-chunk-recovery.ts): reload once to pick up the new build,
@@ -13,7 +13,8 @@ export const recoverFromStaleChunk = (
   now = Date.now(),
 ): boolean => {
   if (!claimReload(STALE_CHUNK_RELOAD_KEY, getStorage, now)) return false;
-  // The import then resolves with nothing, and lazyPage keeps the loading screen up until the reload.
+  // The import then resolves with nothing, and lazyPage keeps what's on screen (the page being left, during a
+  // navigation) until the reload.
   event.preventDefault();
   reload();
   return true;
@@ -21,11 +22,12 @@ export const recoverFromStaleChunk = (
 
 export const registerStaleChunkRecovery = (): void => {
   window.addEventListener('vite:preloadError', (event) => {
-    // A page change doesn't wait for every write (Duplicate, Delete), so the reload waits for them instead.
+    // A page change doesn't wait for every write (Duplicate, Delete), so the reload waits for them instead. It
+    // doesn't wait on the page being left: that page change was already allowed.
     recoverFromStaleChunk(
       event,
       () => window.sessionStorage,
-      () => reloadWhenSafe(),
+      () => reloadWhenSafe(undefined, () => isNothingInFlight()),
     );
   });
 };

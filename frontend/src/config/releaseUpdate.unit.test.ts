@@ -4,6 +4,7 @@ import { hasSignOutStarted, isRenewingToken } from '@/service/oidc-service';
 
 import {
   createReleaseReload,
+  isNothingInFlight,
   isSafeToReload,
   precachedByWorker,
   trackUnsavedWork,
@@ -162,6 +163,15 @@ describe('isSafeToReload', () => {
 
     trackUnsavedWork(editor, false);
     expect(isSafeToReload('/inbox')).toBe(true);
+  });
+
+  // A stale-chunk reload follows a page change the user already allowed, so a screen's hold doesn't apply.
+  it('leaves screens out of the in-flight check a stale-chunk reload waits for', () => {
+    const editor = Symbol('editor');
+    trackUnsavedWork(editor, true);
+    expect(isNothingInFlight('/inbox')).toBe(true);
+    expect(isNothingInFlight('/authCallback')).toBe(false);
+    trackUnsavedWork(editor, false);
   });
 
   // The authorization code is single-use, so a reload there would fail the sign-in.

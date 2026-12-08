@@ -1,6 +1,8 @@
 import { render, screen, act } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
 
+import { isSafeToReload } from '@/config/releaseUpdate';
+
 import { NotificationProvider } from './NotificationProvider';
 import { useNotification } from './useNotification';
 
@@ -55,5 +57,23 @@ describe('NotificationProvider', () => {
     act(() => screen.getByText('add').click());
     act(() => screen.getByText('add').click());
     expect(screen.getByTestId('count').textContent).toBe('2');
+  });
+});
+
+// The app's own page change after a create, duplicate or delete comes with a message a reload would clear.
+describe('NotificationProvider and release reloads', () => {
+  it('holds a release reload while a message is on screen', () => {
+    render(
+      <NotificationProvider>
+        <Consumer />
+      </NotificationProvider>,
+    );
+    expect(isSafeToReload('/inbox')).toBe(true);
+
+    act(() => screen.getByText('add').click());
+    expect(isSafeToReload('/inbox')).toBe(false);
+
+    act(() => screen.getByText('remove').click());
+    expect(isSafeToReload('/inbox')).toBe(true);
   });
 });

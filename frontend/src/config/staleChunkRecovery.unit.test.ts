@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { reloadWhenSafe } from '@/config/releaseUpdate';
 import { recoverFromStaleChunk, registerStaleChunkRecovery } from '@/config/staleChunkRecovery';
 
-vi.mock('@/config/releaseUpdate', () => ({ reloadWhenSafe: vi.fn() }));
+vi.mock('@/config/releaseUpdate', () => ({ isNothingInFlight: vi.fn(() => true), reloadWhenSafe: vi.fn() }));
 
 const createStorage = (): Pick<Storage, 'getItem' | 'setItem'> => {
   const values = new Map<string, string>();

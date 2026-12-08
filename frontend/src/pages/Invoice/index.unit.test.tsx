@@ -619,6 +619,35 @@ describe('InvoicePage — unsaved changes', () => {
     },
   );
 
+  it("shows the invoice's stored name when the saved other party can't be looked up again", async () => {
+    let otherLookups = 0;
+    h.getClientsByNumber.mockImplementation(async (clientNumber: string) => {
+      if (clientNumber !== '456') return [{ ...CLIENT, clientNumber }];
+      otherLookups += 1;
+      if (otherLookups > 1) throw new Error('lookup failed');
+      return [{ ...CLIENT, clientNumber, clientName: 'Coastal Mills', city: 'Nanaimo' }];
+    });
+    h.params.id = '1';
+    h.invoiceQuery = {
+      data: makeInvoice({ invStatus: 'PRO', otherClientName: 'COASTAL MILLS LTD' }),
+      isLoading: false,
+    };
+    const rerender = renderRerenderable();
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    const box = screen.getByRole('combobox', { name: /Other party name/ }).closest('.cds--list-box') as HTMLElement;
+    await userEvent.click(within(box).getByRole('button', { name: 'Clear selected item' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+
+    h.invoiceQuery = {
+      data: makeInvoice({ invStatus: 'APP', otherClientName: 'COASTAL MILLS LTD', version: 'v5' }),
+      isLoading: false,
+    };
+    rerender();
+    await vi.waitFor(() => expect(otherLookups).toBe(2));
+
+    expect(readOnlyValue('Other party name')).toHaveTextContent('COASTAL MILLS LTD');
+  });
+
   it('keeps the address on screen while an unsaved location edit survives a reload', async () => {
     h.getClientsByNumber.mockImplementation(async (clientNumber: string) =>
       clientNumber === '456'

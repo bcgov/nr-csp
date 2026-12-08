@@ -666,7 +666,8 @@ export function InvoicePage() {
       setOtherClientCity(loadedInvoice.otherClientCity ?? '');
       setOtherClientProvState(loadedInvoice.otherClientProvState ?? '');
       if (server.otherClientNum) {
-        setOtherClientName('');
+        // The invoice's own name, not a looked-up one that belonged to another client.
+        setOtherClientName(server.otherClientName);
         setOtherClient(null);
         lookedUpClientsRef.current.other = undefined;
       }
