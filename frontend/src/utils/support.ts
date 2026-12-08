@@ -6,6 +6,9 @@ const SUPPORT_EMAIL = 'Heartwood@gov.bc.ca';
 /** Where "Report an issue" in the side navigation leads. */
 export const REPORT_ISSUE_HREF = `mailto:${SUPPORT_EMAIL}`;
 
+// A placeholder until the CSP access contact is confirmed.
+export const REQUEST_ACCESS_EMAIL = SUPPORT_EMAIL;
+
 // Built from docs/manual by `npm run manual:pdf`.
 const USER_MANUALS: { name: string; href: string; role: Role }[] = [
   { name: 'Admin', href: '/manuals/CSP-Admin-User-Manual.pdf', role: 'ADMIN' },

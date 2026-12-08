@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -51,6 +51,48 @@ describe('WelcomePage', () => {
     expect(screen.getByText('Coast Selling Price System')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /log in with idir/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /log in with business bceid/i })).toBeInTheDocument();
+  });
+
+  it('explains how to request access in a passive dialog', async () => {
+    const user = userEvent.setup();
+    arrange();
+
+    const requestAccess = screen.getByRole('button', { name: 'Request access to CSP' });
+    expect(requestAccess).toHaveClass('cds--link');
+    expect(requestAccess).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(screen.getByText('An active Business BCeID account is required.')).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'Request access to CSP' });
+    const modal = dialog.closest('.cds--modal');
+    expect(modal).not.toHaveClass('is-visible');
+
+    await user.click(requestAccess);
+
+    expect(modal).toHaveClass('is-visible');
+    expect(within(dialog).queryByRole('button', { name: /submit|ok|cancel/i })).toBeNull();
+    expect(
+      within(dialog)
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual(['Where to send your request', 'What to include']);
+    const email = within(dialog).getByRole('link', { name: 'Heartwood@gov.bc.ca' });
+    expect(email).toHaveAttribute('href', 'mailto:Heartwood@gov.bc.ca');
+    expect(
+      within(within(dialog).getByRole('list'))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      'Name',
+      'Email address',
+      'Phone number',
+      'Business BCeID username',
+      'Company you represent as an employee or agent (include authorization)',
+      'Ministry of Forests client number',
+    ]);
+    await waitFor(() => expect(email).toHaveFocus());
+
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(modal).not.toHaveClass('is-visible');
+    await waitFor(() => expect(requestAccess).toHaveFocus());
   });
 
   it('exposes the BC Gov logo but keeps the photo out of the accessibility tree', () => {

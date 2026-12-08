@@ -1,6 +1,6 @@
 import { Login } from '@carbon/icons-react';
-import { Button } from '@carbon/react';
-import { useEffect, useState } from 'react';
+import { Button, Link, Modal } from '@carbon/react';
+import { useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation } from 'react-router';
 
 import bcGovLogo from '@/assets/img/bc-gov-logo.png';
@@ -11,8 +11,19 @@ import { peekSignOutReason, takeSignOutReason } from '@/context/auth/signOutReas
 import { useAuth } from '@/context/auth/useAuth';
 import { useOauthCallbackPending } from '@/context/auth/useOauthCallbackPending';
 import { homeRouteFor } from '@/routes/access';
+import { REQUEST_ACCESS_EMAIL } from '@/utils/support';
 
 import './index.scss';
+
+// LEXIS's access request checklist; a CSP submitter is granted access per forest client.
+const ACCESS_REQUEST_DETAILS = [
+  'Name',
+  'Email address',
+  'Phone number',
+  'Business BCeID username',
+  'Company you represent as an employee or agent (include authorization)',
+  'Ministry of Forests client number',
+] as const;
 
 export function WelcomePage() {
   const { isAuthenticated, isLoading, signIn, loginError, user } = useAuth();
@@ -23,6 +34,8 @@ export function WelcomePage() {
   const [signOutReason] = useState(peekSignOutReason);
   const [sessionExpiredDismissed, setSessionExpiredDismissed] = useState(false);
   const [signInStartError, setSignInStartError] = useState('');
+  const [isRequestAccessOpen, setIsRequestAccessOpen] = useState(false);
+  const requestAccessLinkRef = useRef<HTMLButtonElement>(null);
 
   // The reason is cleared once the session check settles, so it can't surface again on a later visit. A visitor
   // who turns out to be signed in goes into the app and never sees it.
@@ -80,6 +93,20 @@ export function WelcomePage() {
             Log in with Business BCeID
           </Button>
         </div>
+        <div className="welcome-page__request-access">
+          <Link
+            as="button"
+            type="button"
+            ref={requestAccessLinkRef}
+            size="lg"
+            className="welcome-page__request-access-link"
+            aria-haspopup="dialog"
+            onClick={() => setIsRequestAccessOpen(true)}
+          >
+            Request access to CSP
+          </Link>
+          <p className="welcome-page__request-access-note">An active Business BCeID account is required.</p>
+        </div>
         {signInError ? (
           <AppNotification
             kind="error"
@@ -93,6 +120,36 @@ export function WelcomePage() {
       <div className="welcome-page__photo">
         <img src={forestPhoto} alt="" fetchPriority="high" />
       </div>
+      <Modal
+        open={isRequestAccessOpen}
+        passiveModal
+        size="sm"
+        className="request-access-dialog"
+        modalHeading="Request access to CSP"
+        launcherButtonRef={requestAccessLinkRef}
+        selectorPrimaryFocus=".request-access-dialog__body a"
+        onRequestClose={() => setIsRequestAccessOpen(false)}
+      >
+        <div className="request-access-dialog__body">
+          <section>
+            <h3>Where to send your request</h3>
+            <p>
+              Email{' '}
+              <Link inline size="lg" href={`mailto:${REQUEST_ACCESS_EMAIL}`}>
+                {REQUEST_ACCESS_EMAIL}
+              </Link>
+            </p>
+          </section>
+          <section>
+            <h3>What to include</h3>
+            <ul>
+              {ACCESS_REQUEST_DETAILS.map((detail) => (
+                <li key={detail}>{detail}</li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      </Modal>
     </main>
   );
 }
