@@ -1,5 +1,6 @@
 import axios from 'axios';
 
+import { trackWritesInFlight } from '@/config/releaseUpdate';
 import { mockAuthHeaders } from '@/context/auth/mockUser';
 import { emitSessionExpired } from '@/context/auth/sessionExpiredSignal';
 import { env } from '@/env';
@@ -9,6 +10,9 @@ export const apiClient = axios.create({
   baseURL: '/api',
   timeout: 60000,
 });
+
+// A reload onto a new release waits for writes on the wire.
+trackWritesInFlight(apiClient);
 
 apiClient.interceptors.request.use(async (config) => {
   if (env.mockUser) {

@@ -1,13 +1,17 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { isSafeToReload } from '@/config/releaseUpdate';
 import { hasSignOutStarted } from '@/service/oidc-service';
 
 import { useDiscardChangesPrompt } from './useDiscardChangesPrompt';
 
-vi.mock('@/service/oidc-service', () => ({ hasSignOutStarted: vi.fn(() => false) }));
+vi.mock('@/service/oidc-service', () => ({
+  AUTH_CALLBACK_PATH: '/authCallback',
+  hasSignOutStarted: vi.fn(() => false),
+}));
 
 function Editor() {
   const [hasChanges, setHasChanges] = useState(false);
@@ -135,6 +139,22 @@ describe('useDiscardChangesPrompt', () => {
 
     click('Save');
     expect(asksBeforeUnload()).toBe(true);
+  });
+
+  it('holds a reload onto a new release while there are changes or a save, and lets it go once the editor closes', () => {
+    renderEditor();
+    expect(isSafeToReload('/editor')).toBe(true);
+
+    click('Change');
+    expect(isSafeToReload('/editor')).toBe(false);
+    click('Revert');
+    expect(isSafeToReload('/editor')).toBe(true);
+
+    click('Save');
+    expect(isSafeToReload('/editor')).toBe(false);
+
+    cleanup();
+    expect(isSafeToReload('/editor')).toBe(true);
   });
 
   it('never holds a sign-out, which leaves with changes on screen', async () => {

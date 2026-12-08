@@ -2,6 +2,7 @@ import { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { ErrorResponse, type User } from 'oidc-client-ts';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
+import { isSafeToReload } from '@/config/releaseUpdate';
 import * as sessionExpiredSignal from '@/context/auth/sessionExpiredSignal';
 import { env } from '@/env';
 import { getOidcUser } from '@/service/oidc-service';
@@ -11,7 +12,9 @@ import { apiClient } from './request';
 import type * as OidcService from '@/service/oidc-service';
 
 vi.mock('@/service/oidc-service', async (importOriginal) => ({
+  AUTH_CALLBACK_PATH: '/authCallback',
   getOidcUser: vi.fn(),
+  hasSignOutStarted: () => false,
   isSessionEnded: (await importOriginal<typeof OidcService>()).isSessionEnded,
 }));
 vi.mock('@/env', () => ({ env: { mockUser: false } }));
@@ -164,5 +167,61 @@ describe('apiClient response interceptor', () => {
     await expect(apiClient.interceptors.response.handlers[0].rejected(error)).rejects.toBe(error);
 
     expect(mockEmitSessionExpired).not.toHaveBeenCalled();
+  });
+});
+
+// A reload onto a new release waits while a write is on the wire (config/releaseUpdate).
+describe('apiClient writes in flight', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetOidcUser.mockResolvedValue(null);
+  });
+
+  /** A network that answers when the test says: `answer(true)` succeeds, `answer(false)` fails. */
+  const heldNetwork = () => {
+    let answer: (ok: boolean) => void = () => {};
+    const adapter = vi.fn(
+      (config: InternalAxiosRequestConfig) =>
+        new Promise((resolve, reject) => {
+          answer = (ok) =>
+            ok
+              ? resolve({ data: null, status: 200, statusText: 'OK', headers: {}, config })
+              : reject(new AxiosError('Request failed', 'ERR_BAD_RESPONSE', config));
+        }),
+    );
+    return { adapter, answer: (ok: boolean) => answer(ok) };
+  };
+
+  it.each([
+    ['succeeds', true],
+    ['fails', false],
+  ])('holds a reload while a write is sent, until it %s', async (_outcome, ok) => {
+    const network = heldNetwork();
+    const write = apiClient.post('/probe', {}, { adapter: network.adapter }).catch(() => undefined);
+    await vi.waitFor(() => expect(network.adapter).toHaveBeenCalled());
+    expect(isSafeToReload('/inbox')).toBe(false);
+
+    network.answer(ok);
+    await write;
+    expect(isSafeToReload('/inbox')).toBe(true);
+  });
+
+  it('does not hold a reload for a read', async () => {
+    const network = heldNetwork();
+    const read = apiClient.get('/probe', { adapter: network.adapter });
+    await vi.waitFor(() => expect(network.adapter).toHaveBeenCalled());
+    expect(isSafeToReload('/inbox')).toBe(true);
+
+    network.answer(true);
+    await read;
+  });
+
+  it('does not count a write that is never sent', async () => {
+    const network = heldNetwork();
+    mockGetOidcUser.mockRejectedValue(new Error('SSO unreachable'));
+
+    await expect(apiClient.post('/probe', {}, { adapter: network.adapter })).rejects.toThrow('SSO unreachable');
+    expect(network.adapter).not.toHaveBeenCalled();
+    expect(isSafeToReload('/inbox')).toBe(true);
   });
 });
