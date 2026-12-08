@@ -2,6 +2,7 @@ import { Button } from '@carbon/react';
 import { useRouteError } from 'react-router';
 
 import EmptyState from '@/components/core/EmptyState';
+import { isNothingInFlight, reloadWhenSafe } from '@/config/releaseUpdate';
 
 import './RouteErrorPage.scss';
 
@@ -13,11 +14,15 @@ type RouteErrorPageProps = {
   onReload?: () => void;
 };
 
+// A page change doesn't wait for every write (Duplicate, Delete), so the reload waits for them, as stale-chunk
+// recovery's does.
+const reloadOnceNothingInFlight = () => reloadWhenSafe(undefined, () => isNothingInFlight());
+
 /**
  * LEXIS's route error page, shown instead of React Router's default error screen when a page fails to render.
  * Usually a page chunk gone after a deploy that stale-chunk recovery has already reloaded for once this minute.
  */
-export function RouteErrorPage({ onReload = () => window.location.reload() }: RouteErrorPageProps) {
+export function RouteErrorPage({ onReload = reloadOnceNothingInFlight }: RouteErrorPageProps) {
   const routeError = useRouteError();
   const errorMessage = routeError instanceof Error ? routeError.message : '';
   const isStaleChunk = STALE_CHUNK_ERROR.test(errorMessage);

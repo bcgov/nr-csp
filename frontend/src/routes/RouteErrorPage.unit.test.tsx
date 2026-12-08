@@ -4,12 +4,15 @@ import { Suspense } from 'react';
 import { createMemoryRouter, Route, RouterProvider, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { isNothingInFlight, reloadWhenSafe } from '@/config/releaseUpdate';
 import { lazyPage } from '@/utils/lazyPage';
 
 import { RouteErrorPage } from './RouteErrorPage';
 
+vi.mock('@/config/releaseUpdate', () => ({ isNothingInFlight: vi.fn(() => true), reloadWhenSafe: vi.fn() }));
+
 // App's shape: one catch-all data route whose element renders the pages through descendant <Routes>.
-const renderUnderCatchAllRoute = (page: React.ReactNode, onReload = vi.fn()) => {
+const renderUnderCatchAllRoute = (page: React.ReactNode, onReload?: () => void) => {
   const router = createMemoryRouter([
     {
       path: '*',
@@ -24,7 +27,6 @@ const renderUnderCatchAllRoute = (page: React.ReactNode, onReload = vi.fn()) => 
     },
   ]);
   render(<RouterProvider router={router} />);
-  return onReload;
 };
 
 describe('RouteErrorPage', () => {
@@ -44,7 +46,8 @@ describe('RouteErrorPage', () => {
       () => Promise.reject(new TypeError('Failed to fetch dynamically imported module: /assets/Search-old.js')),
       (m: { SearchPage: () => null }) => m.SearchPage,
     );
-    const reload = renderUnderCatchAllRoute(<GonePage />);
+    const reload = vi.fn();
+    renderUnderCatchAllRoute(<GonePage />, reload);
 
     expect(await screen.findByRole('heading', { name: 'Application update required' })).toBeInTheDocument();
     expect(
@@ -75,5 +78,20 @@ describe('RouteErrorPage', () => {
     expect(screen.getByText('CSP could not load this page. Reload and try again.')).toBeVisible();
     expect(screen.queryByText(/invoiceNumber/)).not.toBeInTheDocument();
     expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
+  // A page change doesn't wait for every write (Duplicate, Delete), so the reload must.
+  it('reloads through the same wait as stale-chunk recovery, so a write on the wire finishes first', async () => {
+    const BrokenPage = () => {
+      throw new Error('Render failed');
+    };
+    renderUnderCatchAllRoute(<BrokenPage />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Reload application' }));
+
+    expect(reloadWhenSafe).toHaveBeenCalledOnce();
+    const canReload = vi.mocked(reloadWhenSafe).mock.calls[0][1];
+    expect(canReload?.()).toBe(true);
+    expect(isNothingInFlight).toHaveBeenCalled();
   });
 });
