@@ -322,6 +322,8 @@ export function SearchPage() {
                 item ? `${item.clientName}${item.clientLocnName ? ` – ${item.clientLocnName}` : ''}` : ''
               }
               renderItem={(item) => <ClientLocationOption client={item} />}
+              // The field shows "name – location name"; the search matches the name.
+              searchTextOf={(item) => item.clientName}
               onSelect={(item) => setSelectedSellerBuyer(item ?? null)}
             />
           </div>

@@ -52,7 +52,15 @@ type AutoCompleteProps<T> = {
    * @param item The item to render in the dropdown
    */
   renderItem?: (item: T) => ReactNode;
-} & Omit<ComboBoxProps<T>, 'items' | 'onChange' | 'onInputChange' | 'onSelect'>;
+  /**
+   * The text to search for when a field that shows a selection is opened. Defaults to the
+   * shown value; set it when the shown value isn't something the search matches (a name with
+   * a location appended, say).
+   * @param item The selected item
+   */
+  searchTextOf?: (item: T) => string;
+  // downshiftProps is set here (the open-to-search behaviour); a caller's would be dropped.
+} & Omit<ComboBoxProps<T>, 'items' | 'onChange' | 'onInputChange' | 'onSelect' | 'downshiftProps'>;
 
 /**
  * A reusable autocomplete input component that uses Carbon's ComboBox.
@@ -79,6 +87,7 @@ const AutoCompleteInput = <T,>({
   onTypedChange,
   itemToString: consumerItemToString,
   renderItem,
+  searchTextOf,
   ...props
 }: AutoCompleteProps<T>) => {
   const [typedValue, setTypedValue] = useState<string>('');
@@ -116,9 +125,16 @@ const AutoCompleteInput = <T,>({
 
   const resolvedItemToString = consumerItemToString ?? localItemToString;
 
+  // Until the newest search runs, the list still holds an earlier search's results. They're not
+  // offered: a row can name its location only (Invoice), so it could be another client's.
+  const isSearchPending = typedValue !== debounce;
+  const loadingItem = { id: '__loading', name: 'Loading...', disabled: true } as unknown as T;
+
   let items: T[] = [];
-  if (isLoading) {
-    items = [{ id: '__loading', name: 'Loading...', disabled: true } as unknown as T];
+  if (isSearchPending) {
+    items = typedValue.length >= 2 ? [loadingItem] : [];
+  } else if (isLoading) {
+    items = [loadingItem];
   } else if (data && extractItems(data).length > 0) {
     items = extractItems(data);
   } else if (!isLoading && data && extractItems(data).length === 0) {
@@ -175,8 +191,10 @@ const AutoCompleteInput = <T,>({
       downshiftProps={{
         // A field remounted with a selection has no search text, so its list would
         // open empty. Search for the value it shows instead.
-        onIsOpenChange: ({ isOpen, inputValue }) => {
-          if (isOpen && !typedValue && inputValue) setTypedValue(inputValue);
+        onIsOpenChange: ({ isOpen, inputValue, selectedItem }) => {
+          if (!isOpen || typedValue) return;
+          const searchText = selectedItem && searchTextOf ? searchTextOf(selectedItem as T) : inputValue;
+          if (searchText) setTypedValue(searchText);
         },
       }}
     />

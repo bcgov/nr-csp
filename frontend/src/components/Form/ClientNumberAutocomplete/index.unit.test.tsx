@@ -56,6 +56,16 @@ describe('ClientNumberAutocomplete', () => {
       await userEvent.click(onlyRow);
       expect(onSelect).toHaveBeenLastCalledWith(HEAD_OFFICE);
     });
+
+    // Legacy's report lookups read location 00 only, so another location must not stand in for it.
+    it("doesn't offer a client without location 00", async () => {
+      mockGetByNumber.mockResolvedValue([COAST_DIVISION]);
+      const { input } = renderField();
+      await userEvent.type(input, '00000001');
+
+      expect(await screen.findByText(/no data found/i, {}, { timeout: 3000 })).toBeInTheDocument();
+      expect(screen.queryByRole('option', { name: /location 05/i })).not.toBeInTheDocument();
+    });
   });
 
   describe('with listEveryLocation (the Invoice page)', () => {
@@ -82,6 +92,32 @@ describe('ClientNumberAutocomplete', () => {
 
       expect(onSelect).toHaveBeenLastCalledWith(COAST_DIVISION);
       expect(input).toHaveValue('00000001');
+    });
+
+    // Picking the same client by name sets location 00 after a number pick of 05.
+    it('marks the new location when the selection moves to another location of the same client', async () => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const field = (selectedClient: ClientLocationResponse) => (
+        <QueryClientProvider client={queryClient}>
+          <ClientNumberAutocomplete
+            id="client-number"
+            titleText="Client number"
+            onSelect={vi.fn()}
+            listEveryLocation
+            selectedClient={selectedClient}
+          />
+        </QueryClientProvider>
+      );
+      const { rerender } = render(field(COAST_DIVISION));
+      rerender(field(HEAD_OFFICE));
+
+      await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+
+      expect(await screen.findByRole('option', { name: /location 00/i }, { timeout: 3000 })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      expect(screen.getByRole('option', { name: /location 05/i })).toHaveAttribute('aria-selected', 'false');
     });
 
     it('reopens a selected client with its location marked', async () => {

@@ -43,7 +43,7 @@ const ClientAutocomplete = ({
       // Remount when the controlled selection changes so Carbon's ComboBox
       // re-seeds its (mount-only) `initialSelectedItem`. 'empty' covers both
       // the cleared and uncontrolled cases.
-      key={selectedClient?.clientNumber ?? 'empty'}
+      key={selectedClient ? `${selectedClient.clientNumber}|${selectedClient.clientLocnCode}` : 'empty'}
       id={id}
       titleText={titleText}
       disabled={disabled}
