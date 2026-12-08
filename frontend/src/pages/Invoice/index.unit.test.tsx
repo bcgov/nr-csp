@@ -591,6 +591,55 @@ describe('InvoicePage — unsaved changes', () => {
     expect(otherCity()).toHaveTextContent('Nanaimo');
   });
 
+  // Clearing a party and then approving doesn't save the clear: the approved invoice shows the saved client.
+  it.each([
+    ['Other party name', 1, 'Coastal Mills', 'Nanaimo'],
+    ['Submitting client name', 0, 'Acme Logging', 'Victoria'],
+  ])(
+    'shows the saved client again when %s was cleared, not saved, and the invoice is approved',
+    async (field, cityIndex, name, city) => {
+      h.getClientsByNumber.mockImplementation(async (clientNumber: string) =>
+        clientNumber === '456'
+          ? [{ ...CLIENT, clientNumber, clientName: 'Coastal Mills', city: 'Nanaimo' }]
+          : [{ ...CLIENT, clientNumber }],
+      );
+      h.params.id = '1';
+      h.invoiceQuery = { data: makeInvoice({ invStatus: 'PRO' }), isLoading: false };
+      const rerender = renderRerenderable();
+      await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+      const box = screen.getByRole('combobox', { name: new RegExp(field) }).closest('.cds--list-box') as HTMLElement;
+      await userEvent.click(within(box).getByRole('button', { name: 'Clear selected item' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+
+      h.invoiceQuery = { data: makeInvoice({ invStatus: 'APP', version: 'v5' }), isLoading: false };
+      rerender();
+
+      await vi.waitFor(() => expect(readOnlyValue(field)).toHaveTextContent(name));
+      expect(screen.getAllByText('City', { selector: 'dt' })[cityIndex].nextElementSibling).toHaveTextContent(city);
+    },
+  );
+
+  it('keeps the address on screen while an unsaved location edit survives a reload', async () => {
+    h.getClientsByNumber.mockImplementation(async (clientNumber: string) =>
+      clientNumber === '456'
+        ? [{ ...CLIENT, clientNumber, clientName: 'Coastal Mills', city: 'Nanaimo' }]
+        : [{ ...CLIENT, clientNumber }],
+    );
+    h.params.id = '1';
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT' }), isLoading: false };
+    const rerender = renderRerenderable();
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    const otherLocation = document.getElementById('other-client-location') as HTMLInputElement;
+    fireEvent.change(otherLocation, { target: { value: '01' } });
+
+    // A line item change reloads the invoice, still saved at location 00.
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT', version: 'v5' }), isLoading: false };
+    rerender();
+
+    expect(otherLocation).toHaveValue('01');
+    expect(screen.getAllByText('City', { selector: 'dt' })[1].nextElementSibling).toHaveTextContent('Nanaimo');
+  });
+
   it("doesn't show the old location's address when a save moves the other party to another location", async () => {
     let otherLookups = 0;
     h.getClientsByNumber.mockImplementation(async (clientNumber: string) => {

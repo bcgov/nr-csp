@@ -649,20 +649,39 @@ export function InvoicePage() {
     const seeded = seededHeaderRef.current;
     const next = seeded ? keepHeaderEdits(currentHeaderValues, seeded, server) : server;
     applyHeaderValues(next);
-    // A numbered other party's name, city and province come from the client lookup, which runs once per
-    // client and location; the invoice has them blank. Only a party saved by name keeps them on the invoice.
-    // Another location's address isn't reused: it stays blank until that location's lookup lands.
-    if (
-      next.otherClientNum &&
-      otherClient?.clientNumber === next.otherClientNum &&
-      otherClient.clientLocnCode === next.otherClientLocation
-    ) {
-      setOtherClientName(otherClient.clientName ?? '');
-      setOtherClientCity(otherClient.city ?? '');
-      setOtherClientProvState(otherClient.province ?? '');
-    } else if (!seeded || currentHeaderValues.otherClientNum === seeded.otherClientNum) {
+    // A numbered party's name, city and province come from the client lookup, which runs once per saved client
+    // and location; the invoice has them blank. While the form holds an unsaved change of party, what's on
+    // screen stays. Otherwise the saved client shows: from the looked-up row when it is that client at that
+    // location, or blank until it is looked up again (a cleared or switched party that wasn't saved).
+    const isSavedClient = (client: ClientLocationResponse | null, num: string, location: string) =>
+      client?.clientNumber === num && client.clientLocnCode === location;
+    const otherIsSaved =
+      next.otherClientNum === server.otherClientNum && next.otherClientLocation === server.otherClientLocation;
+    if (otherIsSaved && isSavedClient(otherClient, server.otherClientNum, server.otherClientLocation)) {
+      setOtherClientName(otherClient?.clientName ?? '');
+      setOtherClientCity(otherClient?.city ?? '');
+      setOtherClientProvState(otherClient?.province ?? '');
+    } else if (otherIsSaved) {
+      // A party saved by name only keeps the invoice's own address.
       setOtherClientCity(loadedInvoice.otherClientCity ?? '');
       setOtherClientProvState(loadedInvoice.otherClientProvState ?? '');
+      if (server.otherClientNum) {
+        setOtherClientName('');
+        setOtherClient(null);
+        lookedUpClientsRef.current.other = undefined;
+      }
+    }
+    const submitterIsSaved =
+      next.submitterClientNum === server.submitterClientNum && next.submitterLocation === server.submitterLocation;
+    if (
+      submitterIsSaved &&
+      server.submitterClientNum &&
+      !isSavedClient(submittingClient, server.submitterClientNum, server.submitterLocation)
+    ) {
+      setSubmittingClient(null);
+      setSubmittingClientCity('');
+      setSubmittingClientProvState('');
+      lookedUpClientsRef.current.submitter = undefined;
     }
     seededHeaderRef.current = server;
     setLineItems(loadedInvoice.lineItems ?? []);
