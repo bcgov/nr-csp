@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { hasSignOutStarted } from '@/service/oidc-service';
 
-import { isSafeToReload, reloadOnNewRelease, trackUnsavedWork } from './releaseUpdate';
+import { isSafeToReload, precachedByWorker, reloadOnNewRelease, trackUnsavedWork } from './releaseUpdate';
 
 vi.mock('@/service/oidc-service', () => ({
   AUTH_CALLBACK_PATH: '/authCallback',
@@ -22,26 +22,43 @@ const workerContainer = (servedByWorker: boolean) => {
 };
 
 describe('reloadOnNewRelease', () => {
+  const sameBuild = () => Promise.resolve(true);
+  const otherBuild = () => Promise.resolve(false);
+
   it('reloads a page a worker served once a new release takes it over', () => {
     const { container, takeOver } = workerContainer(true);
     const reload = vi.fn();
-    reloadOnNewRelease(container, () => true, reload);
+    reloadOnNewRelease(container, { canReload: () => true, reload, firstWorkerHasThisBuild: sameBuild });
 
     takeOver();
 
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  it('leaves a page from the network alone when the first worker takes it over, then reloads for the next release', () => {
+  it('leaves a page from the network alone when the first worker has its build, then reloads for the next release', async () => {
     const { container, takeOver } = workerContainer(false);
     const reload = vi.fn();
-    reloadOnNewRelease(container, () => true, reload);
+    const firstWorkerHasThisBuild = vi.fn(sameBuild);
+    reloadOnNewRelease(container, { canReload: () => true, reload, firstWorkerHasThisBuild });
 
     takeOver();
+    await vi.waitFor(() => expect(firstWorkerHasThisBuild).toHaveBeenCalled());
+    await Promise.resolve();
     expect(reload).not.toHaveBeenCalled();
 
     takeOver();
     expect(reload).toHaveBeenCalledOnce();
+  });
+
+  // A release can land between the page's HTML and the first worker script.
+  it('reloads a page from the network when the first worker belongs to another build', async () => {
+    const { container, takeOver } = workerContainer(false);
+    const reload = vi.fn();
+    reloadOnNewRelease(container, { canReload: () => true, reload, firstWorkerHasThisBuild: otherBuild });
+
+    takeOver();
+
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
   });
 
   it('waits until a reload would lose nothing', () => {
@@ -49,12 +66,12 @@ describe('reloadOnNewRelease', () => {
     const reload = vi.fn();
     let safe = false;
     let retry: (() => void) | undefined;
-    reloadOnNewRelease(
-      container,
-      () => safe,
+    reloadOnNewRelease(container, {
+      canReload: () => safe,
       reload,
-      (next) => (retry = next),
-    );
+      retryLater: (next) => (retry = next),
+      firstWorkerHasThisBuild: sameBuild,
+    });
 
     takeOver();
     retry?.();
@@ -68,12 +85,40 @@ describe('reloadOnNewRelease', () => {
   it('keeps one wait when another release lands meanwhile', () => {
     const { container, takeOver } = workerContainer(true);
     const retryLater = vi.fn();
-    reloadOnNewRelease(container, () => false, vi.fn(), retryLater);
+    reloadOnNewRelease(container, {
+      canReload: () => false,
+      reload: vi.fn(),
+      retryLater,
+      firstWorkerHasThisBuild: sameBuild,
+    });
 
     takeOver();
     takeOver();
 
     expect(retryLater).toHaveBeenCalledOnce();
+  });
+});
+
+describe('precachedByWorker', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ['holds the script', new Response(''), true],
+    ['lacks the script', undefined, false],
+  ])('answers from the precache when it %s', async (_case, cached, expected) => {
+    const match = vi.fn(() => Promise.resolve(cached));
+    vi.stubGlobal('caches', { match });
+
+    await expect(precachedByWorker('https://csp.test/assets/index-a.js')).resolves.toBe(expected);
+    expect(match).toHaveBeenCalledWith('https://csp.test/assets/index-a.js', { ignoreSearch: true });
+  });
+
+  it("counts a precache it can't read as the same build, so it never reloads on a guess", async () => {
+    vi.stubGlobal('caches', { match: () => Promise.reject(new Error('denied')) });
+
+    await expect(precachedByWorker('https://csp.test/assets/index-a.js')).resolves.toBe(true);
   });
 });
 

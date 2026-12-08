@@ -66,31 +66,53 @@ export const reloadWhenSafe = (
 
 type WorkerContainer = Pick<ServiceWorkerContainer, 'controller' | 'addEventListener'>;
 
+interface ReleaseReloadOptions {
+  canReload: () => boolean;
+  reload: () => void;
+  retryLater?: (retry: () => void) => void;
+  /** Whether the first worker to take over a page that came from the network precached this page's build. */
+  firstWorkerHasThisBuild: () => Promise<boolean>;
+}
+
 export const reloadOnNewRelease = (
   serviceWorker: WorkerContainer,
-  canReload: () => boolean,
-  reload: () => void,
-  retryLater: (retry: () => void) => void = (retry) => window.setTimeout(retry, RELOAD_RETRY_MS),
+  { canReload, reload, retryLater, firstWorkerHasThisBuild }: ReleaseReloadOptions,
 ): void => {
-  // A page no worker served came from the network, so the first worker to take it over runs the same build.
-  let runsWorkerBuild = !serviceWorker.controller;
+  let servedByNetwork = !serviceWorker.controller;
   let reloadPending = false;
-  serviceWorker.addEventListener('controllerchange', () => {
-    if (runsWorkerBuild) {
-      runsWorkerBuild = false;
-      return;
-    }
+  const reloadOnce = () => {
     if (reloadPending) return;
     reloadPending = true;
     reloadWhenSafe(reload, canReload, retryLater);
+  };
+  serviceWorker.addEventListener('controllerchange', () => {
+    if (!servedByNetwork) return reloadOnce();
+    servedByNetwork = false;
+    // Usually the same build, but a release can land between the page's HTML and the first worker script.
+    void firstWorkerHasThisBuild().then((sameBuild) => {
+      if (!sameBuild) reloadOnce();
+    });
   });
 };
 
+/**
+ * Whether the worker's precache holds this script. On a first takeover there is no older precache, so a miss
+ * means the worker belongs to another build. A cache that can't be read counts as the same build.
+ */
+export const precachedByWorker = (scriptUrl: string): Promise<boolean> =>
+  'caches' in window
+    ? caches.match(scriptUrl, { ignoreSearch: true }).then(
+        (cached) => cached !== undefined,
+        () => true,
+      )
+    : Promise.resolve(true);
+
 export const registerReleaseUpdateReload = (): void => {
   if (!('serviceWorker' in navigator)) return;
-  reloadOnNewRelease(
-    navigator.serviceWorker,
-    () => isSafeToReload(),
-    () => window.location.reload(),
-  );
+  reloadOnNewRelease(navigator.serviceWorker, {
+    canReload: () => isSafeToReload(),
+    reload: () => window.location.reload(),
+    // This module's own bundle chunk, which the build's worker precaches with every other asset.
+    firstWorkerHasThisBuild: () => precachedByWorker(import.meta.url),
+  });
 };

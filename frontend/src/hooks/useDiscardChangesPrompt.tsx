@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useBeforeUnload, useBlocker, type BlockerFunction } from 'react-router';
 
 import ConfirmationModal from '@/components/core/ConfirmationModal';
-import { trackUnsavedWork } from '@/config/releaseUpdate';
+import { useHoldReleaseReload } from '@/hooks/useHoldReleaseReload';
 import { hasSignOutStarted } from '@/service/oidc-service';
 
 interface DiscardChangesPromptOptions {
@@ -44,12 +44,7 @@ export function useDiscardChangesPrompt({ hasChanges, isSaving, saveFailed, disc
     else blocker.proceed();
   }, [blocker, isHeldForSave, isSaving, saveFailed]);
 
-  // A reload onto a new release waits while this editor has work to lose.
-  const [editor] = useState(() => Symbol('editor'));
-  useEffect(() => {
-    trackUnsavedWork(editor, hasWorkToLose);
-    return () => trackUnsavedWork(editor, false);
-  }, [editor, hasWorkToLose]);
+  useHoldReleaseReload(hasWorkToLose);
 
   // The browser asks before a refresh or closing the tab, as LEXIS does.
   useBeforeUnload(

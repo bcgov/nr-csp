@@ -615,6 +615,37 @@ describe('InvoicePage — unsaved changes', () => {
     expect(otherCity()).not.toHaveTextContent('Nanaimo');
   });
 
+  it("shows the saved location's address once its lookup lands", async () => {
+    h.getClientsByNumber.mockImplementation(async (clientNumber: string) =>
+      clientNumber === '456'
+        ? [
+            { ...CLIENT, clientNumber, clientName: 'Coastal Mills', clientLocnCode: '00', city: 'Nanaimo' },
+            { ...CLIENT, clientNumber, clientName: 'Coastal Mills', clientLocnCode: '01', city: 'Duncan' },
+          ]
+        : [{ ...CLIENT, clientNumber }],
+    );
+    const otherCity = () => screen.getAllByText('City', { selector: 'dt' })[1].nextElementSibling;
+    const { rerender } = await editAndSave();
+    expect(otherCity()).toHaveTextContent('Nanaimo');
+
+    h.mutations.update.isPending = false;
+    h.invoiceQuery = {
+      data: makeInvoice({ invStatus: 'DFT', fobCode: 'NEW FOB', otherClientLocation: '01', version: 'v5' }),
+      isLoading: false,
+    };
+    rerender();
+
+    await vi.waitFor(() => expect(otherCity()).toHaveTextContent('Duncan'));
+    expect(screen.getByRole('combobox', { name: /Other party name/ })).toHaveValue('Coastal Mills');
+    // A later reload keeps the saved location's address.
+    h.invoiceQuery = {
+      data: makeInvoice({ invStatus: 'DFT', fobCode: 'NEW FOB', otherClientLocation: '01', version: 'v6' }),
+      isLoading: false,
+    };
+    rerender();
+    expect(otherCity()).toHaveTextContent('Duncan');
+  });
+
   // Another location would move the whole submission to it on the next save.
   it('keeps the stored location when the client lookup has no row for it', async () => {
     h.getClientsByNumber.mockImplementation(async (clientNumber: string) => [
