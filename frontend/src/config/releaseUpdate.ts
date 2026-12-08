@@ -1,20 +1,25 @@
 import axios, { type AxiosInstance, type InternalAxiosRequestConfig } from 'axios';
 
-import { AUTH_CALLBACK_PATH, hasSignOutStarted } from '@/service/oidc-service';
+import { claimReload } from '@/config/reloadCooldown';
+import { AUTH_CALLBACK_PATH, hasSignOutStarted, isRenewingToken } from '@/service/oidc-service';
 
 // After a deploy, the new service worker takes over open tabs (skipWaiting, clientsClaim), but each tab keeps
 // running the build it loaded, so the first load after a deploy showed the previous release until a second
-// load. A tab is reloaded onto the new build once a reload would lose nothing: no unsaved edits, no write
-// in flight, not mid sign-in or sign-out. Stale-chunk recovery waits for the same moment.
+// load. A tab moves onto the new build at the next moment the user isn't watching the page (a change of page,
+// or the tab going to the background), once a reload would lose nothing, and at most once a minute.
+const RELEASE_RELOAD_KEY = 'csp:release-reload-at';
 const RELOAD_RETRY_MS = 1_000;
+// Longer than the API client's 60 s timeout: a write still counted after this never settled (it failed with an
+// error that carried no config), so it no longer holds a reload.
+const WRITE_STUCK_MS = 90_000;
 
-const editorsWithUnsavedWork = new Set<symbol>();
-const writesInFlight = new Set<InternalAxiosRequestConfig>();
+const screensWithUnsavedWork = new Set<symbol>();
+const writesInFlight = new Map<InternalAxiosRequestConfig, number>();
 
-/** An editor reports whether it holds changes, or a save, that a reload would lose. */
-export const trackUnsavedWork = (editor: symbol, hasUnsavedWork: boolean): void => {
-  if (hasUnsavedWork) editorsWithUnsavedWork.add(editor);
-  else editorsWithUnsavedWork.delete(editor);
+/** A screen reports whether it holds changes, a save or a staged upload that a reload would lose. */
+export const trackUnsavedWork = (screen: symbol, hasUnsavedWork: boolean): void => {
+  if (hasUnsavedWork) screensWithUnsavedWork.add(screen);
+  else screensWithUnsavedWork.delete(screen);
 };
 
 const isWrite = (config: InternalAxiosRequestConfig) =>
@@ -32,7 +37,7 @@ export const settleWrite = (config: InternalAxiosRequestConfig | undefined): voi
  */
 export const trackWritesInFlight = (client: AxiosInstance): void => {
   client.interceptors.request.use((config) => {
-    if (isWrite(config)) writesInFlight.add(config);
+    if (isWrite(config)) writesInFlight.set(config, Date.now());
     return config;
   });
   client.interceptors.response.use(
@@ -48,9 +53,18 @@ export const trackWritesInFlight = (client: AxiosInstance): void => {
   );
 };
 
-export const isSafeToReload = (pathname = window.location.pathname): boolean =>
-  editorsWithUnsavedWork.size === 0 &&
-  writesInFlight.size === 0 &&
+const hasWriteInFlight = (now: number) => {
+  for (const [config, startedAt] of writesInFlight) {
+    if (now - startedAt < WRITE_STUCK_MS) return true;
+    writesInFlight.delete(config);
+  }
+  return false;
+};
+
+export const isSafeToReload = (pathname = window.location.pathname, now = Date.now()): boolean =>
+  screensWithUnsavedWork.size === 0 &&
+  !hasWriteInFlight(now) &&
+  !isRenewingToken() &&
   pathname !== AUTH_CALLBACK_PATH &&
   !hasSignOutStarted();
 
@@ -66,38 +80,52 @@ export const reloadWhenSafe = (
 
 type WorkerContainer = Pick<ServiceWorkerContainer, 'controller' | 'addEventListener'>;
 
-interface ReleaseReloadOptions {
-  canReload: () => boolean;
-  reload: () => void;
-  retryLater?: (retry: () => void) => void;
-  /** Whether the first worker to take over a page that came from the network precached this page's build. */
-  firstWorkerHasThisBuild: () => Promise<boolean>;
-}
-
-export const reloadOnNewRelease = (
+/** Calls `onNewRelease` when a worker of another build takes over this tab. */
+export const watchForNewRelease = (
   serviceWorker: WorkerContainer,
-  { canReload, reload, retryLater, firstWorkerHasThisBuild }: ReleaseReloadOptions,
+  onNewRelease: () => void,
+  /** Whether the first worker to take over a page that came from the network precached this page's build. */
+  firstWorkerHasThisBuild: () => Promise<boolean>,
 ): void => {
   let servedByNetwork = !serviceWorker.controller;
-  let reloadPending = false;
-  const reloadOnce = () => {
-    if (reloadPending) return;
-    reloadPending = true;
-    reloadWhenSafe(reload, canReload, retryLater);
-  };
   serviceWorker.addEventListener('controllerchange', () => {
-    if (!servedByNetwork) return reloadOnce();
+    if (!servedByNetwork) return onNewRelease();
     servedByNetwork = false;
     // Usually the same build, but a release can land between the page's HTML and the first worker script.
     void firstWorkerHasThisBuild().then((sameBuild) => {
-      if (!sameBuild) reloadOnce();
+      if (!sameBuild) onNewRelease();
     });
   });
 };
 
+interface ReleaseReloadDeps {
+  canReload: () => boolean;
+  /** Claims this minute's release reload; false once one has run, which stops a rollout bouncing the tab. */
+  claimReload: () => boolean;
+  reload: () => void;
+}
+
+/** Moves the tab onto a new release at a moment the user isn't watching the page. */
+export const createReleaseReload = ({ canReload, claimReload: claim, reload }: ReleaseReloadDeps) => {
+  let releaseWaiting = false;
+  const unseenMoment = () => {
+    if (releaseWaiting && canReload() && claim()) {
+      releaseWaiting = false;
+      reload();
+    }
+  };
+  return {
+    newRelease: () => {
+      releaseWaiting = true;
+    },
+    unseenMoment,
+  };
+};
+
 /**
- * Whether the worker's precache holds this script. On a first takeover there is no older precache, so a miss
- * means the worker belongs to another build. A cache that can't be read counts as the same build.
+ * Whether the worker's precache holds this script. A miss means the worker belongs to another build. A hit can
+ * be stale only while an older precache is still being cleaned up (after a hard reload), so at worst the tab
+ * stays on its build. A cache that can't be read counts as the same build.
  */
 export const precachedByWorker = (scriptUrl: string): Promise<boolean> =>
   'caches' in window
@@ -107,12 +135,30 @@ export const precachedByWorker = (scriptUrl: string): Promise<boolean> =>
       )
     : Promise.resolve(true);
 
+let atUnseenMoment: () => void = () => {};
+
+/** The router reports a change of page, a moment the user expects the page to load. */
+export const pageChanged = (): void => atUnseenMoment();
+
 export const registerReleaseUpdateReload = (): void => {
   if (!('serviceWorker' in navigator)) return;
-  reloadOnNewRelease(navigator.serviceWorker, {
+  const releaseReload = createReleaseReload({
     canReload: () => isSafeToReload(),
+    claimReload: () => claimReload(RELEASE_RELOAD_KEY, () => window.sessionStorage),
     reload: () => window.location.reload(),
-    // This module's own bundle chunk, which the build's worker precaches with every other asset.
-    firstWorkerHasThisBuild: () => precachedByWorker(import.meta.url),
   });
+  const tabHidden = () => document.visibilityState === 'hidden';
+  atUnseenMoment = releaseReload.unseenMoment;
+  document.addEventListener('visibilitychange', () => {
+    if (tabHidden()) releaseReload.unseenMoment();
+  });
+  watchForNewRelease(
+    navigator.serviceWorker,
+    () => {
+      releaseReload.newRelease();
+      if (tabHidden()) releaseReload.unseenMoment();
+    },
+    // This module's own bundle chunk, which the build's worker precaches with every other asset.
+    () => precachedByWorker(import.meta.url),
+  );
 };

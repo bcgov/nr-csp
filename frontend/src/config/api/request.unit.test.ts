@@ -15,6 +15,7 @@ vi.mock('@/service/oidc-service', async (importOriginal) => ({
   AUTH_CALLBACK_PATH: '/authCallback',
   getOidcUser: vi.fn(),
   hasSignOutStarted: () => false,
+  isRenewingToken: () => false,
   isSessionEnded: (await importOriginal<typeof OidcService>()).isSessionEnded,
 }));
 vi.mock('@/env', () => ({ env: { mockUser: false } }));
@@ -251,6 +252,31 @@ describe('apiClient writes in flight', () => {
       apiClient.post('/probe', {}, { adapter: network.adapter, signal: cancelled.signal }),
     ).rejects.toThrow();
     expect(network.adapter).not.toHaveBeenCalled();
+    expect(isSafeToReload('/inbox')).toBe(true);
+  });
+});
+
+// A write that fails before sending with an error carrying no config is never settled; it must not hold reloads
+// for the rest of the tab's life.
+describe('apiClient write that never settles', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('stops holding a reload once it is older than the client timeout allows', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-07T12:00:00Z'));
+    mockGetOidcUser.mockResolvedValue(null);
+    const brokenBody = () => {
+      throw new Error('body could not be serialised');
+    };
+
+    await expect(apiClient.post('/probe', {}, { transformRequest: [brokenBody] })).rejects.toThrow(
+      'body could not be serialised',
+    );
+    expect(isSafeToReload('/inbox')).toBe(false);
+
+    vi.setSystemTime(new Date('2026-12-07T12:01:31Z'));
     expect(isSafeToReload('/inbox')).toBe(true);
   });
 });

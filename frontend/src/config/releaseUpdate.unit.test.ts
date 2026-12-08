@@ -1,12 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { hasSignOutStarted } from '@/service/oidc-service';
+import { hasSignOutStarted, isRenewingToken } from '@/service/oidc-service';
 
-import { isSafeToReload, precachedByWorker, reloadOnNewRelease, trackUnsavedWork } from './releaseUpdate';
+import {
+  createReleaseReload,
+  isSafeToReload,
+  precachedByWorker,
+  trackUnsavedWork,
+  watchForNewRelease,
+} from './releaseUpdate';
 
 vi.mock('@/service/oidc-service', () => ({
   AUTH_CALLBACK_PATH: '/authCallback',
   hasSignOutStarted: vi.fn(() => false),
+  isRenewingToken: vi.fn(() => false),
 }));
 
 type WorkerContainer = Pick<ServiceWorkerContainer, 'controller' | 'addEventListener'>;
@@ -21,81 +28,97 @@ const workerContainer = (servedByWorker: boolean) => {
   return { container, takeOver: () => events.dispatchEvent(new Event('controllerchange')) };
 };
 
-describe('reloadOnNewRelease', () => {
+describe('watchForNewRelease', () => {
   const sameBuild = () => Promise.resolve(true);
   const otherBuild = () => Promise.resolve(false);
 
-  it('reloads a page a worker served once a new release takes it over', () => {
+  it('reports a new release taking over a page a worker served', () => {
     const { container, takeOver } = workerContainer(true);
-    const reload = vi.fn();
-    reloadOnNewRelease(container, { canReload: () => true, reload, firstWorkerHasThisBuild: sameBuild });
+    const onNewRelease = vi.fn();
+    watchForNewRelease(container, onNewRelease, sameBuild);
 
     takeOver();
 
-    expect(reload).toHaveBeenCalledOnce();
+    expect(onNewRelease).toHaveBeenCalledOnce();
   });
 
-  it('leaves a page from the network alone when the first worker has its build, then reloads for the next release', async () => {
+  it('ignores the first worker taking over a page from the network when it has its build, then reports the next release', async () => {
     const { container, takeOver } = workerContainer(false);
-    const reload = vi.fn();
+    const onNewRelease = vi.fn();
     const firstWorkerHasThisBuild = vi.fn(sameBuild);
-    reloadOnNewRelease(container, { canReload: () => true, reload, firstWorkerHasThisBuild });
+    watchForNewRelease(container, onNewRelease, firstWorkerHasThisBuild);
 
     takeOver();
     await vi.waitFor(() => expect(firstWorkerHasThisBuild).toHaveBeenCalled());
     await Promise.resolve();
-    expect(reload).not.toHaveBeenCalled();
+    expect(onNewRelease).not.toHaveBeenCalled();
 
     takeOver();
-    expect(reload).toHaveBeenCalledOnce();
+    expect(onNewRelease).toHaveBeenCalledOnce();
   });
 
   // A release can land between the page's HTML and the first worker script.
-  it('reloads a page from the network when the first worker belongs to another build', async () => {
+  it('reports a release when the first worker taking over a page from the network belongs to another build', async () => {
     const { container, takeOver } = workerContainer(false);
-    const reload = vi.fn();
-    reloadOnNewRelease(container, { canReload: () => true, reload, firstWorkerHasThisBuild: otherBuild });
+    const onNewRelease = vi.fn();
+    watchForNewRelease(container, onNewRelease, otherBuild);
 
     takeOver();
 
-    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(onNewRelease).toHaveBeenCalledOnce());
   });
+});
 
-  it('waits until a reload would lose nothing', () => {
-    const { container, takeOver } = workerContainer(true);
+describe('createReleaseReload', () => {
+  const releaseReload = (over: Partial<Parameters<typeof createReleaseReload>[0]> = {}) => {
     const reload = vi.fn();
-    let safe = false;
-    let retry: (() => void) | undefined;
-    reloadOnNewRelease(container, {
-      canReload: () => safe,
-      reload,
-      retryLater: (next) => (retry = next),
-      firstWorkerHasThisBuild: sameBuild,
-    });
+    return { reload, ...createReleaseReload({ canReload: () => true, claimReload: () => true, reload, ...over }) };
+  };
 
-    takeOver();
-    retry?.();
+  // A reload while the user works would drop report criteria, search filters and a save's warnings.
+  it('waits for a moment the user is not watching the page', () => {
+    const { reload, newRelease, unseenMoment } = releaseReload();
+
+    newRelease();
     expect(reload).not.toHaveBeenCalled();
 
-    safe = true;
-    retry?.();
+    unseenMoment();
+    expect(reload).toHaveBeenCalledOnce();
+    unseenMoment();
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  it('keeps one wait when another release lands meanwhile', () => {
-    const { container, takeOver } = workerContainer(true);
-    const retryLater = vi.fn();
-    reloadOnNewRelease(container, {
-      canReload: () => false,
-      reload: vi.fn(),
-      retryLater,
-      firstWorkerHasThisBuild: sameBuild,
-    });
+  it('does nothing at an unseen moment with no release waiting', () => {
+    const { reload, unseenMoment } = releaseReload();
+    unseenMoment();
+    expect(reload).not.toHaveBeenCalled();
+  });
 
-    takeOver();
-    takeOver();
+  it('keeps the release waiting past an unseen moment when a reload would lose work', () => {
+    let safe = false;
+    const { reload, newRelease, unseenMoment } = releaseReload({ canReload: () => safe });
+    newRelease();
 
-    expect(retryLater).toHaveBeenCalledOnce();
+    unseenMoment();
+    expect(reload).not.toHaveBeenCalled();
+
+    safe = true;
+    unseenMoment();
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  // During a rollout old and new pods both answer, so the worker can flip back and forth.
+  it('reloads for releases at most as often as the cooldown allows', () => {
+    let slotFree = false;
+    const { reload, newRelease, unseenMoment } = releaseReload({ claimReload: () => slotFree });
+    newRelease();
+
+    unseenMoment();
+    expect(reload).not.toHaveBeenCalled();
+
+    slotFree = true;
+    unseenMoment();
+    expect(reload).toHaveBeenCalledOnce();
   });
 });
 
@@ -125,6 +148,7 @@ describe('precachedByWorker', () => {
 describe('isSafeToReload', () => {
   afterEach(() => {
     vi.mocked(hasSignOutStarted).mockReturnValue(false);
+    vi.mocked(isRenewingToken).mockReturnValue(false);
   });
 
   it('is safe with nothing to lose', () => {
@@ -147,6 +171,12 @@ describe('isSafeToReload', () => {
 
   it('waits while sign-out runs', () => {
     vi.mocked(hasSignOutStarted).mockReturnValue(true);
+    expect(isSafeToReload('/inbox')).toBe(false);
+  });
+
+  // A rotating refresh token could be lost if the tab reloaded before the renewed one is stored.
+  it('waits while a token renewal runs', () => {
+    vi.mocked(isRenewingToken).mockReturnValue(true);
     expect(isSafeToReload('/inbox')).toBe(false);
   });
 });

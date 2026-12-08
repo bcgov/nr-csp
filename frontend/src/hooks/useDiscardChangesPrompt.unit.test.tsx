@@ -11,6 +11,7 @@ import { useDiscardChangesPrompt } from './useDiscardChangesPrompt';
 vi.mock('@/service/oidc-service', () => ({
   AUTH_CALLBACK_PATH: '/authCallback',
   hasSignOutStarted: vi.fn(() => false),
+  isRenewingToken: () => false,
 }));
 
 function Editor() {
