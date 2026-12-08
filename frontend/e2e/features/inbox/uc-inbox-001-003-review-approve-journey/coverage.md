@@ -57,7 +57,7 @@ and its row data is correct. Neither is redundant; the S01 row below cites both.
 | Approver must not be the invoice entrant | S01 `:24` ("entered by a different user than me") | `validateForChangeStatus` → `invoice.entry.user.cannot.approve.it.error` | `journey` `@S01 @p0` *complies* (borrows a legacy-entered invoice); the negative arm is unauthored | partially covered | **Coverage gap #1** |
 | Approve button becomes disabled | S01 `:30` | button is replaced, not disabled | `journey` `@S01 @p0` | covered, re-grounded | Spec gap #2 |
 | Unapprove becomes enabled | S01 `:31` | `canUnapprove` once status is APP | `journey` `@S01 @p0` | covered | — |
-| Success message `The Invoice has been Approved successfully.` | S01 `:32` | toast `Invoice '<number>' approved.` | `journey` `@S01 @p0` | covered, re-grounded | Spec gap #4 |
+| Success message `The Invoice has been Approved successfully.` | S01 `:32` | banner `Invoice '<number>' approved.` | `journey` `@S01 @p0` | covered, re-grounded | Spec gap #4 |
 | Invoice leaves the active review queue | UC-INBOX-003 title/intent | `applySubmissionStatusOnStatusChange` | `journey` `@S01 @p0` (asserts the submission does **not** move while PRO invoices remain) | covered, re-grounded | Spec gap #5 |
 | Reviewer comment must be unmodified before approving | S01 `:26` | no such rule on APPROVE (`isReviewerCommentUpdate` targets DELETE/REJ/UNA/CAN) | — | not-applicable | Spec gap #6 |
 | All line-item price conversion factors exist | S01 `:25` | `PriceConversionService` runs on SUBMIT, not on approve | — | not-applicable | Spec gap #6 |

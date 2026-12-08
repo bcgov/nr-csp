@@ -6,7 +6,6 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 
 import * as service from '@/services/flatPriceConversion.service';
 import * as lookup from '@/services/lookup.service';
-import { NotificationContext } from '@/context/notification/NotificationContext';
 import PageTitleProvider from '@/context/pageTitle/PageTitleProvider';
 import { openOrDownloadPdf } from '@/utils/reportDelivery';
 import { FlatPriceConversionPage } from './index';
@@ -91,11 +90,7 @@ const renderPage = () => {
   render(
     <QueryClientProvider client={qc}>
       <PageTitleProvider>
-        <NotificationContext.Provider
-          value={{ notifications: [], addNotification: vi.fn(), removeNotification: vi.fn() }}
-        >
-          <RouterProvider router={router} />
-        </NotificationContext.Provider>
+        <RouterProvider router={router} />
       </PageTitleProvider>
     </QueryClientProvider>,
   );
@@ -334,7 +329,8 @@ describe('FlatPriceConversionPage', () => {
     await waitFor(() => expect(blockerState(router)).toBe('unblocked'));
     expect(router.state.location.pathname).toBe('/flat-price-conversion');
     expect(screen.getByRole('heading', { name: /^edit flat price conversion$/i })).toBeInTheDocument();
-    expect(screen.getByText('Request failed with status code 409')).toBeInTheDocument();
+    // Technical error text is replaced with the generic message, as in LEXIS.
+    expect(screen.getByText('Something went wrong. Please try again. If the problem persists, contact your administrator.')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
     expect(screen.queryByText('Inbox page')).not.toBeInTheDocument();
   });

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -20,7 +20,6 @@ const h = vi.hoisted(() => {
     variables: undefined as unknown,
   });
   return {
-    addNotification: vi.fn(),
     navigate: vi.fn(),
     setPageTitle: vi.fn(),
     locationState: null as unknown,
@@ -76,10 +75,6 @@ vi.mock('react-router', () => ({
       {children}
     </a>
   ),
-}));
-
-vi.mock('@/context/notification/useNotification', () => ({
-  useNotification: () => ({ addNotification: h.addNotification }),
 }));
 
 vi.mock('@/context/auth/usePermission', () => ({
@@ -266,6 +261,18 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 // Warning / error message relabelling ("Line #<id>" → "Group G Line L")
 // ---------------------------------------------------------------------------
+/** The latest action result, which shows as a banner on the page (as in LEXIS), not a toast. */
+const expectResult = (kind: 'success' | 'error' | 'info', title: string, message?: string) => {
+  const banner = screen.getByText(title).closest('.cds--inline-notification');
+  expect(banner).toHaveClass(`cds--inline-notification--${kind}`);
+  if (message !== undefined) expect(banner).toHaveTextContent(message);
+  return banner;
+};
+
+/** A line items result shows in the Line items card, beside the controls that made it. */
+const expectLineItemsResult = (kind: 'success' | 'error' | 'info', title: string) =>
+  expect(expectResult(kind, title)?.closest('#invoice-line-items')).not.toBeNull();
+
 describe('InvoicePage — message relabelling', () => {
   it('rewrites "Line #<id>" warnings into "Group G Line L - <message>"', async () => {
     await renderLoaded({
@@ -375,7 +382,7 @@ describe('InvoicePage — header field handlers', () => {
 // Save / create success + error handling
 // ---------------------------------------------------------------------------
 describe('InvoicePage — save & create flows', () => {
-  it('Save success shows a toast and renders returned warnings', async () => {
+  it('Save success shows the result and renders returned warnings', async () => {
     h.mutations.update.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onSuccess?.(
         makeInvoice({ warnings: [{ messageKey: 'w', message: 'Post-save warning', type: 'WARNING', args: null }] }),
@@ -383,7 +390,7 @@ describe('InvoicePage — save & create flows', () => {
     });
     await renderLoaded({ invStatus: 'DFT' });
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(h.addNotification).toHaveBeenCalledWith(expect.objectContaining({ title: "Invoice 'INV-001' saved." }));
+    expectResult('success', "Invoice 'INV-001' saved.");
     expect(screen.getByText('Post-save warning')).toBeInTheDocument();
   });
 
@@ -413,9 +420,7 @@ describe('InvoicePage — save & create flows', () => {
       await userEvent.click(screen.getByRole('button', { name: button }));
     }
 
-    expect(h.addNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'success', title: expect.stringContaining('INV-001') }),
-    );
+    expect(screen.getByText(/Invoice 'INV-001' (saved|created)\./)).toBeInTheDocument();
   });
 
   it('Save failure with validation errors puts unmapped ones in the page banner', async () => {
@@ -428,20 +433,17 @@ describe('InvoicePage — save & create flows', () => {
     await renderLoaded({ invStatus: 'DFT' });
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(screen.getByText('Business rule broken')).toBeInTheDocument();
-    expect(h.addNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'error', title: 'Failed to save invoice.', subtitle: undefined }),
-    );
+    expectResult('error', 'Failed to save invoice.');
+    expect(screen.queryByText('An error occurred.')).not.toBeInTheDocument();
   });
 
-  it('Save failure without validation errors surfaces the API message in the toast', async () => {
+  it('Save failure without validation errors shows the API message in the result', async () => {
     h.mutations.update.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onError?.(new Error('500'));
     });
     await renderLoaded({ invStatus: 'DFT' });
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(h.addNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'error', title: 'Failed to save invoice.', subtitle: 'An error occurred.' }),
-    );
+    expectResult('error', 'Failed to save invoice.', 'An error occurred.');
   });
 
   it('Save on a NEW (id-less) invoice runs create and navigates to the new id', async () => {
@@ -457,7 +459,7 @@ describe('InvoicePage — save & create flows', () => {
     await waitFor(() => expect(save).toBeEnabled(), { timeout: 5000 });
     await userEvent.click(save);
     expect(h.mutations.create.mutate).toHaveBeenCalled();
-    expect(h.addNotification).toHaveBeenCalledWith(expect.objectContaining({ title: "Invoice 'INV-001' created." }));
+    expectResult('success', "Invoice 'INV-001' created.");
     expect(h.navigate).toHaveBeenCalledWith('/invoice/5', expect.objectContaining({ replace: true }));
   });
 
@@ -571,12 +573,13 @@ describe('InvoicePage — save & create flows', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(screen.getByText('Post-save warning')).toBeInTheDocument();
 
-    await userEvent.click(screen.getAllByRole('button', { name: /close/i })[0]);
+    const warning = screen.getByText('Post-save warning').closest<HTMLElement>('.cds--inline-notification')!;
+    await userEvent.click(within(warning).getByRole('button', { name: /close/i }));
 
     expect(screen.queryByText('Post-save warning')).not.toBeInTheDocument();
   });
 
-  it('create failure shows the create-specific error toast', async () => {
+  it('create failure shows the create-specific error', async () => {
     h.params.id = undefined;
     h.invoiceQuery = { data: makeInvoice(), isLoading: false };
     h.mutations.create.mutate.mockImplementation((_body: unknown, opts: MutationOpts) => {
@@ -586,9 +589,7 @@ describe('InvoicePage — save & create flows', () => {
     const save = screen.getByRole('button', { name: 'Save' });
     await waitFor(() => expect(save).toBeEnabled(), { timeout: 5000 });
     await userEvent.click(save);
-    expect(h.addNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'error', title: 'Failed to create invoice.' }),
-    );
+    expectResult('error', 'Failed to create invoice.');
   });
 });
 
@@ -596,24 +597,22 @@ describe('InvoicePage — save & create flows', () => {
 // Submit / status change / duplicate / delete result handling
 // ---------------------------------------------------------------------------
 describe('InvoicePage — submit, status change, duplicate & delete results', () => {
-  it('Submit success shows the submitted toast', async () => {
+  it('Submit success shows the submitted result', async () => {
     h.mutations.submit.mutate.mockImplementation((_id: unknown, opts: MutationOpts) => {
       opts.onSuccess?.(makeInvoice());
     });
     await renderLoaded({ invStatus: 'DFT' });
     await userEvent.click(screen.getByRole('button', { name: 'Submit' }));
-    expect(h.addNotification).toHaveBeenCalledWith(expect.objectContaining({ title: "Invoice 'INV-001' submitted." }));
+    expectResult('success', "Invoice 'INV-001' submitted.");
   });
 
-  it('Submit failure shows the submit error toast', async () => {
+  it('Submit failure shows the submit error', async () => {
     h.mutations.submit.mutate.mockImplementation((_id: unknown, opts: MutationOpts) => {
       opts.onError?.(new Error('boom'));
     });
     await renderLoaded({ invStatus: 'DFT' });
     await userEvent.click(screen.getByRole('button', { name: 'Submit' }));
-    expect(h.addNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'error', title: 'Failed to submit invoice.' }),
-    );
+    expectResult('error', 'Failed to submit invoice.');
   });
 
   it.each([
@@ -621,7 +620,7 @@ describe('InvoicePage — submit, status change, duplicate & delete results', ()
     ['Reject', 'PRO', true, "Invoice 'INV-001' rejected."],
     ['Cancel', 'PRO', true, "Invoice 'INV-001' cancelled."],
     ['Unapprove', 'APP', true, "Invoice 'INV-001' unapproved."],
-  ])('%s success shows the verb-specific toast', async (button, status, needsComment, expectedTitle) => {
+  ])('%s success shows the verb-specific result', async (button, status, needsComment, expectedTitle) => {
     h.mutations.changeStatus.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onSuccess?.(makeInvoice());
     });
@@ -630,7 +629,7 @@ describe('InvoicePage — submit, status change, duplicate & delete results', ()
       fireEvent.change(screen.getByLabelText('Reviewer comment'), { target: { value: 'Because.' } });
     }
     await userEvent.click(screen.getByRole('button', { name: button }));
-    expect(h.addNotification).toHaveBeenCalledWith(expect.objectContaining({ title: expectedTitle }));
+    expectResult('success', expectedTitle);
   });
 
   // Mapped errors go to the page banner while the header is locked, because Carbon renders nothing
@@ -666,15 +665,13 @@ describe('InvoicePage — submit, status change, duplicate & delete results', ()
     expect(screen.getByText('For unapproving an invoice, reviewer comment is required.')).toBeInTheDocument();
   });
 
-  it('status change failure shows the status error toast', async () => {
+  it('status change failure shows the status error', async () => {
     h.mutations.changeStatus.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onError?.(new Error('boom'));
     });
     await renderLoaded({ invStatus: 'PRO' });
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
-    expect(h.addNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'error', title: 'Failed to change invoice status.' }),
-    );
+    expectResult('error', 'Failed to change invoice status.');
   });
 
   it('Duplicate success navigates to the duplicated invoice', async () => {
@@ -683,19 +680,88 @@ describe('InvoicePage — submit, status change, duplicate & delete results', ()
     });
     await renderLoaded({ invStatus: 'DFT' });
     await userEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
-    expect(h.addNotification).toHaveBeenCalledWith(expect.objectContaining({ title: "Invoice 'INV-002' duplicated." }));
+    expectResult('success', "Invoice 'INV-002' duplicated.");
     expect(h.navigate).toHaveBeenCalledWith('/invoice/9', { replace: false });
   });
 
-  it('Duplicate failure shows the duplicate error toast', async () => {
+  // As LEXIS hands a creation notice to the new record, the result moves with the page to the copy.
+  it('keeps the duplicate result on the copy, and drops it on the next invoice', async () => {
+    h.mutations.duplicate.mutate.mockImplementation((_id: unknown, opts: MutationOpts) => {
+      opts.onSuccess?.(makeInvoice({ invID: 9, invNumber: 'INV-002' }));
+    });
+    const { rerender } = await renderLoaded({ invStatus: 'DFT' });
+    await userEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
+    const tree = () => (
+      <QueryClientProvider client={new QueryClient()}>
+        <InvoicePage />
+      </QueryClientProvider>
+    );
+
+    h.params.id = '9';
+    h.invoiceQuery = { data: makeInvoice({ invID: 9, invNumber: 'INV-002' }), isLoading: false };
+    rerender(tree());
+    expectResult('success', "Invoice 'INV-002' duplicated.");
+
+    h.params.id = '1';
+    h.invoiceQuery = { data: makeInvoice(), isLoading: false };
+    rerender(tree());
+    expect(screen.queryByText("Invoice 'INV-002' duplicated.")).not.toBeInTheDocument();
+  });
+
+  it('keeps the delete result on the new-invoice screen the page moves to', async () => {
+    h.mutations.del.mutate.mockImplementation((_id: unknown, opts: MutationOpts) => {
+      opts.onSuccess?.(undefined);
+    });
+    const { rerender } = await renderLoaded({ invStatus: 'DFT', submissionNumber: null });
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /delete/i }));
+
+    h.params.id = undefined;
+    h.invoiceQuery = { data: undefined, isLoading: false };
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <InvoicePage />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole('heading', { name: 'Create invoice' })).toBeInTheDocument();
+    expectResult('success', 'Invoice deleted.');
+  });
+
+  it('an invoice delete sends the version its dialog opened at, even after a background refetch', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => (
+      <QueryClientProvider client={qc}>
+        <InvoicePage />
+      </QueryClientProvider>
+    );
+    h.params.id = '1';
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT', submissionNumber: null }), isLoading: false };
+    const { rerender } = render(tree());
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = await screen.findByRole('dialog');
+
+    // Another user's change arrives while the dialog is open: the delete must meet a version conflict.
+    h.invoiceQuery = {
+      data: makeInvoice({ invStatus: 'DFT', submissionNumber: null, version: 'v5' }),
+      isLoading: false,
+    };
+    rerender(tree());
+    await userEvent.click(within(dialog).getByRole('button', { name: /delete/i }));
+
+    expect(h.mutations.del.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 1, expectedVersion: 'v4' }),
+      expect.anything(),
+    );
+  });
+
+  it('Duplicate failure shows the duplicate error', async () => {
     h.mutations.duplicate.mutate.mockImplementation((_id: unknown, opts: MutationOpts) => {
       opts.onError?.(new Error('boom'));
     });
     await renderLoaded({ invStatus: 'DFT' });
     await userEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
-    expect(h.addNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'error', title: 'Failed to duplicate invoice.' }),
-    );
+    expectResult('error', 'Failed to duplicate invoice.');
   });
 
   it('Delete success navigates back to the new-invoice screen', async () => {
@@ -706,11 +772,12 @@ describe('InvoicePage — submit, status change, duplicate & delete results', ()
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: /delete/i }));
-    expect(h.addNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Invoice deleted.' }));
+    expectResult('success', 'Invoice deleted.');
     expect(h.navigate).toHaveBeenCalledWith('/invoice', { replace: true });
   });
 
-  it('Delete failure closes the modal and shows the delete error toast', async () => {
+  // As in LEXIS, a failed delete explains itself in the dialog, which stays open.
+  it('Delete failure keeps the dialog open with the error in it', async () => {
     h.mutations.del.mutate.mockImplementation((_id: unknown, opts: MutationOpts) => {
       opts.onError?.(new Error('boom'));
     });
@@ -718,9 +785,9 @@ describe('InvoicePage — submit, status change, duplicate & delete results', ()
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: /delete/i }));
-    expect(h.addNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'error', title: 'Failed to delete invoice.' }),
-    );
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Failed to delete invoice.');
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('An error occurred.');
+    expect(screen.getByRole('dialog')).toBe(dialog);
   });
 });
 
@@ -789,7 +856,7 @@ describe('InvoicePage — line item edit & delete', () => {
     expect(leavingTo('/search')).toBe(true);
   });
 
-  it('saving a line fires the update-line mutation, closes the panel and shows a toast', async () => {
+  it('saving a line fires the update-line mutation, closes the panel and shows the result', async () => {
     h.mutations.updateLine.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onSuccess?.(makeInvoice({ lineItems: [{ ...LINE_ITEM, price: 123 }] }));
     });
@@ -806,7 +873,7 @@ describe('InvoicePage — line item edit & delete', () => {
       }),
       expect.anything(),
     );
-    expect(h.addNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Line item updated.' }));
+    expectLineItemsResult('success', 'Line item updated.');
     expect(panelElement()).toBeNull();
   });
 
@@ -921,7 +988,7 @@ describe('InvoicePage — line item edit & delete', () => {
     await userEvent.click(editor.getByRole('button', { name: 'Save line item' }));
     expect(editor.getByText('Failed to update line item.')).toBeInTheDocument();
     expect(editor.getByText('An error occurred.')).toBeInTheDocument();
-    expect(h.addNotification).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'error' }));
+    expect(document.querySelector('.invoice-page > .app-notification-container')).toBeNull();
   });
 
   it('a line validation message that fits no field shows in the panel, naming the line', async () => {
@@ -950,7 +1017,7 @@ describe('InvoicePage — line item edit & delete', () => {
       expect.objectContaining({ invoiceId: 1, lineId: 1, expectedVersion: 'v4' }),
       expect.anything(),
     );
-    expect(h.addNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Line item deleted.' }));
+    expectLineItemsResult('success', 'Line item deleted.');
   });
 
   it('a line delete sends the version its dialog opened at, even after a background refetch', async () => {
@@ -978,7 +1045,7 @@ describe('InvoicePage — line item edit & delete', () => {
     );
   });
 
-  it('line delete failure shows the delete-line error toast', async () => {
+  it('line delete failure shows the error in the dialog', async () => {
     h.mutations.delLine.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onError?.(new Error('boom'));
     });
@@ -986,9 +1053,7 @@ describe('InvoicePage — line item edit & delete', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Delete group 1 line 1' }));
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
-    expect(h.addNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'error', title: 'Failed to delete line item.' }),
-    );
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Failed to delete line item.');
   });
 });
 
@@ -1091,7 +1156,7 @@ describe('InvoicePage — group edit & delete', () => {
   });
 
   // One request for the whole group, so the backend saves every line or none.
-  it('saving the group sends every line in one request and shows a toast', async () => {
+  it('saving the group sends every line in one request and shows the result', async () => {
     h.mutations.updateGroup.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onSuccess?.(
         makeInvoice({
@@ -1108,9 +1173,7 @@ describe('InvoicePage — group edit & delete', () => {
     await pickOption(editor.getByRole('combobox', { name: /secondary sort code/i }), 'SORT02 - Sort Two');
     await pickOption(editor.getByRole('combobox', { name: /species/i }), 'SPR');
     await userEvent.click(editor.getByRole('button', { name: 'Save group' }));
-    await waitFor(() =>
-      expect(h.addNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Group updated.' })),
-    );
+    await waitFor(() => expectLineItemsResult('success', 'Group updated.'));
     expect(h.mutations.updateGroup.mutate).toHaveBeenCalledTimes(1);
     expect(h.mutations.updateGroup.mutate).toHaveBeenCalledWith(
       {
@@ -1162,7 +1225,7 @@ describe('InvoicePage — group edit & delete', () => {
     expect(editor.getByText('Failed to update group.')).toBeInTheDocument();
     expect(editor.getByText('An error occurred.')).toBeInTheDocument();
   });
-  it('deleting a group confirms what goes, deletes every line in one request and shows a toast', async () => {
+  it('deleting a group confirms what goes, deletes every line in one request and shows the result', async () => {
     h.mutations.deleteGroup.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onSuccess?.(makeInvoice({ version: 'v5', lineItems: [] }));
     });
@@ -1171,9 +1234,7 @@ describe('InvoicePage — group edit & delete', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Are you sure you want to delete this group?' });
     expect(within(dialog).getByText(/and its 2 line items will be deleted/)).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
-    await waitFor(() =>
-      expect(h.addNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Group deleted.' })),
-    );
+    await waitFor(() => expectLineItemsResult('success', 'Group deleted.'));
     expect(h.mutations.deleteGroup.mutate).toHaveBeenCalledTimes(1);
     expect(h.mutations.deleteGroup.mutate).toHaveBeenCalledWith(
       { invoiceId: 1, expectedVersion: 'v4', lineItemIds: [1, 2] },
@@ -1182,7 +1243,7 @@ describe('InvoicePage — group edit & delete', () => {
     expect(h.mutations.delLine.mutate).not.toHaveBeenCalled();
   });
 
-  it('group delete failure shows the group delete error toast', async () => {
+  it('group delete failure shows the error in the dialog', async () => {
     h.mutations.deleteGroup.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onError?.(new Error('boom'));
     });
@@ -1190,11 +1251,7 @@ describe('InvoicePage — group edit & delete', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Delete group 1' }));
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
-    await waitFor(() =>
-      expect(h.addNotification).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: 'error', title: 'Failed to delete group.' }),
-      ),
-    );
+    await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveTextContent('Failed to delete group.'));
   });
 });
 
@@ -1239,7 +1296,7 @@ describe('InvoicePage — add line item', () => {
       }),
       expect.anything(),
     );
-    expect(h.addNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Line item added.' }));
+    expectLineItemsResult('success', 'Line item added.');
     expect(panelElement()).toBeNull();
   });
 
@@ -1306,7 +1363,7 @@ describe('InvoicePage — add line item', () => {
 // Export variants
 // ---------------------------------------------------------------------------
 describe('InvoicePage — export', () => {
-  it('Export to PDF failure shows a format-specific error toast', async () => {
+  it('Export to PDF failure shows a format-specific error in the Line items card', async () => {
     h.mutations.exp.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onError?.(new Error('boom'));
     });
@@ -1314,8 +1371,27 @@ describe('InvoicePage — export', () => {
     await userEvent.click(screen.getByRole('button', { name: /export table/i }));
     await userEvent.click(await screen.findByText('Export to PDF'));
     expect(h.mutations.exp.mutate).toHaveBeenCalledWith(expect.objectContaining({ format: 'pdf' }), expect.anything());
-    expect(h.addNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'error', title: 'Failed to export the table as PDF.' }),
+    expectLineItemsResult('error', 'Failed to export the table as PDF.');
+  });
+
+  it('drops a late export result once another invoice is open', async () => {
+    let exportOptions: MutationOpts | undefined;
+    h.mutations.exp.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
+      exportOptions = opts;
+    });
+    const { rerender } = await renderLoaded({ invStatus: 'DFT' });
+    await userEvent.click(screen.getByRole('button', { name: /export table/i }));
+    await userEvent.click(await screen.findByText('Export to PDF'));
+
+    h.params.id = '9';
+    h.invoiceQuery = { data: makeInvoice({ invID: 9, invNumber: 'INV-002', invStatus: 'DFT' }), isLoading: false };
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <InvoicePage />
+      </QueryClientProvider>,
     );
+    await screen.findByRole('button', { name: /export table/i }, { timeout: 5000 });
+    act(() => exportOptions?.onError?.(new Error('boom')));
+    expect(screen.queryByText('Failed to export the table as PDF.')).not.toBeInTheDocument();
   });
 });

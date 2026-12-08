@@ -42,7 +42,7 @@ unauthored and listed as coverage gaps.
 | Click the edit icon on a row | S01 `:23` | row Edit button (`TableRowActions`) → `setModal({kind:'edit'})` | `search-and-edit` `@S01 @p0` | covered | — |
 | Modify a field value in the inline-editable row | S01 `:24` | the "Edit flat price conversion" **side panel**, `#edit-flat-price-conversion` | `search-and-edit` `@S01 @p0` | covered, re-grounded | **Spec gap #1** |
 | Click the inline save icon (`saveRowEditAction`) | S01 `:25` | the panel's Save → `PUT /{id}` | `search-and-edit` `@S01 @p0` (panel closes only on success) | covered, re-grounded | Spec gap #1 |
-| A confirmation message is displayed | S01 `:27` (`update.successful.info`, TODO unconfirmed) | toast `Row updated successfully.` | `search-and-edit` `@S01 @p0` | covered, re-grounded | Spec gap #2 |
+| A confirmation message is displayed | S01 `:27` (`update.successful.info`, TODO unconfirmed) | banner `Row updated successfully.` | `search-and-edit` `@S01 @p0` | covered, re-grounded | Spec gap #2 |
 | The edit is persisted | implied by "reflect the correct parameters immediately" | `updateFlatPriceConversion` | `search-and-edit` `@S01 @p0` (API read-back of the **whole** row) | covered, strengthened | — |
 | The panel is bound to the clicked row | not in the Gherkin (new assertion) | `modal.row` → `useFlatPriceConversionForm` | `search-and-edit` `@S01 @p0` (asserts the pre-filled price) | covered (added) | — |
 | Optimistic locking advances on edit | not in the Gherkin | `revisionCount` check in `update` | `search-and-edit` `@S01 @p0` | covered (added) | Coverage gap #3 |

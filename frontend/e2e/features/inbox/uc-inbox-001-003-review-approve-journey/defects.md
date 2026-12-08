@@ -118,11 +118,11 @@ jumping to the invoice URL — the linkage is the part worth testing.
 
 ### #4 — The approval success text differs from the spec — OPEN
 **What's wrong:** UC-INBOX-003-S01 expects the growl *"The Invoice has been Approved successfully."*
-This app shows a bottom-right toast reading **`Invoice '<number>' approved.`**
+This app shows a result banner reading **`Invoice '<number>' approved.`**
 **Expected vs actual:** as above. Consistent with the same finding across the SUBM use cases, where
 every success message was likewise restyled to name the invoice.
 **How caught:** captured from the live app while authoring.
-**What the test does:** asserts the toast, matching on the verb rather than pinning the invoice
+**What the test does:** asserts the result banner, matching on the verb rather than pinning the invoice
 number — invoice numbers are **not unique within a submission** (see the observation below), so
 pinning the number would be a weaker assertion, not a stronger one.
 **Next:** BA/QA to decide which wording is canonical and update the spec or the app.

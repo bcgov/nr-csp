@@ -172,7 +172,7 @@ and the same wording problem recurs in three slices now.
 
 ### #2 — The unapprove success text differs from the spec — OPEN
 **What's wrong:** the slice expects *"The Invoice has been Un-Approved successfully."* This app
-shows a toast reading **`Invoice '<number>' unapproved.`**
+shows a result banner reading **`Invoice '<number>' unapproved.`**
 **Expected vs actual:** as above. The fourth use case in a row with restyled success text — see the
 matching entries under UC-SUBM-001..004, UC-INBOX-003 and UC-INBOX-004.
 **How caught:** captured from the live app while authoring.

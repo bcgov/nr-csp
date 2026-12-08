@@ -39,7 +39,7 @@ listed as coverage gaps below so nothing looks silently covered.
 | Client auto-complete resolves a real client and fills number + location | S01 `:27-28` | `ClientAutocomplete` → `/api/clients` → `handleSubmittingClientSelect` | `journey` `@S01 @p0` | covered | — |
 | Save creates the invoice in **DFT** | S01 `:34`; BR "transitions to DFT after full save" | `InvoiceService.create` → `INVENTRYSTATUS_DRAFT` | `journey` `@S01 @p0` | covered (UI **and** API read-back) | — |
 | STA-002 — after save, Submit / Add-line-item become available | slices STA-002 | `canSubmit`, `canAddLineItem` (`Invoice/index.tsx:808,815`) | `journey` `@S01 @p0` | covered (implicitly — both are exercised next) | — |
-| SUC-001 — success message on save | slices SUC-001 (`[TODO — capture from live app]`) | toast `Invoice '<num>' created.` (`handleSave`) | `journey` `@S01 @p0` | covered (+ captured — see Spec gap #4) | Spec gap #4 |
+| SUC-001 — success message on save | slices SUC-001 (`[TODO — capture from live app]`) | banner `Invoice '<num>' created.` (`handleSave`) | `journey` `@S01 @p0` | covered (+ captured — see Spec gap #4) | Spec gap #4 |
 | WRN-004 — submit-reminder warning after save | slices WRN-004; `invoice.submit.saved.warning` | `InvoiceValidator.isSubmitProcessRequiered` | `journey` `@S01 @p0` — after the create-save **and** the re-save | covered (was DIV-001, now fixed) | DIV-001 (fixed) |
 | Submission ID populated after save | S01 `:35`; slices control `cspSubmissionId` | `InvoiceResponse.submissionNumber` (null when manual) | `journey` `@S01 @p0` (asserts the **opposite**) | covered, re-grounded | Spec gap #3 |
 | Seller cannot submit PUR / Buyer cannot submit SAL | slices BR; `InvoiceValidator.java` | `checkSenderBuyerForInvoiceType` | — (journey *complies* with the rule; no negative test) | partially covered | Spec gap #1, Coverage gap #2 |
@@ -50,10 +50,10 @@ listed as coverage gaps below so nothing looks silently covered.
 | Sort code valid on the invoice date | slices "Relevant Fields" | `InvoiceLineValidator.isValidSortCode` | `journey` `@S01 @p0` (complies) | partially covered | Coverage gap #2 |
 | STA-002 / CNT-001 — group summary row + totals update | S01 `:30-33`; slices STA-002, CNT-001 | `groupLineItems` + `groupTotalsRow` (`Invoice/index.tsx:174,1296`) | `journey` `@S01 @p0` | covered (per-cell, both renderings) | — |
 | Line amount = volume x price | slices BR (implied); `LineAmount.compute` | backend recomputes and persists | `journey` `@S01 @p0` (API read-back of the **stored** amount) | covered | — |
-| SUC-001 — success message on add | slices SUC-001 (`[TODO]`, "no explicit key") | toast `Line item added.` | `journey` `@S01 @p0` (panel close asserted) | covered, re-grounded | Spec gap #4 |
+| SUC-001 — success message on add | slices SUC-001 (`[TODO]`, "no explicit key") | banner `Line item added.` | `journey` `@S01 @p0` (panel close asserted) | covered, re-grounded | Spec gap #4 |
 | **UC-SUBM-003-S01** — save a valid invoice as draft | S01 `:22-29` | `PUT /api/invoices/{id}` → status stays DFT | `journey` `@S01 @p0` | covered | — |
 | Save is an UPDATE, not a second create | not in the Gherkin (new-app behaviour) | `handleSave` `isExisting` branch | `journey` `@S01 @p0` (route-spy verb count) | covered | — |
-| SUC-001 — `The Invoice has been Saved successfully.` | slices SUC-001 (exact text given) | toast `Invoice '<num>' saved.` | `journey` `@S01 @p0` | covered, re-grounded | Spec gap #4 |
+| SUC-001 — `The Invoice has been Saved successfully.` | slices SUC-001 (exact text given) | banner `Invoice '<num>' saved.` | `journey` `@S01 @p0` | covered, re-grounded | Spec gap #4 |
 | WRN-001 — submit reminder on a draft save | slices WRN-001 (exact text given) | `invoice.submit.saved.warning` on the PUT | `journey` `@S01 @p0` | covered (exact legacy text, unchanged) | — |
 | At least one of Boom / Timber Mark / Weigh Slip | S01 `:26`; `InvoiceValidator` | `checkSourceDocumentRefs` **and** `requiredFieldsFilled` | `journey` `@S01 @p0` (complies); the gate itself by unit test | covered (was BUG-001, now fixed) | BUG-001 (fixed) |
 | DRAFT invoices are not in the reviewer's inbox (`LOB`) | slices BR | `SUBMSTATUS_LOBBY` on create | — | deferred | Coverage gap #3 |
@@ -61,7 +61,7 @@ listed as coverage gaps below so nothing looks silently covered.
 | Submit requires at least one line item | `invoice.noline.item.error`; `checkInvoiceLines` | validator on `ActionType.SUBMIT` + `!hasLineItems` gate | — (journey complies) | partially covered | Coverage gap #2 |
 | Status transitions on submit | S01 `:33`; BR-SUBM-004-05 (UNA); detailed step 5 (PRO in transit) | `updateStatus(..., INVENTRYSTATUS_PROCESSING)` | `journey` `@S01 @p0` (asserts **PRO**) | covered, re-grounded | **Spec gap #2** |
 | Submission moves to the reviewer's inbox (`INB`) | S01 outcome; BR | `submissionRepo.updateSubmissionStatus(..., SUBMSTATUS_INBOX)` | — | deferred | Coverage gap #3 |
-| SUC-001 — `The Invoice has been Submitted successfully.` | UC-SUBM-004 detailed `:46` | toast `Invoice '<num>' submitted.` | `journey` `@S01 @p0` | covered, re-grounded | Spec gap #4 |
+| SUC-001 — `The Invoice has been Submitted successfully.` | UC-SUBM-004 detailed `:46` | banner `Invoice '<num>' submitted.` | `journey` `@S01 @p0` | covered, re-grounded | Spec gap #4 |
 | Submit button state after submit | slices STA-002 ("remains enabled in UNA") | `SUBMITTABLE_STATUSES` excludes PRO | `journey` `@S01 @p0` (asserts visible **but disabled**) | covered, re-grounded | Spec gap #2 |
 | Background — "authenticated via WebADE", per-action provisioning | all four S01 Backgrounds | FAM roles / `usePermission` | — | not-applicable | Coverage gap #4 |
 

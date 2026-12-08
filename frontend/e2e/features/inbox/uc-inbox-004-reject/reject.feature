@@ -12,7 +12,7 @@
 #                 invoice directly and stays about the rejection itself.
 #   * comment     "[id$='Reviewer_Comment']" textarea       -> '#reviewer-comment'
 #   * status      "[id$='invStatusTxt']"                    -> the status pill beside the page title
-#   * growl       "[id$='msgs']"                            -> a bottom-right Carbon toast
+#   * growl       "[id$='msgs']"                            -> a result banner in the page
 #   * auth        WebADE + 'invoiceDetails/Reject'          -> CSP mock auth as CSP_ADMIN
 #
 # TWO RE-GROUNDINGS THAT CHANGE AN ASSERTION, both written up in defects.md:
@@ -21,7 +21,7 @@
 #               already in it. The scenario asserts the note is there and then REPLACES it, which
 #               is a stronger check than filling a blank box — it proves the new reason overwrote
 #               the old one rather than being appended.
-#   * SPEC-002  The success text differs: a toast reading "Invoice '<number>' rejected." rather
+#   * SPEC-002  The success text differs: a result banner reading "Invoice '<number>' rejected." rather
 #               than the growl's "The Invoice has been Rejected successfully."
 #
 # ONE ASSERTION RE-GROUNDS UNCHANGED, which is worth noting because its Approve counterpart did

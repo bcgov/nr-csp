@@ -76,6 +76,19 @@ $logo-border: math.div($logo-box-inline-size - $logo-mark-inline-size, 2);
     margin-block-end: $spacing-12;
   }
 
+  // A notice fills the panel's column: above the buttons for an expired session, below them for a sign-in error.
+  &__panel > .app-notification-container {
+    align-self: stretch;
+
+    .app-inline-notification {
+      margin-block: 0 $spacing-07;
+    }
+  }
+
+  &__actions + .app-notification-container .app-inline-notification {
+    margin-block: $spacing-07 0;
+  }
+
   &__actions {
     display: flex;
     flex-wrap: wrap;

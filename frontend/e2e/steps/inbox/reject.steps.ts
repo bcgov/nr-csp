@@ -60,9 +60,9 @@ When('I reject the invoice', async ({ invoicePage }) => {
 
 Then('the invoice becomes REJECTED on screen', async ({ invoicePage }) => {
   await expect(invoicePage.statusTag).toHaveText(invoiceStatus.rejected);
-  // The toast names the invoice. Matching on the verb rather than pinning the number: invoice
+  // The result banner names the invoice. Matching on the verb rather than pinning the number: invoice
   // numbers are not unique within a submission, so the number would be the weaker half.
-  await invoicePage.expectToastShown('rejected.');
+  await invoicePage.expectResultShown('rejected.');
 });
 
 Then('Reject is no longer offered', async ({ invoicePage }) => {

@@ -98,8 +98,10 @@ electronic invoice keeps the totals in its file.
    **Invoice #**.
 <!-- /roles -->
 
-Messages about the invoice show at the top: red **Validation error** boxes
-and yellow warnings you can close.
+Messages about the invoice show at the top: the result of your last action,
+such as **Invoice 'EX-24107' saved.**, red **Validation error** boxes and
+yellow warnings. Close one with its **X**. A result stays until your next
+action; one from a line item shows in the **Line items** card instead.
 
 <!-- roles: admin, approver, data-entry -->
 ### Enter a manual invoice
@@ -154,7 +156,8 @@ seller reporting a purchase or a buyer reporting a sale.
 - To change the secondary sort code or species of a whole group, select
   **Edit** on the group's row and then **Save group**.
 - To delete a line, or a whole group with all its lines, select its
-  **Delete** and confirm.
+  **Delete** and confirm. If CSP can't delete it, the dialog says why and
+  stays open.
 
 If CSP can't save a panel, it says why under the field concerned or at the
 top of the panel, and the panel stays open with your changes. If you go to
@@ -236,9 +239,11 @@ unapproved it.
 ### Delete an invoice
 
 1. Open a manual invoice that is Draft or Processing.
-2. Select **Delete**, then **Delete** in **Delete invoice**.
+2. Select **Delete**, then **Delete** in the dialog.
 
-The invoice can't be recovered. CSP opens a blank invoice afterwards. An
+The invoice can't be recovered. CSP opens a blank invoice afterwards, with
+**Invoice deleted.** at the top. If CSP can't delete it, the dialog says why
+and stays open. An
 invoice that came in an XML file can't be deleted: reject or cancel it
 instead.
 <!-- /roles -->

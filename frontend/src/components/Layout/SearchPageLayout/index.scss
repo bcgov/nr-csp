@@ -54,11 +54,6 @@
   &__actions .cds--btn--tertiary {
     padding-inline: $spacing-05;
   }
-
-  &__error {
-    color: var(--cds-text-error);
-    margin-block-end: $spacing-05;
-  }
 }
 
 @container (max-width: 55rem) {

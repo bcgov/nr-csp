@@ -6,7 +6,6 @@ import {
   DatePicker,
   DatePickerInput,
   Grid,
-  InlineNotification,
   Loading,
   MenuButton,
   MenuItem,
@@ -14,7 +13,6 @@ import {
 } from '@carbon/react';
 import { Add, Search as SearchIcon } from '@carbon/icons-react';
 
-import { useNotification } from '@/context/notification/useNotification';
 import {
   useSearchFlatPriceConversionsQuery,
   useExportFlatPriceConversionsMutation,
@@ -34,6 +32,8 @@ import {
   type LookupItemResponse,
 } from '@/services/lookup.service';
 import ResultsTable, { type ResultsTableColumn } from '@/components/Form/ResultsTable';
+import { ActionResultNotification } from '@/components/core/ActionResultNotification';
+import { AppNotification } from '@/components/core/AppNotification';
 import ConfirmationModal from '@/components/core/ConfirmationModal';
 import DetailSidePanel from '@/components/core/DetailSidePanel';
 import RequiredFieldsLegend from '@/components/Form/RequiredFieldsLegend';
@@ -51,6 +51,9 @@ import {
 } from '@/context/auth/permissions';
 import { useFlatPriceConversionForm } from './useFlatPriceConversionForm';
 import { useFlatPriceConversionDelete } from './useFlatPriceConversionDelete';
+
+import type { ActionResult } from '@/utils/actionResult';
+
 import './index.scss';
 
 type ModalState =
@@ -101,12 +104,11 @@ function FlatPriceConversionFormFields({
           : 'Set the relative price for one maturity, species, sort and grade from an effective date.'}
       </p>
       {apiErrorMessage && (
-        <InlineNotification
+        <AppNotification
           kind="error"
-          title="Error"
+          role="alert"
+          title="Action failed"
           subtitle={apiErrorMessage}
-          lowContrast
-          hideCloseButton
           className="detail-side-panel__notification"
         />
       )}
@@ -238,7 +240,8 @@ export function FlatPriceConversionPage() {
     modellingCode: 'P',
   });
 
-  const { addNotification } = useNotification();
+  // The page's latest result, as in LEXIS: a new one replaces it.
+  const [actionResult, setActionResult] = useState<ActionResult | null>(null);
   const canEdit = usePermission(PROD_FLAT_PRICE_CONV_EDIT);
   const canDelete = usePermission(PROD_FLAT_PRICE_CONV_DELETE);
   const canAdd = usePermission(PROD_FLAT_PRICE_CONV_ADD_NEW_ROW);
@@ -250,22 +253,24 @@ export function FlatPriceConversionPage() {
 
   const handleExport = useCallback(
     (format: 'pdf' | 'csv') => {
+      setActionResult(null);
       exportMutation.mutate(
         { format, params: searchParams },
         {
           onSuccess: (file) => {
             if (format === 'csv') downloadBlob(file.blob, file.filename);
-            else if (!openOrDownloadPdf(file)) addNotification(PDF_TAB_BLOCKED_NOTICE);
+            else if (!openOrDownloadPdf(file)) setActionResult(PDF_TAB_BLOCKED_NOTICE);
           },
           onError: () =>
-            addNotification({
+            setActionResult({
               kind: 'error',
               title: `Failed to export flat price conversions as ${format.toUpperCase()}.`,
+              message: '',
             }),
         },
       );
     },
-    [exportMutation, addNotification, searchParams],
+    [exportMutation, searchParams],
   );
 
   const maturityQuery = useMaturityCodesQuery();
@@ -288,29 +293,20 @@ export function FlatPriceConversionPage() {
 
   const editRow = modal.kind === 'edit' ? modal.row : undefined;
 
-  const handleAddSuccess = useCallback(
-    (_row: FlatPriceConversionResponse) => {
-      setModal({ kind: 'closed' });
-      addNotification({ kind: 'success', title: 'Row added successfully.' });
-    },
-    [addNotification],
-  );
+  const handleAddSuccess = useCallback((_row: FlatPriceConversionResponse) => {
+    setModal({ kind: 'closed' });
+    setActionResult({ kind: 'success', title: 'Row added successfully.', message: '' });
+  }, []);
 
-  const handleEditSuccess = useCallback(
-    (_row: FlatPriceConversionResponse) => {
-      setModal({ kind: 'closed' });
-      addNotification({ kind: 'success', title: 'Row updated successfully.' });
-    },
-    [addNotification],
-  );
+  const handleEditSuccess = useCallback((_row: FlatPriceConversionResponse) => {
+    setModal({ kind: 'closed' });
+    setActionResult({ kind: 'success', title: 'Row updated successfully.', message: '' });
+  }, []);
 
-  const handleDeleteSuccess = useCallback(
-    (_id: number) => {
-      setModal({ kind: 'closed' });
-      addNotification({ kind: 'success', title: 'Row deleted.' });
-    },
-    [addNotification],
-  );
+  const handleDeleteSuccess = useCallback((_id: number) => {
+    setModal({ kind: 'closed' });
+    setActionResult({ kind: 'success', title: 'Row deleted.', message: '' });
+  }, []);
 
   const addForm = useFlatPriceConversionForm(modal.kind === 'add', 'add', modellingCode, undefined, handleAddSuccess);
   const editForm = useFlatPriceConversionForm(modal.kind === 'edit', 'edit', modellingCode, editRow, handleEditSuccess);
@@ -351,6 +347,11 @@ export function FlatPriceConversionPage() {
   const isEditorOpen = modal.kind === 'add' || modal.kind === 'edit';
   const editorForm = modal.kind === 'edit' ? editForm : addForm;
   const closeModal = () => setModal({ kind: 'closed' });
+  // An add, edit or delete starts a new action, so the last result goes, as in LEXIS.
+  const openModal = (next: ModalState) => {
+    setActionResult(null);
+    setModal(next);
+  };
   // Closing the editor or leaving the page with changes asks first, and leaving waits for a save, as in LEXIS.
   const { requestClose: requestCloseEditor, discardPrompt } = useDiscardChangesPrompt({
     hasChanges: isEditorOpen && editorForm.isDirty,
@@ -403,11 +404,11 @@ export function FlatPriceConversionPage() {
                     canEdit
                       ? (event) => {
                           editorLauncherRef.current = event.currentTarget;
-                          setModal({ kind: 'edit', row: response });
+                          openModal({ kind: 'edit', row: response });
                         }
                       : undefined
                   }
-                  onDelete={canDelete ? () => setModal({ kind: 'delete', row: response }) : undefined}
+                  onDelete={canDelete ? () => openModal({ kind: 'delete', row: response }) : undefined}
                 />
               );
             },
@@ -419,11 +420,11 @@ export function FlatPriceConversionPage() {
   const renderTable = () => {
     if (hasSearched && isError) {
       return (
-        <InlineNotification
+        <AppNotification
           kind="error"
+          role="alert"
           title="Failed to load flat price conversions."
           subtitle={error ? extractApiErrorMessage(error) : 'Please try again later.'}
-          hideCloseButton
         />
       );
     }
@@ -462,6 +463,13 @@ export function FlatPriceConversionPage() {
           title="Flat price conversion"
           subtitle="The relative prices used to spread a flat price across the species and grades in a sort."
         />
+
+        {/* Under the title, as in LEXIS, and hidden while the panel or a delete shows its own result. */}
+        {actionResult && modal.kind === 'closed' ? (
+          <Column sm={4} md={8} lg={16} className="flat-price-conversion-page__result">
+            <ActionResultNotification result={actionResult} onClose={() => setActionResult(null)} />
+          </Column>
+        ) : null}
 
         {/* Filters + Search share one full-width column; the flex row spans the page
             minus its side padding, matching Inbox and Search. */}
@@ -550,7 +558,7 @@ export function FlatPriceConversionPage() {
                 disabled={isEditorOpen}
                 onClick={(event) => {
                   editorLauncherRef.current = event.currentTarget;
-                  setModal({ kind: 'add' });
+                  openModal({ kind: 'add' });
                 }}
               >
                 Add flat price conversion

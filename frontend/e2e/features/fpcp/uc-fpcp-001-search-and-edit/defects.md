@@ -108,7 +108,7 @@ and the dates can be edited; Maturity, Species, Sort and Grade are read-only.
 ### #2 — The confirmation text differs from the spec — OPEN
 **What's wrong:** the slice expects *"Record has been updated successfully."* (resource key
 `update.successful.info`), with its own TODO noting the text was never confirmed against the live
-app. This app shows a toast reading **`Row updated successfully.`**
+app. This app shows a result banner reading **`Row updated successfully.`**
 **Expected vs actual:** as above.
 **How caught:** captured from the live app while authoring — which is what the slice's TODO asked
 for.

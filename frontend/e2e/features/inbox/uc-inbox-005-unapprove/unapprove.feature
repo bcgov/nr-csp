@@ -14,14 +14,14 @@
 #   * route      'invoiceDetails.xhtml'   -> '/invoice/:id'
 #   * comment    Reviewer Comment textarea -> '#reviewer-comment'
 #   * status     "[id$='invStatusTxt']"    -> the status pill beside the page title
-#   * message    growl                     -> a bottom-right Carbon toast
+#   * message    growl                     -> a result banner in the page
 #   * auth       WebADE + 'invoiceDetails/Unapprove' -> CSP mock auth as CSP_ADMIN
 #
 # THREE RE-GROUNDINGS THAT CHANGE AN ASSERTION, all written up in defects.md:
 #   * SPEC-001  "the Unapprove button is disabled" becomes "Unapprove is absent". Approve and
 #               Unapprove share one slot in the button row, so unapproving SWAPS the control back
 #               to Approve rather than disabling it — the exact mirror of UC-INBOX-003.
-#   * SPEC-002  The success text differs: a toast reading "Invoice '<number>' unapproved." rather
+#   * SPEC-002  The success text differs: a result banner reading "Invoice '<number>' unapproved." rather
 #               than "The Invoice has been Un-Approved successfully."
 #   * SPEC-003  The reviewer comment box is not empty on arrival — every seeded invoice carries a
 #               note, so the scenario REPLACES it rather than filling a blank field.

@@ -2,13 +2,3 @@
   min-height: calc(100vh - 3rem);
 }
 
-// z-index 9001 places toasts above Carbon modals (which sit at 9000)
-.layout-toast-container {
-  position: fixed;
-  bottom: 1rem;
-  right: 1rem;
-  z-index: 9001;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}

@@ -29,6 +29,15 @@ export function setSignOutReason(reason: SignOutReason): void {
   }
 }
 
+/** Read the reason without clearing it, so a render can call it more than once. */
+export function peekSignOutReason(): SignOutReason {
+  try {
+    return window.sessionStorage.getItem(KEY) === 'timeout' ? 'timeout' : 'user';
+  } catch {
+    return 'user';
+  }
+}
+
 /**
  * Read the reason and clear it, so a later visit to the welcome screen doesn't
  * repeat a stale "your session expired". Defaults to a deliberate sign-out.

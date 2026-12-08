@@ -1,17 +1,13 @@
 import { downloadBlob } from '@/utils/report';
 
-export type ReportNotice = {
-  kind: 'success' | 'info' | 'warning' | 'error';
-  title: string;
-  subtitle?: string;
-};
+import type { ActionResult } from '@/utils/actionResult';
 
 export type ReportFile = { blob: Blob; filename: string };
 
-export const PDF_TAB_BLOCKED_NOTICE: ReportNotice = {
+export const PDF_TAB_BLOCKED_NOTICE: ActionResult = {
   kind: 'info',
   title: 'PDF downloaded.',
-  subtitle: 'Your browser blocked the new tab. Allow pop-ups for CSP to open PDF reports in a new tab.',
+  message: 'Your browser blocked the new tab. Allow pop-ups for CSP to open PDF reports in a new tab.',
 };
 
 const CLOSED_TAB_CHECK_MS = 10_000;

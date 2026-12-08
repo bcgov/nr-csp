@@ -3,10 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { NotificationToast } from '@/components/Layout/NotificationToast';
 import { setSignOutReason } from '@/context/auth/signOutReason';
 import * as useAuthModule from '@/context/auth/useAuth';
-import { NotificationProvider } from '@/context/notification/NotificationProvider';
 
 import { WelcomePage } from './index';
 
@@ -18,31 +16,15 @@ vi.mock('@/components/core/LoadingScreen', () => ({
 const mockUseAuth = useAuthModule.useAuth as ReturnType<typeof vi.fn>;
 const signIn = vi.fn();
 
-/**
- * Renders at '/' with a stand-in for the app's authenticated home. The stand-in
- * carries a toast renderer because the real one does — /search lives inside
- * Layout, which renders the notification stack — so a notice queued on the way
- * past the redirect shows up here instead of vanishing into context with
- * nothing to render it.
- */
+/** Renders at '/' with stand-ins for the app's authenticated home pages. */
 const tree = (returnTo?: string) => (
-  <NotificationProvider>
-    <MemoryRouter initialEntries={[returnTo ? { pathname: '/', state: { returnTo } } : '/']}>
-      <Routes>
-        <Route path="/" element={<WelcomePage />} />
-        <Route
-          path="/search"
-          element={
-            <>
-              <div>Search page</div>
-              <NotificationToast />
-            </>
-          }
-        />
-        <Route path="/upload-submission" element={<div>Upload page</div>} />
-      </Routes>
-    </MemoryRouter>
-  </NotificationProvider>
+  <MemoryRouter initialEntries={[returnTo ? { pathname: '/', state: { returnTo } } : '/']}>
+    <Routes>
+      <Route path="/" element={<WelcomePage />} />
+      <Route path="/search" element={<div>Search page</div>} />
+      <Route path="/upload-submission" element={<div>Upload page</div>} />
+    </Routes>
+  </MemoryRouter>
 );
 
 const arrange = () => render(tree());
@@ -109,6 +91,19 @@ describe('WelcomePage', () => {
     await user.click(screen.getByRole('button', { name: /log in with idir/i }));
 
     expect(await screen.findByText(/could not start sign-in/i)).toBeInTheDocument();
+  });
+
+  it('shows a sign-in that failed on the way back', () => {
+    mockUseAuth.mockReturnValue({
+      isAuthenticated: false,
+      isLoading: false,
+      signIn,
+      loginError: 'Sign-in could not be completed. Please try again.',
+    });
+    arrange();
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Session error');
+    expect(screen.getByRole('alert')).toHaveTextContent('Sign-in could not be completed. Please try again.');
   });
 
   it('sends an already-authenticated visitor into the app', () => {
@@ -199,15 +194,15 @@ describe('WelcomePage', () => {
 
       arrange();
 
-      expect(await screen.findByText(/your session has expired/i)).toBeInTheDocument();
-      expect(screen.getByText(/please log in again to continue/i)).toBeInTheDocument();
+      expect(await screen.findByText(/you've been logged out/i)).toBeInTheDocument();
+      expect(screen.getByText(/any unsaved changes were lost\. log in again to continue\./i)).toBeInTheDocument();
     });
 
     it('says nothing after a deliberate sign-out', async () => {
       arrange();
 
       await screen.findByRole('heading', { name: 'Welcome to CSP' });
-      expect(screen.queryByText(/your session has expired/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/you've been logged out/i)).not.toBeInTheDocument();
     });
 
     // takeSignOutReason() clears the flag on read, so a reload or a second
@@ -216,13 +211,13 @@ describe('WelcomePage', () => {
       setSignOutReason('timeout');
 
       const first = arrange();
-      expect(await screen.findByText(/your session has expired/i)).toBeInTheDocument();
+      expect(await screen.findByText(/you've been logged out/i)).toBeInTheDocument();
       first.unmount();
 
       arrange();
 
       await screen.findByRole('heading', { name: 'Welcome to CSP' });
-      expect(screen.queryByText(/your session has expired/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/you've been logged out/i)).not.toBeInTheDocument();
     });
 
     // The reason is consumed on mount, before the session check has settled, so
@@ -237,22 +232,19 @@ describe('WelcomePage', () => {
       mockUseAuth.mockReturnValue({ isAuthenticated: false, isLoading: false, signIn });
       rerender(tree());
 
-      expect(await screen.findByText(/your session has expired/i)).toBeInTheDocument();
+      expect(await screen.findByText(/you've been logged out/i)).toBeInTheDocument();
     });
 
     // Reachable when a sign-out redirect is abandoned before CSS ends its
-    // session: a later sign-in can return with the flag still set. A
-    // persistent notice queued on the way past would render in the shell's
-    // toast stack and never auto-close, stranding an "expired" toast over a
-    // live session.
-    it('queues nothing for a visitor who turns out to be signed in', () => {
+    // session: a later sign-in can return with the flag still set.
+    it('shows nothing to a visitor who turns out to be signed in', () => {
       setSignOutReason('timeout');
       mockUseAuth.mockReturnValue({ isAuthenticated: true, isLoading: false, signIn });
 
       arrange();
 
       expect(screen.getByText('Search page')).toBeInTheDocument();
-      expect(screen.queryByText(/your session has expired/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/you've been logged out/i)).not.toBeInTheDocument();
     });
 
     // isAuthenticated is still false while the session check is in flight, so
@@ -265,36 +257,34 @@ describe('WelcomePage', () => {
       const { rerender } = arrange();
       expect(screen.getByText('Loading')).toBeInTheDocument();
 
-      // Settles as signed in — the notice must never have been queued.
+      // Settles as signed in, so the notice never shows.
       mockUseAuth.mockReturnValue({ isAuthenticated: true, isLoading: false, signIn });
       rerender(tree());
 
       expect(await screen.findByText('Search page')).toBeInTheDocument();
-      expect(screen.queryByText(/your session has expired/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/you've been logged out/i)).not.toBeInTheDocument();
     });
 
-    // The sign-out fired *because* the user was idle, so the page loads while
-    // they are away. An auto-closing notice would expire unseen, and the flag
-    // is already consumed, so a reload could not bring it back.
-    it('keeps the notice up instead of auto-closing it', async () => {
+    // The sign-out fired because the user was idle, so the page loads while
+    // they are away. The notice stays until they close it, as in LEXIS.
+    it('keeps the notice up until it is closed', async () => {
       vi.useFakeTimers();
       setSignOutReason('timeout');
 
       try {
-        const { container } = arrange();
-        await vi.waitFor(() => expect(screen.getByText(/your session has expired/i)).toBeInTheDocument());
-        // The top-right stack, same as every other notice on this page.
-        expect(container.querySelector('.notification-toast-container')).toBeInTheDocument();
+        arrange();
+        await vi.waitFor(() => expect(screen.getByText(/you've been logged out/i)).toBeInTheDocument());
 
-        // Well past the 6s a non-persistent toast closes on.
         await act(async () => {
           vi.advanceTimersByTime(60_000);
         });
-
-        expect(screen.getByText(/your session has expired/i)).toBeInTheDocument();
+        expect(screen.getByText(/you've been logged out/i)).toBeInTheDocument();
       } finally {
         vi.useRealTimers();
       }
+
+      await userEvent.click(screen.getByRole('button', { name: /close notification/i }));
+      expect(screen.queryByText(/you've been logged out/i)).not.toBeInTheDocument();
     });
   });
 });

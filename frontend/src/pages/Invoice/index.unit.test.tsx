@@ -18,7 +18,6 @@ const h = vi.hoisted(() => {
     variables: undefined as unknown,
   });
   return {
-    addNotification: vi.fn(),
     openOrDownloadPdf: vi.fn(() => true),
     navigate: vi.fn(),
     setPageTitle: vi.fn(),
@@ -85,10 +84,6 @@ vi.mock('react-router', () => ({
       {children}
     </a>
   ),
-}));
-
-vi.mock('@/context/notification/useNotification', () => ({
-  useNotification: () => ({ addNotification: h.addNotification }),
 }));
 
 vi.mock('@/context/auth/usePermission', () => ({
@@ -1176,7 +1171,8 @@ describe('InvoicePage — action flows', () => {
     await renderLoaded({ invStatus: 'DFT', submissionNumber: null });
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/delete invoice/i)).toBeInTheDocument();
+    expect(dialog).toHaveAccessibleName('Are you sure you want to delete this invoice?');
+    expect(within(dialog).getByText('Invoice INV-001')).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: /delete/i }));
     expect(h.mutations.del.mutate).toHaveBeenCalledWith({ id: 1, expectedVersion: 'v4' }, expect.anything());
   });

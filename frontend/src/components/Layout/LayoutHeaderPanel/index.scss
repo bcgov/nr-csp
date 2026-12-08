@@ -6,8 +6,7 @@
 
 // Sits below the panel but above app content and the side nav. Offset by the
 // 3rem header height so the header stays bright, matching the design.
-// z-index stays within the 8000 (Carbon ui-shell header/side-nav) layer, below
-// the 9000 modal / 9001 toast layer documented in Layout/index.scss.
+// z-index stays within the 8000 (Carbon ui-shell header/side-nav) layer, below Carbon's 9000 modals.
 .profile-panel-overlay {
   position: fixed;
   inset-block: $spacing-09 0;

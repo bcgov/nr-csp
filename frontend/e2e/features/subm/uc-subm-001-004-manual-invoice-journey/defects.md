@@ -234,7 +234,7 @@ reason recorded in the step.
 **What's wrong:** the slice catalogues carry `[TODO — capture from live app on first test run]` for
 most success messages, and where a literal is given (`The Invoice has been Saved successfully.`,
 `The Invoice has been Submitted successfully.`) the new app does not use it.
-**Expected vs actual:** the app shows a toast naming the invoice instead:
+**Expected vs actual:** the app shows a result banner naming the invoice instead:
 
 | Action | Actual message |
 |---|---|

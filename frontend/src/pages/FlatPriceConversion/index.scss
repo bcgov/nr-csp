@@ -13,6 +13,7 @@
   // Apply horizontal padding only to the filter-side content so it keeps its
   // inset look. The table column has no padding and therefore stretches edge to edge.
   .page-title-col,
+  &__result,
   &__filter-row,
   &__clear-col {
     padding-left: $spacing-07;

@@ -37,9 +37,9 @@
     margin: 0;
   }
 
-  // LEXIS leads the notice with its point in bold.
-  &__context-notice .cds--inline-notification__title {
-    font-weight: 600;
+  // The page's gap spaces its result, as it does the other notices.
+  > .app-notification-container .app-inline-notification {
+    margin: 0;
   }
 
   &__notifications {

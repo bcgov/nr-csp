@@ -2,8 +2,10 @@ import { useState } from 'react';
 
 import { parseReportErrorMessage, parseReportValidationError } from '@/services/reportValidation';
 import { downloadBlob, isNoDataError } from '@/utils/report';
-import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE, type ReportFile, type ReportNotice } from '@/utils/reportDelivery';
+import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE, type ReportFile } from '@/utils/reportDelivery';
 import { splitMessages, type ValidationResult } from '@/validations/validationResult';
+
+import type { ActionResult } from '@/utils/actionResult';
 
 export type ReportFormat = 'PDF' | 'CSV';
 
@@ -15,17 +17,17 @@ type ReportMutation<TRequest> = {
   isPending: boolean;
 };
 
-const NO_DATA_NOTICE: ReportNotice = {
+const NO_DATA_NOTICE: ActionResult = {
   kind: 'warning',
   title: 'No data found.',
-  subtitle: 'No records matched the selected criteria.',
+  message: 'No records matched the selected criteria.',
 };
 
 /** A PDF opens in a new tab; a CSV, or a PDF whose tab was blocked, downloads. */
-const deliverReport = (file: ReportFile, format: ReportFormat): ReportNotice | null => {
+const deliverReport = (file: ReportFile, format: ReportFormat): ActionResult | null => {
   if (format === 'PDF') return openOrDownloadPdf(file) ? null : PDF_TAB_BLOCKED_NOTICE;
   downloadBlob(file.blob, file.filename);
-  return { kind: 'success', title: 'Report downloaded.', subtitle: file.filename };
+  return { kind: 'success', title: 'Report downloaded.', message: file.filename };
 };
 
 /** Validation, output format and result messages shared by the report pages. */
@@ -37,7 +39,7 @@ export function useReportGeneration<TRequest>(
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formErrors, setFormErrors] = useState<string[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
-  const [notice, setNotice] = useState<ReportNotice | null>(null);
+  const [notice, setNotice] = useState<ActionResult | null>(null);
 
   const showMessages = (messages: ValidationResult['messages']) => {
     const split = splitMessages(messages, messageKeyToField);
@@ -71,7 +73,7 @@ export function useReportGeneration<TRequest>(
         }
         // A rejected request parameter comes back as a plain API error; its message names the input.
         const apiMessage = await parseReportErrorMessage(error);
-        setNotice({ kind: 'error', title: 'Report generation failed.', ...(apiMessage && { subtitle: apiMessage }) });
+        setNotice({ kind: 'error', title: 'Report generation failed.', message: apiMessage ?? '' });
       },
     });
   };

@@ -7,7 +7,6 @@ import Layout from '@/components/Layout';
 import { queryClient } from '@/config/react-query/config';
 import { AuthProvider } from '@/context/auth/AuthProvider';
 import { IdleTimeoutWatcher } from '@/context/auth/IdleTimeoutWatcher';
-import { NotificationProvider } from '@/context/notification/NotificationProvider';
 import PageTitleProvider from '@/context/pageTitle/PageTitleProvider';
 import { ThemeProvider } from '@/context/theme/ThemeProvider';
 import { useReleaseReloadOnPageChange } from '@/hooks/useReleaseReloadOnPageChange';
@@ -267,14 +266,12 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <NotificationProvider>
-          <AuthProvider>
-            <IdleTimeoutWatcher />
-            <PageTitleProvider>
-              <RouterProvider router={router} />
-            </PageTitleProvider>
-          </AuthProvider>
-        </NotificationProvider>
+        <AuthProvider>
+          <IdleTimeoutWatcher />
+          <PageTitleProvider>
+            <RouterProvider router={router} />
+          </PageTitleProvider>
+        </AuthProvider>
       </ThemeProvider>
       {import.meta.env.DEV && (
         <Suspense fallback={null}>

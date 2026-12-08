@@ -163,7 +163,7 @@ Then('the invoice is created and opened in DFT status', async ({ invoicePage, wo
   createdInvoiceIds.push(id);
 
   await expect(invoicePage.statusTag).toHaveText('DFT');
-  await invoicePage.expectToastShown(`Invoice '${world.invoiceNumber}' created.`);
+  await invoicePage.expectResultShown(`Invoice '${world.invoiceNumber}' created.`);
 });
 
 Then('the submit-reminder warning is displayed', async ({ invoicePage }) => {
@@ -242,14 +242,14 @@ Then('the invoice totals reflect the added line item', async ({ invoicePage }) =
 
 Then('the invoice stays in DFT status', async ({ invoicePage, world }) => {
   await expect(invoicePage.statusTag).toHaveText('DFT');
-  await invoicePage.expectToastShown(`Invoice '${world.invoiceNumber}' saved.`);
+  await invoicePage.expectResultShown(`Invoice '${world.invoiceNumber}' saved.`);
 });
 
 Then('the save updated the existing invoice instead of creating another', async ({
   invoiceCreateCalls,
   invoiceUpdateCalls,
 }) => {
-  // The screen looks identical after a create and after an update — same route, same toast shape.
+  // The screen looks identical after a create and after an update — same route, same result banner shape.
   // Only the HTTP verb distinguishes them, so this reads the transparent route spy. A second POST
   // here would mean the page lost its id and silently created a DUPLICATE invoice, which is
   // exactly the kind of failure a UI-only assertion cannot see.
@@ -263,7 +263,7 @@ Then('the save updated the existing invoice instead of creating another', async 
 
 Then('the invoice moves to {string} status on screen', async ({ invoicePage, world }, status: string) => {
   await expect(invoicePage.statusTag).toHaveText(status);
-  await invoicePage.expectToastShown(`Invoice '${world.invoiceNumber}' submitted.`);
+  await invoicePage.expectResultShown(`Invoice '${world.invoiceNumber}' submitted.`);
 });
 
 Then('Submit is no longer offered', async ({ invoicePage }) => {

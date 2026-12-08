@@ -1,5 +1,6 @@
 import { Button, Dropdown, InlineNotification, Loading } from '@carbon/react';
 
+import { ActionResultNotification } from '@/components/core/ActionResultNotification';
 import PageTitle from '@/components/core/PageTitle';
 
 import type { ReportFormat, ReportGeneration } from '@/hooks/useReportGeneration';
@@ -87,16 +88,7 @@ export default function ReportPageLayout({
             {isGenerating ? 'Generating report…' : 'Generate report'}
           </Button>
         </div>
-        {notice && (
-          <InlineNotification
-            className="report-page__notice"
-            kind={notice.kind}
-            lowContrast
-            title={notice.title}
-            subtitle={notice.subtitle}
-            onCloseButtonClick={dismissNotice}
-          />
-        )}
+        {notice && <ActionResultNotification className="report-page__notice" result={notice} onClose={dismissNotice} />}
       </section>
     </div>
   );

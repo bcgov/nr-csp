@@ -22,10 +22,11 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate, useParams, type NavigateOptions } from 'react-router';
 
+import { ActionResultNotification } from '@/components/core/ActionResultNotification';
+import ConfirmationModal from '@/components/core/ConfirmationModal';
 import DetailBreadcrumb from '@/components/core/DetailBreadcrumb';
 import DetailCardTitle from '@/components/core/DetailCardTitle';
 import EmptyState from '@/components/core/EmptyState';
-import FormModal from '@/components/core/FormModal';
 import PageHeader from '@/components/core/PageHeader';
 import { RecordField, RecordFieldCell, RecordFieldGrid, RecordFieldRow } from '@/components/core/RecordFieldGrid';
 import InvoiceStatusTag from '@/components/core/Tags/InvoiceStatusTag';
@@ -37,7 +38,6 @@ import RequiredLabel from '@/components/Form/RequiredLabel';
 import SingleSelect from '@/components/Form/SingleSelect';
 import TagInput from '@/components/Form/TagInput';
 import TextArea from '@/components/Form/TextArea';
-import { useNotification } from '@/context/notification/useNotification';
 import { useDiscardChangesPrompt } from '@/hooks/useDiscardChangesPrompt';
 import { useStableCallback } from '@/hooks/useStableCallback';
 import { ROUTES } from '@/routes/routePaths';
@@ -96,6 +96,9 @@ import { splitMessages } from '@/validations/validationResult';
 import { InvoiceLineItems, type InvoiceLineItemsState } from './InvoiceLineItems';
 import { buildLineLabelMap, groupLineItems, rewriteLineLabel } from './lineItemGroups';
 import { CLIENT_MESSAGE_KEY_TO_FIELD, MESSAGE_KEY_TO_FIELD } from './messageKeyMap';
+
+import type { ActionResult } from '@/utils/actionResult';
+
 import './index.scss';
 
 // -------------------------------------------------------------------
@@ -148,6 +151,13 @@ const mergeWarnings = (
 ): ValidationMessageResponse[] => {
   const seen = new Set(recordWarnings.map((w) => `${w.messageKey}|${w.message}`));
   return [...recordWarnings, ...saveWarnings.filter((w) => !seen.has(`${w.messageKey}|${w.message}`))];
+};
+
+type InvoiceActionResult = ActionResult & {
+  /** A line items result shows in the Line items card, as LEXIS shows a section's result beside it. */
+  source?: 'lines';
+  /** Keeps a create, duplicate or delete result through the page's move to that invoice, or to a new one. */
+  keepFor?: number | 'new';
 };
 
 const findByCode = (items: LookupItemResponse[], code: string | null | undefined): LookupItemResponse | null =>
@@ -283,7 +293,6 @@ export function InvoicePage() {
   const hasInvalidId = idParam !== undefined && !isExisting;
   const navigate = useNavigate();
   const location = useLocation();
-  const { addNotification } = useNotification();
   // Signed-in user — used to preview the "Entered/Submitted by" IDIR on a new invoice.
   const { user: currentUser } = useAuth();
 
@@ -443,6 +452,8 @@ export function InvoicePage() {
    * `clearErrors` — so any later action, including Submit, drops a reminder that no longer applies.
    */
   const [saveWarnings, setSaveWarnings] = useState<ValidationMessageResponse[]>([]);
+  // The page's latest action result, as in LEXIS: one at a time, under the header or in the Line items card.
+  const [actionResult, setActionResult] = useState<InvoiceActionResult | null>(null);
 
   // Scroll to the top whenever banner errors appear so the user doesn't miss them.
   useEffect(() => {
@@ -564,9 +575,11 @@ export function InvoicePage() {
     (otherClientNumber.trim() !== '' || otherClientName.trim() !== '') &&
     hasSourceDocumentRef;
 
-  // Pending invoice delete confirmation; the FormModal at the bottom of the render drives it.
-  type DeleteConfirm = { title: string; message: string; onConfirm: () => void };
-  const [deleteConfirm, setDeleteConfirm] = useState<DeleteConfirm | null>(null);
+  // The invoice and version the open delete dialog confirms, captured when it opened, so a refetch
+  // meanwhile fails the version check rather than deleting changes the user never saw.
+  const [deleteTarget, setDeleteTarget] = useState<{ id: number; version: string } | null>(null);
+  // Why the last delete failed; the dialog stays open with it, as in LEXIS.
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Where the page itself goes after a create, duplicate or delete. Set before navigating, so the
   // unsaved-changes prompt is off when it leaves; cleared once the invoice id changes.
@@ -618,6 +631,9 @@ export function InvoicePage() {
     prevInvoiceIdRef.current = invoiceId;
     const isPostCreateRedirect = previousInvoiceId === undefined && invoiceId !== undefined;
     if (!isPostCreateRedirect) setSaveWarnings([]);
+    setActionResult((current) => (current?.keepFor === (invoiceId ?? 'new') ? current : null));
+    setDeleteTarget(null);
+    setDeleteError(null);
 
     applyHeaderValues(isExisting ? EMPTY_HEADER_VALUES : NEW_INVOICE_HEADER_VALUES);
     setSubmittingClientCity('');
@@ -959,6 +975,8 @@ export function InvoicePage() {
     setFieldErrors({});
     setPageErrors([]);
     setReviewerCommentError('');
+    // A new attempt replaces the last result.
+    setActionResult(null);
   };
 
   // -----------------------------------------------------------------
@@ -1038,18 +1056,12 @@ export function InvoicePage() {
 
   const handleMutationError = (err: unknown, fallback: string) => {
     const errors = extractValidationErrors(err);
-    // Keep the detailed validation errors in the top banner...
+    // Validation errors show on their fields or in the banners below; the result carries the server's
+    // message only when there are none.
     if (errors.length > 0) {
       applyServerErrors(errors);
     }
-    // ...and always flag the failure as a bottom toast too. For validation
-    // failures the specifics live in the top banner, so the toast is just the
-    // summary; for non-validation errors it carries the server message.
-    addNotification({
-      kind: 'error',
-      title: fallback,
-      subtitle: errors.length > 0 ? undefined : extractApiErrorMessage(err),
-    });
+    setActionResult({ kind: 'error', title: fallback, message: errors.length > 0 ? '' : extractApiErrorMessage(err) });
   };
 
   // ---------------------------------------------------------------
@@ -1119,8 +1131,8 @@ export function InvoicePage() {
     clearErrors();
     setHeaderWriteFailed(false);
   });
-  const handleLineWriteFailed = useStableCallback((err: unknown, failureTitle: string) =>
-    handleMutationError(err, failureTitle),
+  const setLineItemsActionResult = useStableCallback((result: ActionResult | null) =>
+    setActionResult(result && { ...result, source: 'lines' }),
   );
 
   // -----------------------------------------------------------------
@@ -1153,7 +1165,7 @@ export function InvoicePage() {
         {
           onSuccess: (data) => {
             setSaveWarnings(data.warnings ?? []);
-            addNotification({ kind: 'success', title: `Invoice '${data.invNumber}' saved.` });
+            setActionResult({ kind: 'success', title: `Invoice '${data.invNumber}' saved.`, message: '' });
           },
           onError: (err) => {
             failHeaderWrite();
@@ -1166,7 +1178,12 @@ export function InvoicePage() {
         onSuccess: (data) => {
           // Into `saveWarnings`, which survives the redirect below and the GET that follows it.
           setSaveWarnings(data.warnings ?? []);
-          addNotification({ kind: 'success', title: `Invoice '${data.invNumber}' created.` });
+          setActionResult({
+            kind: 'success',
+            title: `Invoice '${data.invNumber}' created.`,
+            message: '',
+            keepFor: data.invID,
+          });
           // Switch the URL to edit mode so subsequent saves PUT instead of POST.
           setAppNavigation({ to: `/invoice/${data.invID}`, options: { replace: true, state: location.state } });
         },
@@ -1179,10 +1196,7 @@ export function InvoicePage() {
   };
 
   const handleSubmit = () => {
-    if (!invoiceId || !loadedInvoice) {
-      addNotification({ kind: 'warning', title: 'Save the invoice before submitting.' });
-      return;
-    }
+    if (!invoiceId || !loadedInvoice) return;
     clearErrors();
     const expectedVersion = loadedInvoice.version;
     const failHeaderWrite = beginHeaderWrite();
@@ -1191,7 +1205,7 @@ export function InvoicePage() {
       {
         onSuccess: (data) => {
           setWarnings(data.warnings ?? []);
-          addNotification({ kind: 'success', title: `Invoice '${data.invNumber}' submitted.` });
+          setActionResult({ kind: 'success', title: `Invoice '${data.invNumber}' submitted.`, message: '' });
         },
         onError: (err) => {
           failHeaderWrite();
@@ -1228,7 +1242,7 @@ export function InvoicePage() {
                 : status === 'CAN'
                   ? 'cancelled'
                   : 'unapproved';
-          addNotification({ kind: 'success', title: `Invoice '${data.invNumber}' ${verb}.` });
+          setActionResult({ kind: 'success', title: `Invoice '${data.invNumber}' ${verb}.`, message: '' });
         },
         onError: (err) => {
           failHeaderWrite();
@@ -1244,13 +1258,16 @@ export function InvoicePage() {
   const handleUnapprove = () => runStatusChange('UNA', true);
 
   const handleDuplicate = () => {
-    if (!invoiceId) {
-      addNotification({ kind: 'warning', title: 'Save the invoice before duplicating.' });
-      return;
-    }
+    if (!invoiceId) return;
+    setActionResult(null);
     duplicateMutation.mutate(invoiceId, {
       onSuccess: (data) => {
-        addNotification({ kind: 'success', title: `Invoice '${data.invNumber}' duplicated.` });
+        setActionResult({
+          kind: 'success',
+          title: `Invoice '${data.invNumber}' duplicated.`,
+          message: '',
+          keepFor: data.invID,
+        });
         setAppNavigation({ to: `/invoice/${data.invID}`, options: { replace: false } });
       },
       onError: (err) => handleMutationError(err, 'Failed to duplicate invoice.'),
@@ -1258,42 +1275,59 @@ export function InvoicePage() {
   };
 
   const handleDelete = () => {
-    if (!invoiceId || !loadedInvoice) return;
+    if (!deleteTarget) return;
+    setDeleteError(null);
     deleteMutation.mutate(
-      { id: invoiceId, expectedVersion: loadedInvoice.version },
+      { id: deleteTarget.id, expectedVersion: deleteTarget.version },
       {
         onSuccess: () => {
-          // Navigate to the base "new invoice" screen.
-          setDeleteConfirm(null);
-          addNotification({ kind: 'success', title: 'Invoice deleted.' });
+          // The result goes with the page to a new invoice, the screen a delete leaves for.
+          setDeleteTarget(null);
+          setActionResult({ kind: 'success', title: 'Invoice deleted.', message: '', keepFor: 'new' });
           setAppNavigation({ to: '/invoice', options: { replace: true } });
         },
         onError: (err) => {
-          setDeleteConfirm(null);
-          handleMutationError(err, 'Failed to delete invoice.');
+          const errors = extractValidationErrors(err);
+          setDeleteError(
+            errors.length > 0
+              ? errors.map((e) => relabel(e.message || e.messageKey)).join(' ')
+              : extractApiErrorMessage(err),
+          );
         },
       },
     );
   };
 
-  const requestDeleteInvoice = () =>
-    setDeleteConfirm({
-      title: 'Delete invoice',
-      message: 'Are you sure you want to delete this invoice? This action cannot be undone.',
-      onConfirm: handleDelete,
-    });
+  const requestDeleteInvoice = () => {
+    if (!invoiceId || !loadedInvoice) return;
+    setActionResult(null);
+    setDeleteError(null);
+    setDeleteTarget({ id: invoiceId, version: loadedInvoice.version });
+  };
+
+  // The page stays mounted when another invoice opens, so a late result checks it is still current.
+  const isCurrentInvoice = useStableCallback((id: number | undefined) => id === invoiceId);
 
   // The export is titled with the invoice number as typed, so it reads the header when it runs.
   const handleExport = useStableCallback((format: 'csv' | 'pdf', rows: GroupSummaryExportRow[]) => {
+    setActionResult(null);
+    const exportedInvoiceId = invoiceId;
+    const showExportResult = (result: ActionResult) => {
+      if (isCurrentInvoice(exportedInvoiceId)) setLineItemsActionResult(result);
+    };
     exportMutation.mutate(
       { format, request: { invoiceNumber: invNumber || null, rows } },
       {
         onSuccess: (file) => {
           if (format === 'csv') downloadBlob(file.blob, file.filename);
-          else if (!openOrDownloadPdf(file)) addNotification(PDF_TAB_BLOCKED_NOTICE);
+          else if (!openOrDownloadPdf(file)) showExportResult(PDF_TAB_BLOCKED_NOTICE);
         },
         onError: () =>
-          addNotification({ kind: 'error', title: `Failed to export the table as ${format.toUpperCase()}.` }),
+          showExportResult({
+            kind: 'error',
+            title: `Failed to export the table as ${format.toUpperCase()}.`,
+            message: '',
+          }),
       },
     );
   });
@@ -1330,6 +1364,10 @@ export function InvoicePage() {
           ) : undefined
         }
       />
+
+      {actionResult && !actionResult.source ? (
+        <ActionResultNotification result={actionResult} onClose={() => setActionResult(null)} />
+      ) : null}
 
       {showForm && !isExisting ? (
         <InlineNotification
@@ -1824,7 +1862,8 @@ export function InvoicePage() {
                 relabel={relabel}
                 onBeforeWrite={handleBeforeLineWrite}
                 onLineItemsSaved={handleLineItemsSaved}
-                onWriteFailed={handleLineWriteFailed}
+                actionResult={actionResult?.source === 'lines' ? actionResult : null}
+                onActionResult={setLineItemsActionResult}
                 onExport={handleExport}
                 onStateChange={setLineItemsState}
               />
@@ -1944,19 +1983,24 @@ export function InvoicePage() {
         ))}
 
       {/* The invoice delete confirmation; line and group deletes have their own. */}
-      <FormModal
-        open={deleteConfirm !== null}
-        title={deleteConfirm?.title}
-        submitLabel="Delete"
-        cancelLabel="Cancel"
-        submitIcon={TrashCan}
+      <ConfirmationModal
+        open={deleteTarget !== null}
         danger
-        submitLoading={deleteMutation.isPending}
-        onClose={() => setDeleteConfirm(null)}
-        onSubmit={() => deleteConfirm?.onConfirm()}
-      >
-        {deleteConfirm?.message}
-      </FormModal>
+        title="Are you sure you want to delete this invoice?"
+        description={
+          <>
+            <strong>Invoice {loadedInvoice?.invNumber}</strong> will be deleted.{' '}
+            <span className="confirmation-modal__description-note">This action cannot be undone.</span>
+          </>
+        }
+        confirmLabel="Delete"
+        pendingLabel="Deleting…"
+        pending={deleteMutation.isPending}
+        errorTitle="Failed to delete invoice."
+        errorMessage={deleteError}
+        onConfirm={handleDelete}
+        onClose={() => setDeleteTarget(null)}
+      />
 
       {discardPrompt}
     </div>

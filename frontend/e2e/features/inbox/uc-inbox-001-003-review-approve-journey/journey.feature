@@ -19,7 +19,7 @@
 #   * panels        "[id$='Invoice_Group_Summary']", "[id$='Boom_Numbers']" etc.
 #                                                  -> the "Invoice group summary" table and the
 #                                                     #boom-numbers / #timber-marks / #weigh-slips fields
-#   * growl         "Invoice_Form:msgsW"           -> a bottom-right Carbon toast
+#   * growl         "Invoice_Form:msgsW"           -> a result banner in the page
 #   * auth          'WebADE' + provisioning        -> CSP mock auth as CSP_ADMIN, which carries
 #                                                     invoiceDetails/Approve and /Reject
 #
@@ -27,7 +27,7 @@
 #   * SPEC-001  "Unapprove is disabled" becomes "Unapprove is absent". Approve and Unapprove share
 #               one slot in the button row, so an UNA invoice has no Unapprove button at all, and
 #               approving REPLACES Approve with Unapprove rather than disabling it.
-#   * SPEC-002  The success text differs — a toast reading "Invoice '<number>' approved." rather
+#   * SPEC-002  The success text differs — a result banner reading "Invoice '<number>' approved." rather
 #               than the legacy growl's "The Invoice has been Approved successfully."
 #
 # ⚠ THIS SCENARIO BORROWS SEEDED DATA AND PUTS IT BACK.
