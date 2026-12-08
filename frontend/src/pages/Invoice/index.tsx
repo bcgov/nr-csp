@@ -651,7 +651,12 @@ export function InvoicePage() {
     applyHeaderValues(next);
     // A numbered other party's name, city and province come from the client lookup, which runs once per
     // client and location; the invoice has them blank. Only a party saved by name keeps them on the invoice.
-    if (next.otherClientNum && otherClient?.clientNumber === next.otherClientNum) {
+    // Another location's address isn't reused: it stays blank until that location's lookup lands.
+    if (
+      next.otherClientNum &&
+      otherClient?.clientNumber === next.otherClientNum &&
+      otherClient.clientLocnCode === next.otherClientLocation
+    ) {
       setOtherClientName(otherClient.clientName ?? '');
       setOtherClientCity(otherClient.city ?? '');
       setOtherClientProvState(otherClient.province ?? '');

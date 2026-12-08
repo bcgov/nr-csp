@@ -591,6 +591,30 @@ describe('InvoicePage — unsaved changes', () => {
     expect(otherCity()).toHaveTextContent('Nanaimo');
   });
 
+  it("doesn't show the old location's address when a save moves the other party to another location", async () => {
+    let otherLookups = 0;
+    h.getClientsByNumber.mockImplementation(async (clientNumber: string) => {
+      if (clientNumber !== '456') return [{ ...CLIENT, clientNumber }];
+      otherLookups += 1;
+      // The new location's lookup fails, so nothing replaces the address on screen.
+      if (otherLookups > 1) throw new Error('lookup failed');
+      return [{ ...CLIENT, clientNumber, clientName: 'Coastal Mills', city: 'Nanaimo' }];
+    });
+    const otherCity = () => screen.getAllByText('City', { selector: 'dt' })[1].nextElementSibling;
+    const { rerender } = await editAndSave();
+    expect(otherCity()).toHaveTextContent('Nanaimo');
+
+    h.mutations.update.isPending = false;
+    h.invoiceQuery = {
+      data: makeInvoice({ invStatus: 'DFT', fobCode: 'NEW FOB', otherClientLocation: '01', version: 'v5' }),
+      isLoading: false,
+    };
+    rerender();
+    await vi.waitFor(() => expect(otherLookups).toBe(2));
+
+    expect(otherCity()).not.toHaveTextContent('Nanaimo');
+  });
+
   // Another location would move the whole submission to it on the next save.
   it('keeps the stored location when the client lookup has no row for it', async () => {
     h.getClientsByNumber.mockImplementation(async (clientNumber: string) => [

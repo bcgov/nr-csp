@@ -216,11 +216,40 @@ describe('apiClient writes in flight', () => {
     await read;
   });
 
-  it('does not count a write that is never sent', async () => {
+  it('holds a reload while a write waits for its token, before it is sent', async () => {
+    let renewToken: (user: null) => void = () => {};
+    mockGetOidcUser.mockReturnValue(new Promise((resolve) => (renewToken = resolve)));
+    const network = heldNetwork();
+    const write = apiClient.post('/probe', {}, { adapter: network.adapter });
+    await vi.waitFor(() => expect(mockGetOidcUser).toHaveBeenCalled());
+    expect(network.adapter).not.toHaveBeenCalled();
+    expect(isSafeToReload('/inbox')).toBe(false);
+
+    renewToken(null);
+    await vi.waitFor(() => expect(network.adapter).toHaveBeenCalled());
+    expect(isSafeToReload('/inbox')).toBe(false);
+    network.answer(true);
+    await write;
+    expect(isSafeToReload('/inbox')).toBe(true);
+  });
+
+  it('lets a reload go when the token renewal fails, since the write is never sent', async () => {
     const network = heldNetwork();
     mockGetOidcUser.mockRejectedValue(new Error('SSO unreachable'));
 
     await expect(apiClient.post('/probe', {}, { adapter: network.adapter })).rejects.toThrow('SSO unreachable');
+    expect(network.adapter).not.toHaveBeenCalled();
+    expect(isSafeToReload('/inbox')).toBe(true);
+  });
+
+  it('lets a reload go when a write is cancelled before it is sent', async () => {
+    const network = heldNetwork();
+    const cancelled = new AbortController();
+    cancelled.abort();
+
+    await expect(
+      apiClient.post('/probe', {}, { adapter: network.adapter, signal: cancelled.signal }),
+    ).rejects.toThrow();
     expect(network.adapter).not.toHaveBeenCalled();
     expect(isSafeToReload('/inbox')).toBe(true);
   });

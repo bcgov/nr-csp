@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-import { trackWritesInFlight } from '@/config/releaseUpdate';
+import { settleWrite, trackWritesInFlight } from '@/config/releaseUpdate';
 import { mockAuthHeaders } from '@/context/auth/mockUser';
 import { emitSessionExpired } from '@/context/auth/sessionExpiredSignal';
 import { env } from '@/env';
@@ -10,9 +10,6 @@ export const apiClient = axios.create({
   baseURL: '/api',
   timeout: 60000,
 });
-
-// A reload onto a new release waits for writes on the wire.
-trackWritesInFlight(apiClient);
 
 apiClient.interceptors.request.use(async (config) => {
   if (env.mockUser) {
@@ -25,6 +22,8 @@ apiClient.interceptors.request.use(async (config) => {
     if (user?.access_token) config.headers.Authorization = `Bearer ${user.access_token}`;
   } catch (error) {
     if (isSessionEnded(error)) emitSessionExpired();
+    // This write is never sent, so a reload onto a new release need not wait for it.
+    settleWrite(config);
     // Preserve an active user's form on a transient SSO/network error.
     throw error;
   }
@@ -42,3 +41,6 @@ apiClient.interceptors.response.use(
     return Promise.reject(error);
   },
 );
+
+// Last, so it counts a write before its token is fetched: a reload onto a new release waits for it.
+trackWritesInFlight(apiClient);
