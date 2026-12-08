@@ -530,8 +530,8 @@ PR/TEST deployments run through GitHub Actions. PROD requires a manual tested-ta
 | Event | What happens |
 |---|---|
 | PR opened | Images built, pushed to GHCR, deployed to a PR-specific environment — zone is the **PR number mod 50**, running lite (one replica, no HPA or PDB) |
-| Merged to `main` | Images deployed to **TEST**, acceptance tests run, and immutable release-candidate digests recorded |
-| Manual Release PROD | Tested images deployed by digest through the vanity route; Sysdig alerts synced |
+| Merged to `main` | Images deployed to **TEST** (two backend and two frontend pods), acceptance tests run, and immutable release-candidate digests recorded |
+| Manual Release PROD | Tested images deployed by digest (three backend and three frontend pods) through the vanity route; Sysdig alerts synced |
 
 **PROD releases**
 

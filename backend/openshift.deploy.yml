@@ -30,6 +30,7 @@ parameters:
   - name: COMMIT_SHA
     description: Git commit stamped on the pod template to force a rollout per push
     value: ""
+  # Sizing defaults are the PR preview profile; merge.yml and release-prod.yml pass TEST and PROD.
   - name: MIN_REPLICAS
     value: "1"
   - name: MAX_REPLICAS
@@ -38,6 +39,11 @@ parameters:
     value: "30m"
   - name: MIN_MEM
     value: "256Mi"
+  - name: MAX_CPU
+    value: "2"
+  # Same as the namespace's default memory limit, so the JVM's heap sizing is unchanged.
+  - name: MAX_MEM
+    value: "2Gi"
   - name: APP_LOG_LEVEL
     value: INFO
   - name: ROOT_LOG_LEVEL
@@ -64,8 +70,13 @@ objects:
       selector:
         matchLabels:
           app: ${NAME}-backend-${ZONE}
+      # Replace one replica at a time so a rollout needs no extra namespace quota.
+      # PR deploys run lite mode, which swaps this for Recreate with one replica.
       strategy:
-        type: Recreate
+        type: RollingUpdate
+        rollingUpdate:
+          maxUnavailable: 1
+          maxSurge: 0
       template:
         metadata:
           labels:
@@ -75,7 +86,15 @@ objects:
             app.openshift.io/vcs-ref: ${COMMIT_SHA}
             app.openshift.io/rollout-trigger: ${ROLLOUT_TRIGGER}
         spec:
+          terminationGracePeriodSeconds: 90
           automountServiceAccountToken: false
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+              labelSelector:
+                matchLabels:
+                  app: ${NAME}-backend-${ZONE}
           securityContext:
             runAsNonRoot: true
           initContainers:
@@ -149,6 +168,15 @@ objects:
                   cpu: ${MIN_CPU}
                   memory: ${MIN_MEM}
                   ephemeral-storage: "200Mi"
+                limits:
+                  cpu: ${MAX_CPU}
+                  memory: ${MAX_MEM}
+              # Keep serving while the Service drops this pod; Spring's graceful shutdown then
+              # finishes in-flight requests. 10s here + 60s shutdown phase < 90s grace period.
+              lifecycle:
+                preStop:
+                  exec:
+                    command: ["sleep", "10"]
               livenessProbe:
                 httpGet:
                   path: /api/health
@@ -228,4 +256,4 @@ objects:
             name: cpu
             target:
               type: Utilization
-              averageUtilization: 200
+              averageUtilization: 70

@@ -33,7 +33,7 @@ flowchart LR
     Fam["FAM (nr-fam)"] -->|CSP client role grants| Css
     Browser -->|"SPA assets, and /api/*<br/>with CSS access token"| Route["OpenShift route"]
     Route --> Frontend["Caddy frontend pod<br/>serves the SPA, security headers,<br/>proxies /api/*"]
-    Frontend -->|/api/*| Backend["Spring Boot API pod<br/>1-N replicas"]
+    Frontend -->|/api/*| Backend["Spring Boot API pods<br/>2 in TEST, 3 in PROD"]
     Backend -.->|JWKS signing keys| Css
     Backend -->|"JDBC over TCPS<br/>(Oracle wallet)"| Oracle[("Shared Oracle THE schema<br/>tables + CSP_SP_RPT_* packages")]
 ```
@@ -63,7 +63,7 @@ static responses and proxied API responses.
 | Logging | Log4j2 | Replaces Spring's default Logback starter throughout |
 | API docs | springdoc-openapi | Swagger UI at `/api/swagger-ui.html`, local development only (`API_DOCS_ENABLED`) |
 | Auth | jjwt + `jwks-rsa` | CSS access-token validation against the configured realm's JWKS |
-| Caching | Caffeine | 11 reference-data caches, 12-hour TTL |
+| Caching | Caffeine | 10 reference-data caches, 12-hour TTL |
 | Mapping | MapStruct | DTO ↔ domain mapping |
 | Reporting | JasperReports | `.jrxml` designs; OpenPDF for PDF, Apache POI for XLS |
 | XML | JAXB + XSD | ESF submission parsing and schema validation |
@@ -401,10 +401,12 @@ to substituted fonts and the layouts shift.
 
 ## Caching and cold start
 
-Reference data — species, grades, sort codes, invoice and submission statuses, maturity codes,
-FOB codes, modelling codes, species/grade combinations — is small, changes rarely, and was
-being queried on demand. `CacheConfig` defines 11 Caffeine caches with a 12-hour TTL and a
-1,000-entry ceiling.
+Reference data — species, grades, invoice and submission statuses, maturity codes, FOB codes,
+modelling codes, species/grade combinations — is small, changes rarely, and was being queried on
+demand. `CacheConfig` defines 10 Caffeine caches with a 12-hour TTL and a 1,000-entry ceiling.
+
+Sort codes are not cached. Table Maintenance edits them, and each backend pod has its own cache,
+so an edit would leave the other pods serving the old list for up to 12 hours.
 
 Caching alone doesn't help the *first* request into a fresh pod, so
 `ReferenceDataWarmupService` implements `ApplicationRunner` and populates every cache at
@@ -605,6 +607,16 @@ first, connecting to Oracle on port 1543 (TCPS) with `KEYSTORE_SECRET` to fetch 
 wallet and write it into a shared `/cert` volume. The main container mounts that volume and its
 entrypoint merges the wallet certificate into the JVM trust store before the app starts. This
 is why the JDBC URL must use the TCPS descriptor form: the short form bypasses the wallet.
+
+**Replicas and sizing.** TEST runs two backend and two frontend pods, and PROD runs three of each.
+`merge.yml` and `release-prod.yml` pass the counts and backend requests; the template defaults are
+the PR profile. Each namespace's quota caps requests at 500m CPU and 2Gi memory. PROD's
+numbers fit three frontends and four backends, because a replaced pod counts against the quota
+until it has stopped. The backend replaces one pod at a time (`maxSurge: 0`), so the API stays up
+during a rollout. Its `preStop` sleep keeps a stopping pod serving until the Service drops it, and
+Spring's graceful shutdown then gives in-flight requests 60 seconds. Backend pods are spread
+across nodes. Their limits are 2 CPU and 2Gi, the namespace's default memory limit, which the JVM
+sizes its heap from.
 
 **Pod hardening.** Both deployments run non-root with `readOnlyRootFilesystem: true`, all
 capabilities dropped (`drop: ["ALL"]`), and `automountServiceAccountToken: false`.
