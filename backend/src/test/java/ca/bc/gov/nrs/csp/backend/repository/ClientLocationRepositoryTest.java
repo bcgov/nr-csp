@@ -139,7 +139,9 @@ class ClientLocationRepositoryTest {
         assertThat(sql)
                 .contains("WHERE fc.client_number = :number")
                 .contains("ORDER BY cl.client_locn_code")
-                .contains("FETCH FIRST 50 ROWS ONLY");
+                // Two-digit location codes: one client has at most 100 locations, so none are cut off.
+                .contains("FETCH FIRST 100 ROWS ONLY")
+                .doesNotContain("LIKE");
 
         MapSqlParameterSource params = captureQueryParams();
         assertThat(params.getValue("number")).isEqualTo("00012345");
