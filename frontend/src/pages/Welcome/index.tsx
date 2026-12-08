@@ -1,16 +1,15 @@
 import { Login } from '@carbon/icons-react';
 import { Button } from '@carbon/react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router';
 
 import bcGovLogo from '@/assets/img/bc-gov-logo.png';
 import forestPhoto from '@/assets/img/welcome-forest.webp';
+import { AppNotification } from '@/components/core/AppNotification';
 import { LoadingScreen } from '@/components/core/LoadingScreen';
-import { NotificationToast } from '@/components/Layout/NotificationToast';
-import { takeSignOutReason } from '@/context/auth/signOutReason';
+import { peekSignOutReason, takeSignOutReason } from '@/context/auth/signOutReason';
 import { useAuth } from '@/context/auth/useAuth';
 import { useOauthCallbackPending } from '@/context/auth/useOauthCallbackPending';
-import { useNotification } from '@/context/notification/useNotification';
 import { homeRouteFor } from '@/routes/access';
 
 import './index.scss';
@@ -18,42 +17,18 @@ import './index.scss';
 export function WelcomePage() {
   const { isAuthenticated, isLoading, signIn, loginError, user } = useAuth();
   const { state } = useLocation();
-  const { addNotification } = useNotification();
   const isCallbackPending = useOauthCallbackPending();
+  // An expired session lands here exactly as a deliberate sign-out does: the federated logout chain's return URL
+  // is fixed, so the reason stashed before the chain ran is the only thing that tells them apart (see signOutReason).
+  const [signOutReason] = useState(peekSignOutReason);
+  const [sessionExpiredDismissed, setSessionExpiredDismissed] = useState(false);
+  const [signInStartError, setSignInStartError] = useState('');
 
-  // An expired session lands here exactly as a deliberate sign-out does: the
-  // federated logout chain's return URL is fixed, so the reason stashed before
-  // the chain ran is the only thing that tells them apart (see signOutReason).
-  //
-  // Waits for the session check to settle before reading anything. Someone who
-  // turns out to be signed in is about to be redirected into the app by the
-  // branch below, and a persistent notice queued on the way past would render
-  // in the shell's toast stack and never auto-close — an "expired" toast stuck
-  // over a live session. That is reachable: sign-out clears local credentials
-  // before redirecting, so if the redirect is abandoned before CSS ends its
-  // session, a later sign-in can return here with the flag still set. The
-  // session check must settle before `isAuthenticated` can be trusted.
-  //
-  // The reason is consumed either way, so it cannot go stale and surface on
-  // some later visit. A re-run reads 'user' and adds nothing, which is also
-  // what makes StrictMode's second pass a no-op.
+  // The reason is cleared once the session check settles, so it can't surface again on a later visit. A visitor
+  // who turns out to be signed in goes into the app and never sees it.
   useEffect(() => {
-    if (isLoading || isCallbackPending) return;
-
-    const reason = takeSignOutReason();
-    if (isAuthenticated || reason !== 'timeout') return;
-
-    addNotification({
-      kind: 'info',
-      title: 'Your session has expired',
-      subtitle: 'Please log in again to continue.',
-      // The sign-out fired *because* the user was idle, so this page finishes
-      // loading while they are away. An auto-closing notice would expire
-      // unseen, and the flag is already consumed, so a reload could not bring
-      // it back — it waits for them instead.
-      persistent: true,
-    });
-  }, [isLoading, isCallbackPending, isAuthenticated, addNotification]);
+    if (!isLoading && !isCallbackPending) takeSignOutReason();
+  }, [isLoading, isCallbackPending]);
 
   // A live session settles it, whatever is on the URL: stale callback params
   // survive a reload, a back-button and a second tab, and waiting on an
@@ -62,14 +37,13 @@ export function WelcomePage() {
   if (isAuthenticated) return <Navigate to={homeRouteFor(user)} replace />;
   if (isLoading || isCallbackPending) return <LoadingScreen />;
 
-  const startLogin = (provider: 'idir' | 'business-bceid') =>
+  const startLogin = (provider: 'idir' | 'business-bceid') => {
+    setSignInStartError('');
     void signIn(provider, state?.returnTo).catch(() =>
-      addNotification({
-        kind: 'error',
-        title: 'Could not start sign-in',
-        subtitle: 'Please try again.',
-      }),
+      setSignInStartError('Could not start sign-in. Please try again.'),
     );
+  };
+  const signInError = signInStartError || loginError;
 
   return (
     <main id="main-content" className="welcome-page">
@@ -77,7 +51,15 @@ export function WelcomePage() {
         <img className="welcome-page__logo" src={bcGovLogo} alt="Government of British Columbia" />
         <h1 className="welcome-page__heading">Welcome to CSP</h1>
         <p className="welcome-page__subheading">Coast Selling Price System</p>
-        {loginError && <p role="alert">{loginError}</p>}
+        {signOutReason === 'timeout' && !sessionExpiredDismissed ? (
+          // LEXIS's landing-page notice. The user was away, so it stays until they close it.
+          <AppNotification
+            kind="warning"
+            title="You've been logged out"
+            subtitle="Your session expired for security reasons and any unsaved changes were lost. Log in again to continue."
+            onCloseButtonClick={() => setSessionExpiredDismissed(true)}
+          />
+        ) : null}
         <div className="welcome-page__actions">
           <Button
             kind="primary"
@@ -98,11 +80,19 @@ export function WelcomePage() {
             Log in with Business BCeID
           </Button>
         </div>
+        {signInError ? (
+          <AppNotification
+            kind="error"
+            role="alert"
+            title="Session error"
+            subtitle={signInError}
+            onCloseButtonClick={signInStartError ? () => setSignInStartError('') : undefined}
+          />
+        ) : null}
       </div>
       <div className="welcome-page__photo">
         <img src={forestPhoto} alt="" fetchPriority="high" />
       </div>
-      <NotificationToast />
     </main>
   );
 }

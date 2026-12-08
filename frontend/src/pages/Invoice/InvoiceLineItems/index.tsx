@@ -12,6 +12,7 @@ import {
 import { memo, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 
+import { ActionResultNotification } from '@/components/core/ActionResultNotification';
 import ConfirmationModal from '@/components/core/ConfirmationModal';
 import DetailSidePanel from '@/components/core/DetailSidePanel';
 import TableRowActions from '@/components/core/TableRowActions';
@@ -19,7 +20,6 @@ import RequiredFieldsLegend from '@/components/Form/RequiredFieldsLegend';
 import RequiredLabel from '@/components/Form/RequiredLabel';
 import ResultsTable, { type ResultsTableColumn } from '@/components/Form/ResultsTable';
 import SingleSelect from '@/components/Form/SingleSelect';
-import { useNotification } from '@/context/notification/useNotification';
 import {
   type GroupSummaryExportRow,
   type InvoiceResponse,
@@ -42,6 +42,7 @@ import { groupLineItems, lineLabel, type GroupRow } from '../lineItemGroups';
 import { CLIENT_LINE_ITEM_MESSAGE_KEY_TO_FIELD, LINE_ITEM_MESSAGE_KEY_TO_FIELD } from '../messageKeyMap';
 
 import type { LookupItemResponse, SpeciesGradeCombinationResponse } from '@/services/lookup.service';
+import type { ActionResult } from '@/utils/actionResult';
 
 import './index.scss';
 
@@ -137,7 +138,9 @@ type InvoiceLineItemsProps = {
   onBeforeWrite: () => void;
   /** Takes the invoice a line write returned: its lines, warnings and errors. */
   onLineItemsSaved: (invoice: InvoiceResponse) => void;
-  onWriteFailed: (error: unknown, failureTitle: string) => void;
+  /** The page's latest result when it came from this card, shown here as LEXIS shows a section's result. */
+  actionResult: ActionResult | null;
+  onActionResult: (result: ActionResult | null) => void;
   onExport: (format: 'csv' | 'pdf', rows: GroupSummaryExportRow[]) => void;
   /** Reports the card's state to the page whenever it changes, and null once it unmounts. */
   onStateChange: (state: InvoiceLineItemsState | null) => void;
@@ -233,11 +236,11 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
   relabel,
   onBeforeWrite,
   onLineItemsSaved,
-  onWriteFailed,
+  actionResult,
+  onActionResult,
   onExport,
   onStateChange,
 }: InvoiceLineItemsProps) {
-  const { addNotification } = useNotification();
   const addLineItemMutation = useAddInvoiceLineItemMutation();
   const updateLineItemMutation = useUpdateInvoiceLineItemMutation();
   const updateLineItemGroupMutation = useUpdateInvoiceLineItemGroupMutation();
@@ -251,6 +254,8 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
   const [panelError, setPanelError] = useState<{ title: string; messages: string[] } | null>(null);
   const [isAskingToDiscard, setAskingToDiscard] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
+  // Why the last delete failed; the dialog stays open with it, as in LEXIS.
+  const [deleteError, setDeleteError] = useState<{ title: string; message: string } | null>(null);
   const panelLauncherRef = useRef<HTMLElement | null>(null);
 
   const groupRows = useMemo(() => groupLineItems(lineItems, sortCodeItems), [lineItems, sortCodeItems]);
@@ -306,6 +311,8 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
 
   const openPanel = (next: OpenPanel, launcher: HTMLElement) => {
     panelLauncherRef.current = launcher;
+    // Opening an editor retires a failed attempt, but not a result that still describes the invoice.
+    if (actionResult?.kind === 'error') onActionResult(null);
     setPanelServerErrors({});
     setPanelError(null);
     setPanelSaveFailed(false);
@@ -437,7 +444,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
             keepGroupsExpandedForLines(nextLines, addedLineIds);
             onLineItemsSaved(invoice);
             closePanel();
-            addNotification({ kind: 'success', title: 'Line item added.' });
+            onActionResult({ kind: 'success', title: 'Line item added.', message: '' });
           },
           onError: (error) => handleLineWriteError(error, 'Failed to add line item.'),
         },
@@ -457,7 +464,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
           keepGroupsExpandedForLines(invoice.lineItems ?? [], [lineItemId]);
           onLineItemsSaved(invoice);
           closePanel();
-          addNotification({ kind: 'success', title: 'Line item updated.' });
+          onActionResult({ kind: 'success', title: 'Line item updated.', message: '' });
         },
         onError: (error) => handleLineWriteError(error, 'Failed to update line item.'),
       },
@@ -503,7 +510,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
           keepGroupsExpandedForLines(invoice.lineItems ?? [], lineItemIds);
           onLineItemsSaved(invoice);
           closePanel();
-          addNotification({ kind: 'success', title: 'Group updated.' });
+          onActionResult({ kind: 'success', title: 'Group updated.', message: '' });
         },
         // The new secondary sort shows on its field, and the new species against the lines' grades
         // and values on Species.
@@ -521,9 +528,21 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
   };
 
   // ----- Deletes -----
+  const deleteFailureMessage = (error: unknown) => {
+    const errors = extractValidationErrors(error);
+    return errors.length > 0
+      ? errors.map((e) => relabel(e.message || e.messageKey)).join(' ')
+      : extractApiErrorMessage(error);
+  };
+  const askToDelete = (next: PendingDelete) => {
+    setDeleteError(null);
+    setPendingDelete(next);
+  };
+
   const confirmDelete = () => {
     if (!pendingDelete?.openedAtVersion) return;
     const { openedAtVersion } = pendingDelete;
+    setDeleteError(null);
     if (pendingDelete.kind === 'line') {
       onBeforeWrite();
       deleteLineItemMutation.mutate(
@@ -532,12 +551,10 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
           onSuccess: (invoice) => {
             onLineItemsSaved(invoice);
             setPendingDelete(null);
-            addNotification({ kind: 'success', title: 'Line item deleted.' });
+            onActionResult({ kind: 'success', title: 'Line item deleted.', message: '' });
           },
-          onError: (error) => {
-            setPendingDelete(null);
-            onWriteFailed(error, 'Failed to delete line item.');
-          },
+          onError: (error) =>
+            setDeleteError({ title: 'Failed to delete line item.', message: deleteFailureMessage(error) }),
         },
       );
       return;
@@ -555,12 +572,9 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
         onSuccess: (invoice) => {
           onLineItemsSaved(invoice);
           setPendingDelete(null);
-          addNotification({ kind: 'success', title: 'Group deleted.' });
+          onActionResult({ kind: 'success', title: 'Group deleted.', message: '' });
         },
-        onError: (error) => {
-          setPendingDelete(null);
-          onWriteFailed(error, 'Failed to delete group.');
-        },
+        onError: (error) => setDeleteError({ title: 'Failed to delete group.', message: deleteFailureMessage(error) }),
       },
     );
   };
@@ -603,7 +617,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
                 rowLabel={`group ${group.groupNumber}`}
                 disabled={actionsLocked}
                 onEdit={(event) => startEditGroup(group, event.currentTarget)}
-                onDelete={() => setPendingDelete({ kind: 'group', group, openedAtVersion: invoiceVersion })}
+                onDelete={() => askToDelete({ kind: 'group', group, openedAtVersion: invoiceVersion })}
               />
             ),
           },
@@ -665,7 +679,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
                     rowLabel={label.toLowerCase()}
                     disabled={actionsLocked}
                     onEdit={(event) => startEditLine(line, label, event.currentTarget)}
-                    onDelete={() => setPendingDelete({ kind: 'line', line, label, openedAtVersion: invoiceVersion })}
+                    onDelete={() => askToDelete({ kind: 'line', line, label, openedAtVersion: invoiceVersion })}
                   />
                 );
               },
@@ -775,6 +789,8 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
           ) : null}
         </div>
       </div>
+
+      {actionResult ? <ActionResultNotification result={actionResult} onClose={() => onActionResult(null)} /> : null}
 
       <ResultsTable
         rows={groupRows}
@@ -890,6 +906,8 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
             confirmLabel="Delete"
             pendingLabel="Deleting…"
             pending={isDeleting}
+            errorTitle={deleteError?.title}
+            errorMessage={deleteError?.message}
             onConfirm={confirmDelete}
             onClose={() => setPendingDelete(null)}
           />

@@ -163,12 +163,24 @@
 /* --------------- Notification ------------------------------
 - Border-radius: 4px all corners
 - Update border color for inline notification
-- Add border for toast notification
+- CSP shows no toasts: as in LEXIS, a result shows inline where it has a place, and every CSP result does
 --------------------------------------------- */
-// Dark mode
-.#{variables.$bcgov-prefix}--inline-notification,
-.#{variables.$bcgov-prefix}--toast-notification {
+// Notifications fill their column and wrap, rather than keeping Carbon's 18rem minimum (LEXIS, WCAG 1.4.10).
+.#{variables.$bcgov-prefix}--inline-notification {
   border-radius: 0.25rem;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.#{variables.$bcgov-prefix}--actionable-notification {
+  min-inline-size: 0;
+}
+
+// Carbon's titles are semibold, as in LEXIS; nr-theme's weight map has no semibold, so they fell back to regular.
+.#{variables.$bcgov-prefix}--inline-notification__title,
+.#{variables.$bcgov-prefix}--actionable-notification__title {
+  font-weight: 600;
 }
 
 // Light mode
@@ -187,22 +199,6 @@ $types: 'error', 'info', 'success', 'warning';
   }
   div.#{variables.$bcgov-prefix}--inline-notification--low-contrast.#{variables.$bcgov-prefix}--inline-notification--#{$notificationType}::before {
     border-color: var(--#{variables.$bcgov-prefix}-notification-border-#{$notificationType});
-  }
-}
-
-.#{variables.$bcgov-prefix}--toast-notification--low-contrast {
-  border-width: 0.063rem 0.063rem 0.063rem 0;
-  border-style: solid;
-}
-@each $notificationType in $types {
-  div.#{variables.$bcgov-prefix}--toast-notification--#{$notificationType} {
-    border-left: 0.25rem solid var(--#{variables.$bcgov-prefix}-support-#{$notificationType}-inverse);
-  }
-  div.#{variables.$bcgov-prefix}--toast-notification--low-contrast.#{variables.$bcgov-prefix}--toast-notification--#{$notificationType} {
-    border-left: 0.25rem solid var(--#{variables.$bcgov-prefix}-support-#{$notificationType});
-    border-top-color: var(--#{variables.$bcgov-prefix}-notification-border-#{$notificationType});
-    border-bottom-color: var(--#{variables.$bcgov-prefix}-notification-border-#{$notificationType});
-    border-right-color: var(--#{variables.$bcgov-prefix}-notification-border-#{$notificationType});
   }
 }
 

@@ -74,7 +74,7 @@ describe('useReportGeneration', () => {
     expect(mutate).toHaveBeenCalledWith({ reportFormat: 'CSV' }, expect.any(Object));
     expect(window.open).not.toHaveBeenCalled();
     expect(downloadBlob).toHaveBeenCalledWith(blob, 'R07.csv');
-    expect(result.current.notice).toEqual({ kind: 'success', title: 'Report downloaded.', subtitle: 'R07.csv' });
+    expect(result.current.notice).toEqual({ kind: 'success', title: 'Report downloaded.', message: 'R07.csv' });
   });
 
   it('does not run the report when the form has errors', () => {
@@ -130,7 +130,7 @@ describe('useReportGeneration', () => {
       expect(result.current.notice).toEqual({
         kind: 'error',
         title: 'Report generation failed.',
-        subtitle: 'Bad month',
+        message: 'Bad month',
       }),
     );
   });

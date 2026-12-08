@@ -1,10 +1,9 @@
-import { Content, Loading, ToastNotification } from '@carbon/react';
+import { Content, Loading } from '@carbon/react';
 import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router';
 
 import { useAuth } from '@/context/auth/useAuth';
 import { LayoutProvider } from '@/context/layout/LayoutProvider';
-import { useNotification } from '@/context/notification/useNotification';
 
 import { LayoutHeader } from './LayoutHeader/LayoutHeader';
 
@@ -13,7 +12,6 @@ import type { FC } from 'react';
 
 const Layout: FC = () => {
   const { isLoading } = useAuth();
-  const { notifications, removeNotification } = useNotification();
   const { pathname } = useLocation();
 
   // Reset scroll position on every route change so a long report page's scroll
@@ -27,27 +25,12 @@ const Layout: FC = () => {
   }
 
   return (
-    <>
-      <LayoutProvider>
-        <LayoutHeader />
-        <Content id="main-content" tabIndex={-1} className="app-content">
-          <Outlet />
-        </Content>
-      </LayoutProvider>
-      {/* Bottom-right toast stack — driven by the notification context.*/}
-      <div className="layout-toast-container">
-        {notifications.map((n) => (
-          <ToastNotification
-            key={n.id}
-            kind={n.kind}
-            title={n.title}
-            subtitle={n.subtitle}
-            timeout={n.persistent ? 0 : 5000}
-            onClose={() => removeNotification(n.id)}
-          />
-        ))}
-      </div>
-    </>
+    <LayoutProvider>
+      <LayoutHeader />
+      <Content id="main-content" tabIndex={-1} className="app-content">
+        <Outlet />
+      </Content>
+    </LayoutProvider>
   );
 };
 

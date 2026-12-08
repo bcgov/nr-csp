@@ -92,11 +92,11 @@ question, not a test one.
 
 ### #2 — The rejection success text differs from the spec — OPEN
 **What's wrong:** UC-INBOX-004-S01 expects the growl *"The Invoice has been Rejected successfully."*
-This app shows a bottom-right toast reading **`Invoice '<number>' rejected.`**
+This app shows a result banner reading **`Invoice '<number>' rejected.`**
 **Expected vs actual:** as above. Consistent with the same finding across the SUBM use cases and
 UC-INBOX-003 — every success message was restyled to name the invoice.
 **How caught:** captured from the live app while authoring.
-**What the test does:** asserts the toast, matching on the verb rather than pinning the invoice
+**What the test does:** asserts the result banner, matching on the verb rather than pinning the invoice
 number, because invoice numbers are not unique within a submission.
 **Next:** BA/QA to decide which wording is canonical, once, for all of these.
 

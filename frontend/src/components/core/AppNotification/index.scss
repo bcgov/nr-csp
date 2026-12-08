@@ -1,0 +1,21 @@
+// LEXIS's action feedback: it fills the column of the page, card, panel or dialog that owns it.
+.app-notification-container {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+  scroll-margin-block-start: 4rem;
+}
+
+.app-inline-notification {
+  inline-size: 100%;
+  max-inline-size: none;
+  margin-block: 0 1rem;
+}
+
+.app-inline-notification .cds--inline-notification__subtitle {
+  overflow-wrap: anywhere;
+}
+
+// Carbon's scroll-edge fade must not cover feedback in a dialog.
+.cds--modal-content:has(.app-notification-container) {
+  mask-image: none;
+}

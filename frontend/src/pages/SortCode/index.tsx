@@ -6,7 +6,6 @@ import {
   DatePicker,
   DatePickerInput,
   Grid,
-  InlineNotification,
   Loading,
   MenuButton,
   MenuItem,
@@ -14,7 +13,6 @@ import {
 } from '@carbon/react';
 import { Add } from '@carbon/icons-react';
 
-import { useNotification } from '@/context/notification/useNotification';
 import { usePermission } from '@/context/auth/usePermission';
 import { PROD_SORT_CODE_ADD_NEW_ROW, PROD_SORT_CODE_DELETE } from '@/context/auth/permissions';
 import {
@@ -27,6 +25,8 @@ import { downloadBlob } from '@/utils/report';
 import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
 import { formatDisplayDate } from '@/utils/format';
 import ResultsTable, { type ResultsTableColumn } from '../../components/Form/ResultsTable';
+import { ActionResultNotification } from '@/components/core/ActionResultNotification';
+import { AppNotification } from '@/components/core/AppNotification';
 import ConfirmationModal from '@/components/core/ConfirmationModal';
 import DetailSidePanel from '@/components/core/DetailSidePanel';
 import RequiredFieldsLegend from '@/components/Form/RequiredFieldsLegend';
@@ -37,6 +37,9 @@ import TableRowActions from '@/components/core/TableRowActions';
 import { useDiscardChangesPrompt } from '@/hooks/useDiscardChangesPrompt';
 import { useSortCodeForm } from './useSortCodeForm';
 import { useSortCodeDelete } from './useSortCodeDelete';
+
+import type { ActionResult } from '@/utils/actionResult';
+
 import './index.scss';
 
 type ModalState =
@@ -62,12 +65,11 @@ function SortCodeFormFields({ form, mode }: { form: ReturnType<typeof useSortCod
           : 'Change the description or the dates this sort code is in effect.'}
       </p>
       {apiErrorMessage && (
-        <InlineNotification
+        <AppNotification
           kind="error"
-          title="Error"
+          role="alert"
+          title="Action failed"
           subtitle={apiErrorMessage}
-          lowContrast
-          hideCloseButton
           className="detail-side-panel__notification"
         />
       )}
@@ -149,7 +151,8 @@ export function SortCodePage() {
   // The button that opened the editor panel, which takes focus back when the panel closes.
   const editorLauncherRef = useRef<HTMLElement | null>(null);
 
-  const { addNotification } = useNotification();
+  // The page's latest result, as in LEXIS: a new one replaces it.
+  const [actionResult, setActionResult] = useState<ActionResult | null>(null);
   const canAdd = usePermission(PROD_SORT_CODE_ADD_NEW_ROW);
   const canEditOrDelete = usePermission(PROD_SORT_CODE_DELETE);
   const { data, isLoading, isPlaceholderData, isError, error } = useListSortCodesQuery(page - 1, pageSize, sortParam);
@@ -157,46 +160,42 @@ export function SortCodePage() {
 
   const handleExport = useCallback(
     (format: 'pdf' | 'csv') => {
+      setActionResult(null);
       exportMutation.mutate(format, {
         onSuccess: (file) => {
           if (format === 'csv') downloadBlob(file.blob, file.filename);
-          else if (!openOrDownloadPdf(file)) addNotification(PDF_TAB_BLOCKED_NOTICE);
+          else if (!openOrDownloadPdf(file)) setActionResult(PDF_TAB_BLOCKED_NOTICE);
         },
         onError: () =>
-          addNotification({ kind: 'error', title: `Failed to export sort codes as ${format.toUpperCase()}.` }),
+          setActionResult({
+            kind: 'error',
+            title: `Failed to export sort codes as ${format.toUpperCase()}.`,
+            message: '',
+          }),
       });
     },
-    [exportMutation, addNotification],
+    [exportMutation],
   );
 
   const rows: SortCodeRow[] = (data?.content ?? []).map((r) => ({ ...r, id: r.sortCode }));
 
-  const handleCreateSuccess = useCallback(
-    (code: string) => {
-      setModal({ kind: 'closed' });
-      setPage(1);
-      addNotification({ kind: 'success', title: `Sort code '${code}' created.` });
-    },
-    [addNotification],
-  );
+  const handleCreateSuccess = useCallback((code: string) => {
+    setModal({ kind: 'closed' });
+    setPage(1);
+    setActionResult({ kind: 'success', title: `Sort code '${code}' created.`, message: '' });
+  }, []);
 
-  const handleUpdateSuccess = useCallback(
-    (code: string) => {
-      setModal({ kind: 'closed' });
-      setPage(1);
-      addNotification({ kind: 'success', title: `Sort code '${code}' updated.` });
-    },
-    [addNotification],
-  );
+  const handleUpdateSuccess = useCallback((code: string) => {
+    setModal({ kind: 'closed' });
+    setPage(1);
+    setActionResult({ kind: 'success', title: `Sort code '${code}' updated.`, message: '' });
+  }, []);
 
-  const handleDeleteSuccess = useCallback(
-    (code: string) => {
-      setModal({ kind: 'closed' });
-      setPage(1);
-      addNotification({ kind: 'success', title: `Sort code '${code}' deleted.` });
-    },
-    [addNotification],
-  );
+  const handleDeleteSuccess = useCallback((code: string) => {
+    setModal({ kind: 'closed' });
+    setPage(1);
+    setActionResult({ kind: 'success', title: `Sort code '${code}' deleted.`, message: '' });
+  }, []);
 
   // All three hooks are always mounted; the `open` flag gates their side-effects.
   const addForm = useSortCodeForm(modal.kind === 'add', 'add', undefined, handleCreateSuccess);
@@ -260,11 +259,11 @@ export function SortCodePage() {
   const renderTable = () => {
     if (isError) {
       return (
-        <InlineNotification
+        <AppNotification
           kind="error"
+          role="alert"
           title="Failed to load sort codes."
           subtitle={error ? extractApiErrorMessage(error) : 'Please try again later.'}
-          hideCloseButton
         />
       );
     }
@@ -308,6 +307,13 @@ export function SortCodePage() {
           title="Sort code"
           subtitle="The log sale sort codes used on invoices, and the dates each one is in effect."
         />
+
+        {/* Under the title, as in LEXIS, and hidden while the panel or a delete shows its own result. */}
+        {actionResult && modal.kind === 'closed' ? (
+          <Column sm={4} md={8} lg={16} className="table-maintenance-page__result">
+            <ActionResultNotification result={actionResult} onClose={() => setActionResult(null)} />
+          </Column>
+        ) : null}
 
         <Column sm={4} md={8} lg={16}>
           <TableResultsToolbar totalItems={isLoading || isError ? undefined : (data?.totalElements ?? 0)}>

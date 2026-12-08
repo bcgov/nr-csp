@@ -1,6 +1,7 @@
 import { Search } from '@carbon/icons-react';
 import { Button } from '@carbon/react';
 
+import { AppNotification } from '@/components/core/AppNotification';
 import PageTitle from '@/components/core/PageTitle';
 
 import type { ReactNode } from 'react';
@@ -54,9 +55,9 @@ export default function SearchPageLayout({
         </div>
       </form>
       {error && (
-        <p role="alert" className="search-page__error">
-          {error}
-        </p>
+        <div className="search-page__error">
+          <AppNotification kind="error" role="alert" title="Search failed" subtitle={error} />
+        </div>
       )}
       <section className="search-page__results" aria-label={`${title} results`}>
         {children}

@@ -75,5 +75,5 @@ light theme when you reload the page.
 
 After 30 minutes with no activity, CSP logs you out. Activity in any open
 CSP tab counts, and when one tab times out they all do. The welcome page then
-shows **Your session has expired**. Anything you hadn't submitted is lost, so
-upload the file again.
+shows **You've been logged out** until you close it. Anything you hadn't
+submitted is lost, so upload the file again.

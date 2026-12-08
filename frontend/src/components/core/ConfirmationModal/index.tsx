@@ -1,5 +1,7 @@
-import { Button, InlineNotification, Loading, Modal } from '@carbon/react';
+import { Button, Loading, Modal } from '@carbon/react';
 import { useLayoutEffect, type FC, type ReactNode } from 'react';
+
+import { AppNotification } from '@/components/core/AppNotification';
 
 import './index.scss';
 
@@ -16,7 +18,9 @@ interface ConfirmationModalProps {
   cancelLabel?: string;
   danger?: boolean;
   pending?: boolean;
+  /** A failed attempt shows in the dialog, which stays open, as in LEXIS. */
   errorMessage?: string | null;
+  errorTitle?: string;
   onConfirm: () => void;
   onClose: () => void;
 }
@@ -37,6 +41,7 @@ const OpenConfirmationModal: FC<ConfirmationModalProps> = ({
   danger = false,
   pending = false,
   errorMessage,
+  errorTitle = 'Action failed',
   onConfirm,
   onClose,
 }) => {
@@ -63,9 +68,7 @@ const OpenConfirmationModal: FC<ConfirmationModalProps> = ({
       onRequestClose={requestClose}
     >
       <p className="confirmation-modal__description">{description}</p>
-      {errorMessage && (
-        <InlineNotification kind="error" title="Error" subtitle={errorMessage} lowContrast hideCloseButton />
-      )}
+      {errorMessage && <AppNotification kind="error" role="alert" title={errorTitle} subtitle={errorMessage} />}
       <div className="confirmation-modal__actions">
         <Button kind="tertiary" size="md" disabled={pending} data-modal-primary-focus onClick={requestClose}>
           {cancelLabel}

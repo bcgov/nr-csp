@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 
 import * as service from '@/services/sortcode.service';
-import { NotificationContext } from '@/context/notification/NotificationContext';
 import PageTitleProvider from '@/context/pageTitle/PageTitleProvider';
 import { usePermission } from '@/context/auth/usePermission';
 import { downloadBlob } from '@/utils/report';
@@ -33,7 +32,6 @@ vi.mock('@/utils/reportDelivery', async (importActual) => ({
   openOrDownloadPdf: vi.fn(),
 }));
 
-const mockAddNotification = vi.fn();
 
 const mockMutation = () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null, reset: vi.fn() });
 
@@ -85,11 +83,7 @@ const renderPage = () => {
   const result = render(
     <QueryClientProvider client={qc}>
       <PageTitleProvider>
-        <NotificationContext.Provider
-          value={{ notifications: [], addNotification: mockAddNotification, removeNotification: vi.fn() }}
-        >
-          <RouterProvider router={router} />
-        </NotificationContext.Provider>
+        <RouterProvider router={router} />
       </PageTitleProvider>
     </QueryClientProvider>,
   );
@@ -157,7 +151,6 @@ describe('SortCodePage', () => {
     afterEach(() => {
       vi.mocked(openOrDownloadPdf).mockReset();
       vi.mocked(downloadBlob).mockReset();
-      mockAddNotification.mockReset();
     });
 
     it('opens a PDF export in a new tab', () => {
@@ -167,7 +160,7 @@ describe('SortCodePage', () => {
       exportAs(/pdf/i);
       expect(openOrDownloadPdf).toHaveBeenCalledWith(file);
       expect(downloadBlob).not.toHaveBeenCalled();
-      expect(mockAddNotification).not.toHaveBeenCalled();
+      expect(screen.queryByText('PDF downloaded.')).not.toBeInTheDocument();
     });
 
     it('says why a PDF export downloaded when the browser blocked the tab', () => {
@@ -175,7 +168,9 @@ describe('SortCodePage', () => {
       exportReturns(file);
       renderPage();
       exportAs(/pdf/i);
-      expect(mockAddNotification).toHaveBeenCalledWith(PDF_TAB_BLOCKED_NOTICE);
+      // Under the title, as LEXIS shows a page's result.
+      expect(screen.getByText(PDF_TAB_BLOCKED_NOTICE.title!)).toBeInTheDocument();
+      expect(screen.getByText(PDF_TAB_BLOCKED_NOTICE.message)).toBeInTheDocument();
     });
 
     it('downloads a CSV export', () => {
@@ -385,7 +380,8 @@ describe('SortCodePage', () => {
 
     await waitFor(() => expect(blockerState(router)).toBe('unblocked'));
     expect(router.state.location.pathname).toBe('/sort-code');
-    expect(panel().getByText('Request failed with status code 409')).toBeInTheDocument();
+    // Technical error text is replaced with the generic message, as in LEXIS.
+    expect(panel().getByText('Something went wrong. Please try again. If the problem persists, contact your administrator.')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
     expect(description).not.toHaveAttribute('readonly');
     expect(description).toHaveValue('Cedar lumber');

@@ -21,7 +21,7 @@
 #               This app opens an "Edit flat price conversion" side panel; no part of the row becomes editable. So "click
 #               the inline save icon" becomes "save the panel", and the panel closing is itself
 #               the proof the update was accepted (it closes only on success).
-#   * SPEC-002  The confirmation text differs — a toast reading "Row updated successfully." rather
+#   * SPEC-002  The confirmation text differs — a result banner reading "Row updated successfully." rather
 #               than the growl's "Record has been updated successfully." (which the slice's own
 #               TODO admits was never confirmed).
 #

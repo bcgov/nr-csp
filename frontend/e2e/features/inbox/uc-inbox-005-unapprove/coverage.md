@@ -38,7 +38,7 @@ Unapprove (here) are now all covered, sharing one borrow-and-restore fixture.
 | The invoice is open on the Invoice Details page | S01 `:20` | `/invoice/:id` | `unapprove` `@S01 @p0` | covered | — |
 | Unapprove button is enabled | S01 `:21` | `canUnapprove = isExisting && status === 'APP'` | `unapprove` `@S01 @p0` (+ asserts Approve is absent — they share a slot) | covered, strengthened | — |
 | Click Unapprove | S01 `:22` | `handleUnapprove` | `unapprove` `@S01 @p0` | covered | — |
-| Message `The Invoice has been Un-Approved successfully.` | S01 `:23` | toast `Invoice '<number>' unapproved.` | `unapprove` `@S01 @p0` | covered, re-grounded | Spec gap #2 |
+| Message `The Invoice has been Un-Approved successfully.` | S01 `:23` | banner `Invoice '<number>' unapproved.` | `unapprove` `@S01 @p0` | covered, re-grounded | Spec gap #2 |
 | Status updated to UNAPPROVED | S01 `:24` | `updateStatus(id, 'UNA', user)` | `unapprove` `@S01 @p0` (UI **and** API read-back) | covered | — |
 | Unapprove button becomes disabled | S01 `:25` | button is replaced by Approve, not disabled | `unapprove` `@S01 @p0` (asserts **absent**) | covered, re-grounded | **Spec gap #1** |
 | Approve button becomes enabled | S01 `:26` | `canChangeStatus` (UNA ∈ {PRO, UNA}) + `canApprovePerm` | `unapprove` `@S01 @p0` | covered | — |

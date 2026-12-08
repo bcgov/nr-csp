@@ -2,7 +2,7 @@ import { type Page, type Locator, expect } from '@playwright/test';
 
 import { signInAsMockUser, setDateField, type MockRole } from '../common/authNav';
 import { fieldError } from '../common/carbonHelpers';
-import { expectToastShown } from '../common/toastRecorder';
+import { expectResultShown } from '../common/resultBanner';
 
 /**
  * Page Object — Invoice details (`/invoice` for a new invoice, `/invoice/:id` for a saved one).
@@ -264,7 +264,7 @@ export class InvoicePage {
 
   /**
    * A page-level WARNING banner by its text — driven by the `warnings[]` the backend returns on a
-   * successful mutation or read. Not the bottom-right toasts.
+   * successful mutation or read. Not an action's result banner.
    *
    * Scoped by Carbon's severity class, not just by text. The app gives warning and error banners
    * the SAME `invoice-page__notification` class and distinguishes them only by `kind`
@@ -285,27 +285,9 @@ export class InvoicePage {
       .filter({ hasText: text });
   }
 
-  /**
-   * A bottom-right Carbon toast by its title, e.g. "Invoice 'E2E-123' created.".
-   * Rendered by components/Layout (the notification context), outside the invoice page's own DOM.
-   *
-   * ⚠ DO NOT ASSERT ON THIS — use `expectToastShown` below. Toasts auto-dismiss after 5s, so a
-   * `toBeVisible()` here is a race against the app's own timer and fails on a loaded box even
-   * though the toast really was shown. This locator remains only for the rare case of asserting a
-   * toast is on screen RIGHT NOW (e.g. that it has not yet dismissed).
-   */
-  toast(text: string): Locator {
-    return this.page.locator('.layout-toast-container').filter({ hasText: text });
-  }
-
-  /**
-   * Assert the app showed a toast containing `text` at any point in this scenario.
-   *
-   * The race-free form of `toast()`, reading the recorder installed by the `page` fixture rather
-   * than the live DOM. See `pages/common/toastRecorder.ts`.
-   */
-  async expectToastShown(text: string): Promise<void> {
-    await expectToastShown(this.page, text);
+  /** Assert the result banner of the last action, e.g. "Invoice 'E2E-123' created.", is on screen. */
+  async expectResultShown(text: string): Promise<void> {
+    await expectResultShown(this.page, text);
   }
 
   /**

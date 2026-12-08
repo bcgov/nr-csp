@@ -78,7 +78,7 @@ describe('ReportPageLayout', () => {
 
   it('shows the result notice and lets the user close it', () => {
     const dismissNotice = vi.fn();
-    renderLayout({ notice: { kind: 'success', title: 'Report downloaded.', subtitle: 'R99.csv' }, dismissNotice });
+    renderLayout({ notice: { kind: 'success', title: 'Report downloaded.', message: 'R99.csv' }, dismissNotice });
     expect(screen.getByText('Report downloaded.')).toBeInTheDocument();
     expect(screen.getByText('R99.csv')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /close/i }));

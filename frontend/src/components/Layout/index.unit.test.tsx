@@ -1,6 +1,5 @@
-import { render, screen, act } from '@testing-library/react';
+import { render, act } from '@testing-library/react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { NotificationContext } from '@/context/notification/NotificationContext';
 
 // Minimal stub so Layout doesn't blow up on auth/router deps
 vi.mock('@/context/auth/useAuth', () => ({ useAuth: () => ({ isLoading: false }) }));
@@ -35,13 +34,7 @@ describe('Layout scroll reset', () => {
 
   const renderAtPath = (pathname: string) => {
     mockUseLocation.mockReturnValue({ pathname });
-    return render(
-      <NotificationContext.Provider
-        value={{ notifications: [], addNotification: vi.fn(), removeNotification: vi.fn() }}
-      >
-        <Layout />
-      </NotificationContext.Provider>,
-    );
+    return render(<Layout />);
   };
 
   it('scrolls to the top on mount', async () => {
@@ -62,40 +55,8 @@ describe('Layout scroll reset', () => {
 
     mockUseLocation.mockReturnValue({ pathname: '/r06-invoice-print-out' });
     await act(async () => {
-      rerender(
-        <NotificationContext.Provider
-          value={{ notifications: [], addNotification: vi.fn(), removeNotification: vi.fn() }}
-        >
-          <Layout />
-        </NotificationContext.Provider>,
-      );
+      rerender(<Layout />);
     });
     expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
-  });
-});
-
-describe('Layout notifications', () => {
-  it('renders a success toast when a notification is in context', async () => {
-    const notification = {
-      id: '1',
-      kind: 'success' as const,
-      title: 'Sort code created.',
-    };
-
-    await act(async () => {
-      render(
-        <NotificationContext.Provider
-          value={{
-            notifications: [notification],
-            addNotification: vi.fn(),
-            removeNotification: vi.fn(),
-          }}
-        >
-          <Layout />
-        </NotificationContext.Provider>,
-      );
-    });
-
-    expect(screen.getByText('Sort code created.')).toBeInTheDocument();
   });
 });

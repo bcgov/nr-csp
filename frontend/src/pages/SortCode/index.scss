@@ -15,6 +15,11 @@
     padding-bottom: $spacing-06;
   }
 
+  // The result keeps the title's inset; the table below it runs edge to edge.
+  &__result {
+    padding-inline: $spacing-07;
+  }
+
   .cds--table-header-label {
     font-weight: 700;
   }

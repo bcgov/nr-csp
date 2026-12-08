@@ -109,7 +109,7 @@ export const submTest = base.extend<SubmFixtures>({
   //
   // `auto: true` so it is armed before any step navigates, which is what lets a step distinguish a
   // POST (create) from a PUT (update) after a Save click — the two are indistinguishable from the
-  // UI alone, since both land on the same screen showing the same toast shape.
+  // UI alone, since both land on the same screen showing the same result banner shape.
   invoiceMutationCounts: [
     async ({ page }, use) => {
       const counts: InvoiceMutationCounts = { create: 0, update: 0, submit: 0, addLineItem: 0 };

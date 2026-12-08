@@ -133,9 +133,9 @@ When('I approve the invoice', async ({ invoicePage }) => {
 
 Then('the invoice becomes APPROVED on screen', async ({ invoicePage }) => {
   await expect(invoicePage.statusTag).toHaveText(invoiceStatus.approved);
-  // The toast names the invoice; the invoice number is not unique across a submission, so this
+  // The result banner names the invoice; the invoice number is not unique across a submission, so this
   // asserts the shape and the verb rather than pinning the number.
-  await invoicePage.expectToastShown('approved.');
+  await invoicePage.expectResultShown('approved.');
 });
 
 Then('Approve is replaced by Unapprove', async ({ invoicePage }) => {

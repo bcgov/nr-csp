@@ -19,7 +19,7 @@
 #                                                      /api/invoices/{id}/line-items immediately
 #                                                      (the legacy panel deferred to the next Save)
 #   * messages     "[id$='msgsW']" growl            -> a Carbon InlineNotification banner for backend
-#                                                      warnings + a bottom-right toast for the action
+#                                                      warnings + a result banner for the action
 #   * status       "[id$='invStatusTxt']"           -> the status pill beside the page title
 #   * auth         'WebADE' + per-action provisioning -> CSP mock auth as CSP_ADMIN, which carries every
 #                                                      invoiceDetails/* permission (permissions.ts)

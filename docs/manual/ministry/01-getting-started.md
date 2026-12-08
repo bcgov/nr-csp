@@ -85,12 +85,13 @@ Search pages share these controls.
   stays open, so you come back to the same results from an invoice. Logging
   out clears them.
 
-Messages about a change you made show at the bottom right and close after a
-few seconds. A red asterisk (\*) marks a required field.
+The result of a change you make shows as a message under the page title, or
+in the card or dialog you used. It stays until you close it or make your next
+change. A red asterisk (\*) marks a required field.
 
 ## Session time-out
 
 After 30 minutes with no activity, CSP logs you out. Activity in any open
 CSP tab counts, and when one tab times out they all do. The welcome page then
-shows **Your session has expired**. Changes you hadn't saved are lost, and
-CSP doesn't warn you first, so save as you go.
+shows **You've been logged out** until you close it. Changes you hadn't saved
+are lost, and CSP doesn't warn you first, so save as you go.

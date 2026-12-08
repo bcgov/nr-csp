@@ -85,8 +85,8 @@
     padding-inline: $spacing-05;
   }
 
-  &__notice {
-    margin-block-start: $spacing-05;
+  &__notice.app-inline-notification {
+    margin-block: $spacing-05 0;
   }
 
   @include mixins.report-form-size(2.5rem);
