@@ -27,40 +27,71 @@ const location = (clientLocnCode: string, clientLocnName: string, city: string):
 const HEAD_OFFICE = location('00', 'Head Office', 'Victoria');
 const COAST_DIVISION = location('05', 'Coast Division', 'Nanaimo');
 
-const renderField = () => {
+const renderField = (props: Partial<React.ComponentProps<typeof ClientNumberAutocomplete>> = {}) => {
   const onSelect = vi.fn();
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ClientNumberAutocomplete id="client-number" titleText="Client number" onSelect={onSelect} />
+      <ClientNumberAutocomplete id="client-number" titleText="Client number" onSelect={onSelect} {...props} />
     </QueryClientProvider>,
   );
   return { onSelect, input: screen.getByRole('combobox', { name: /client number/i }) };
 };
 
+const optionTexts = () => screen.getAllByRole('option').map((option) => option.textContent);
+
 describe('ClientNumberAutocomplete', () => {
   beforeEach(() => {
     mockGetByNumber.mockReset();
-    mockGetByNumber.mockResolvedValue([HEAD_OFFICE, COAST_DIVISION]);
+    mockGetByNumber.mockResolvedValue([COAST_DIVISION, HEAD_OFFICE]);
   });
 
-  it('lists each location of a client as its own row', async () => {
-    const { input } = renderField();
-    await userEvent.type(input, '00000001');
+  describe('by default (report pages)', () => {
+    it('lists the client once, at location 00', async () => {
+      const { input, onSelect } = renderField();
+      await userEvent.type(input, '00000001');
 
-    await screen.findByRole('option', { name: /location 05/i }, { timeout: 3000 });
-    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
-      'EXAMPLE FORESTRY LTD. · 00000001 Location 00 · Head Office · Victoria, BC',
-      'EXAMPLE FORESTRY LTD. · 00000001 Location 05 · Coast Division · Nanaimo, BC',
-    ]);
+      const onlyRow = await screen.findByRole('option', { name: /location 00/i }, { timeout: 3000 });
+      expect(optionTexts()).toEqual(['EXAMPLE FORESTRY LTD. · 00000001 Location 00 · Head Office · Victoria, BC']);
+
+      await userEvent.click(onlyRow);
+      expect(onSelect).toHaveBeenLastCalledWith(HEAD_OFFICE);
+    });
   });
 
-  it('selects the chosen location and shows only the number in the input', async () => {
-    const { input, onSelect } = renderField();
-    await userEvent.type(input, '00000001');
+  describe('with listEveryLocation (the Invoice page)', () => {
+    beforeEach(() => {
+      mockGetByNumber.mockResolvedValue([HEAD_OFFICE, COAST_DIVISION]);
+    });
 
-    await userEvent.click(await screen.findByRole('option', { name: /location 05/i }, { timeout: 3000 }));
+    it('lists each location by its code, name and place', async () => {
+      const { input } = renderField({ listEveryLocation: true });
+      await userEvent.type(input, '00000001');
 
-    expect(onSelect).toHaveBeenLastCalledWith(COAST_DIVISION);
-    expect(input).toHaveValue('00000001');
+      await screen.findByRole('option', { name: /location 05/i }, { timeout: 3000 });
+      expect(optionTexts()).toEqual([
+        'Location 00 · Head Office Victoria, BC',
+        'Location 05 · Coast Division Nanaimo, BC',
+      ]);
+    });
+
+    it('selects the chosen location and shows only the number in the input', async () => {
+      const { input, onSelect } = renderField({ listEveryLocation: true });
+      await userEvent.type(input, '00000001');
+
+      await userEvent.click(await screen.findByRole('option', { name: /location 05/i }, { timeout: 3000 }));
+
+      expect(onSelect).toHaveBeenLastCalledWith(COAST_DIVISION);
+      expect(input).toHaveValue('00000001');
+    });
+
+    it('reopens a selected client with its location marked', async () => {
+      renderField({ listEveryLocation: true, selectedClient: COAST_DIVISION });
+
+      await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+
+      const chosen = await screen.findByRole('option', { name: /location 05/i }, { timeout: 3000 });
+      expect(mockGetByNumber).toHaveBeenCalledWith('00000001');
+      expect(chosen).toHaveAttribute('aria-selected', 'true');
+    });
   });
 });

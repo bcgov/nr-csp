@@ -172,6 +172,13 @@ const AutoCompleteInput = <T,>({
         setTypedValue(value);
         onTypedChange?.(value);
       }}
+      downshiftProps={{
+        // A field remounted with a selection has no search text, so its list would
+        // open empty. Search for the value it shows instead.
+        onIsOpenChange: ({ isOpen, inputValue }) => {
+          if (isOpen && !typedValue && inputValue) setTypedValue(inputValue);
+        },
+      }}
     />
   );
 };

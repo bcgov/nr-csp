@@ -21,11 +21,32 @@ type Props = {
    */
   selectedClient?: ClientLocationResponse | null;
   onSelect: (client: ClientLocationResponse | null) => void;
+  /**
+   * List each of the client's locations, for the Invoice page, which saves the location.
+   * Otherwise the list has one row per client, at location 00, as legacy's report lookups had.
+   */
+  listEveryLocation?: boolean;
 };
 
 const itemToString = (item: ClientLocationResponse | null | undefined): string => item?.clientNumber ?? '';
 
-const renderItem = (item: ClientLocationResponse) => <ClientLocationOption client={item} />;
+const renderClientRow = (item: ClientLocationResponse) => <ClientLocationOption client={item} />;
+
+const renderLocationRow = (item: ClientLocationResponse) => (
+  <ClientLocationOption client={item} showClientNameAndNumber={false} />
+);
+
+// Keeps location 00 of each client, or its first location when it has no 00.
+const oneRowPerClient = (raw: unknown): ClientLocationResponse[] => {
+  const rowByClientNumber = new Map<string, ClientLocationResponse>();
+  for (const row of raw as ClientLocationResponse[]) {
+    const kept = rowByClientNumber.get(row.clientNumber);
+    if (!kept || (row.clientLocnCode === '00' && kept.clientLocnCode !== '00')) {
+      rowByClientNumber.set(row.clientNumber, row);
+    }
+  }
+  return [...rowByClientNumber.values()];
+};
 
 const ClientNumberAutocomplete = ({
   id,
@@ -35,6 +56,7 @@ const ClientNumberAutocomplete = ({
   hideLabel,
   selectedClient,
   onSelect,
+  listEveryLocation = false,
 }: Props) => {
   return (
     <AutoCompleteInput<ClientLocationResponse>
@@ -49,8 +71,9 @@ const ClientNumberAutocomplete = ({
       hideLabel={hideLabel}
       placeholder=""
       onAutoCompleteChange={getClientsByNumber}
+      extractItems={listEveryLocation ? undefined : oneRowPerClient}
       itemToString={itemToString}
-      renderItem={renderItem}
+      renderItem={listEveryLocation ? renderLocationRow : renderClientRow}
       onSelect={(item) => onSelect(item ?? null)}
       initialSelectedItem={selectedClient ?? undefined}
     />

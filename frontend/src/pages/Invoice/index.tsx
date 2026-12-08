@@ -1525,6 +1525,7 @@ export function InvoicePage() {
                     edit={
                       <ClientNumberAutocomplete
                         id="submitting-client-number"
+                        listEveryLocation
                         titleText={<RequiredLabel>Submitting client number</RequiredLabel>}
                         size="md"
                         selectedClient={submittingClient}
@@ -1577,6 +1578,7 @@ export function InvoicePage() {
                     edit={
                       <ClientNumberAutocomplete
                         id="other-client-number"
+                        listEveryLocation
                         titleText={<RequiredLabel>Other party client number</RequiredLabel>}
                         size="md"
                         selectedClient={otherClient}

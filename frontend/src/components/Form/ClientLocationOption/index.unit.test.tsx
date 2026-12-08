@@ -15,8 +15,9 @@ const client = (overrides: Partial<ClientLocationResponse> = {}): ClientLocation
   ...overrides,
 });
 
-const rowText = (props: ClientLocationResponse) =>
-  render(<ClientLocationOption client={props} />).container.textContent;
+const rowText = (props: ClientLocationResponse, showClientNameAndNumber?: boolean) =>
+  render(<ClientLocationOption client={props} showClientNameAndNumber={showClientNameAndNumber} />).container
+    .textContent;
 
 describe('ClientLocationOption', () => {
   it('shows the name and number, then the location code, name, city and province', () => {
@@ -30,5 +31,10 @@ describe('ClientLocationOption', () => {
     expect(rowText(client({ clientLocnName: null as never, city: 'Seattle', province: 'WA' }))).toBe(
       'EXAMPLE FORESTRY LTD. · 00000001 Location 05 · Seattle, WA',
     );
+  });
+
+  it('shows only the location and place when the list holds one client', () => {
+    expect(rowText(client(), false)).toBe('Location 05 · Coast Division Nanaimo, BC');
+    expect(rowText(client({ clientLocnName: '', city: '', province: '' }), false)).toBe('Location 05');
   });
 });

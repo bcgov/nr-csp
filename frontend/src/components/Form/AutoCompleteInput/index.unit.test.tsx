@@ -82,6 +82,27 @@ describe('AutoCompleteInput', () => {
     expect(await screen.findByText(/no data found/i)).toBeInTheDocument();
   });
 
+  it('searches for the shown value only when a field seeded with a selection opens', async () => {
+    const user = userEvent.setup();
+    const fetcher = vi.fn().mockResolvedValue(CLIENTS);
+    renderWithQuery(
+      <AutoCompleteInput<Client>
+        id="client"
+        titleText="Client name"
+        debounceTime={0}
+        onAutoCompleteChange={fetcher}
+        onSelect={onSelect}
+        initialSelectedItem={CLIENTS[1]}
+      />,
+    );
+    expect(fetcher).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+
+    await waitFor(() => expect(fetcher).toHaveBeenCalledWith('BIG TIMBER INC'));
+    expect(await screen.findByRole('option', { name: 'BIG TIMBER INC' })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('reports every keystroke through onTypedChange', async () => {
     const user = userEvent.setup();
     arrange();
