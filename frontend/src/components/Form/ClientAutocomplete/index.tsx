@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react';
 
 import AutoCompleteInput from '@/components/Form/AutoCompleteInput';
+import ClientLocationOption from '@/components/Form/ClientLocationOption';
 import { getClientsByName, type ClientLocationResponse } from '@/services/search.service';
 
 export type { ClientLocationResponse };
@@ -24,6 +25,8 @@ type Props = {
 };
 
 const itemToString = (item: ClientLocationResponse | null | undefined): string => item?.clientName ?? '';
+
+const renderItem = (item: ClientLocationResponse) => <ClientLocationOption client={item} />;
 
 const ClientAutocomplete = ({
   id,
@@ -49,6 +52,7 @@ const ClientAutocomplete = ({
       placeholder=""
       onAutoCompleteChange={getClientsByName}
       itemToString={itemToString}
+      renderItem={renderItem}
       onSelect={(item) => onSelect(item ?? null)}
       onTypedChange={onTypedChange}
       initialSelectedItem={selectedClient ?? undefined}

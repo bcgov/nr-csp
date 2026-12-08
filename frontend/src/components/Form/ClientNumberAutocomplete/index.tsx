@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react';
 
 import AutoCompleteInput from '@/components/Form/AutoCompleteInput';
+import ClientLocationOption from '@/components/Form/ClientLocationOption';
 import { getClientsByNumber, type ClientLocationResponse } from '@/services/search.service';
 
 export type { ClientLocationResponse };
@@ -24,7 +25,7 @@ type Props = {
 
 const itemToString = (item: ClientLocationResponse | null | undefined): string => item?.clientNumber ?? '';
 
-const renderItem = (item: ClientLocationResponse): string => `${item.clientNumber} - ${item.clientName}`;
+const renderItem = (item: ClientLocationResponse) => <ClientLocationOption client={item} />;
 
 const ClientNumberAutocomplete = ({
   id,

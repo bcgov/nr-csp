@@ -212,7 +212,11 @@ describe('SearchPage interactions', () => {
     fireEvent.click(nameInput);
     fireEvent.change(nameInput, { target: { value: 'acme' } });
 
-    const option = await screen.findByRole('option', { name: /acme logging ltd – duncan/i }, { timeout: 3000 });
+    const option = await screen.findByRole(
+      'option',
+      { name: /acme logging ltd · 00005555 location 01 · duncan/i },
+      { timeout: 3000 },
+    );
     fireEvent.click(option);
     expect(mockGetClientsByName).toHaveBeenCalledWith('acme');
 

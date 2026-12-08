@@ -113,8 +113,10 @@ and yellow warnings you can close.
    Enter. Use one or the other, up to 5 numbers.
    You can replace only a manual invoice that is still Draft, because saving the replacement cancels the original. To replace an electronic invoice, or one that is under review, ask an Approver to save the replacement. <!-- roles: data-entry -->
 3. In **Parties**, choose **Submitted by**, then the submitting client by
-   name or number (choosing one fills the other) and its **Location**. Then
-   choose the other party the same way.
+   name or number (choosing one fills the other). A name suggests the
+   client's location `00`; a number suggests each of its locations. The
+   location you choose fills **Location**, which you can change. Then choose
+   the other party the same way.
 4. In **Log details**, choose **Maturity** and enter the **FOB** location. Enter at least one **Boom numbers**, **Timber marks** or
    **Weigh slips** entry: type it and press Enter.
 5. Select **Save**. The invoice is saved as Draft, the title changes to its
