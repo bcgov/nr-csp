@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
-import { useBeforeUnload, useBlocker, type BlockerFunction } from 'react-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useBeforeUnload, useBlocker, useLocation, type BlockerFunction } from 'react-router';
 
 import ConfirmationModal from '@/components/core/ConfirmationModal';
+import { useHoldReleaseReload } from '@/hooks/useHoldReleaseReload';
 import { hasSignOutStarted } from '@/service/oidc-service';
 
 interface DiscardChangesPromptOptions {
@@ -23,6 +24,15 @@ interface DiscardChangesPromptOptions {
 export function useDiscardChangesPrompt({ hasChanges, isSaving, saveFailed, discard }: DiscardChangesPromptOptions) {
   const [isAskingToClose, setAskingToClose] = useState(false);
   const [isHeldForSave, setHeldForSave] = useState(false);
+  // Set once a page change is let through. If the next page then can't load and the tab reloads (stale-chunk
+  // recovery), the browser doesn't ask a second time about changes the user already chose to leave. Cleared
+  // when the change of page commits: a page used for several routes (the Invoice page) stays mounted, and its
+  // next changes need the browser's prompt again. A next page still loading hasn't committed, so it stays set.
+  const isLeavingRef = useRef(false);
+  const { pathname } = useLocation();
+  useEffect(() => {
+    isLeavingRef.current = false;
+  }, [pathname]);
   const hasWorkToLose = hasChanges || isSaving;
 
   // Like LEXIS, only a move to another page is held; a query or hash change is not.
@@ -40,14 +50,19 @@ export function useDiscardChangesPrompt({ hasChanges, isSaving, saveFailed, disc
     // The save decides, not the form: a failed save stays so its error is seen, even when the form
     // matches its opening values. A saved one goes on to the page.
     if (saveFailed) blocker.reset();
-    else blocker.proceed();
+    else {
+      isLeavingRef.current = true;
+      blocker.proceed();
+    }
   }, [blocker, isHeldForSave, isSaving, saveFailed]);
+
+  useHoldReleaseReload(hasWorkToLose);
 
   // The browser asks before a refresh or closing the tab, as LEXIS does.
   useBeforeUnload(
     useCallback(
       (event: BeforeUnloadEvent) => {
-        if (!hasWorkToLose || hasSignOutStarted()) return;
+        if (!hasWorkToLose || hasSignOutStarted() || isLeavingRef.current) return;
         event.preventDefault();
         event.returnValue = '';
       },
@@ -68,7 +83,10 @@ export function useDiscardChangesPrompt({ hasChanges, isSaving, saveFailed, disc
       onConfirm={() => {
         setAskingToClose(false);
         discard();
-        if (blocker.state === 'blocked') blocker.proceed();
+        if (blocker.state === 'blocked') {
+          isLeavingRef.current = true;
+          blocker.proceed();
+        }
       }}
       onClose={() => {
         setAskingToClose(false);

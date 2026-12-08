@@ -58,6 +58,17 @@
 		}
 	}
 
+	# Hashed build output. A missing file is a 404, not the app shell: during a rollout old and new pods
+	# serve together, and a service worker installing then would otherwise precache index.html under a
+	# JavaScript URL until the next deploy. `respond` rather than a file_server error, so the 404 still
+	# goes through the header block below and carries the security headers.
+	handle /assets/* {
+		root * /usr/share/caddy
+		@missing not file
+		respond @missing 404
+		file_server
+	}
+
 	handle {
 		root * /usr/share/caddy
 		try_files {path} /index.html

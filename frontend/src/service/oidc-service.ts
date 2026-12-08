@@ -47,6 +47,9 @@ const isRefreshTokenRejected = (error: unknown): boolean =>
 // Unsaved-changes guards check it so a signed-out user is never held on the page.
 export const hasSignOutStarted = (): boolean => signedOut;
 
+// A reload while a rotating refresh token is being renewed could lose the new token before it is stored.
+export const isRenewingToken = (): boolean => renewal !== undefined;
+
 // Whether a renewal failure means the session is over. Anything else, such as a
 // network failure or an OAuth error like temporarily_unavailable or server_error,
 // may succeed on a later attempt and must not sign the user out.

@@ -1,15 +1,20 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useState } from 'react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { lazy, Suspense, useState } from 'react';
+import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { isSafeToReload } from '@/config/releaseUpdate';
 import { hasSignOutStarted } from '@/service/oidc-service';
 
 import { useDiscardChangesPrompt } from './useDiscardChangesPrompt';
 
-vi.mock('@/service/oidc-service', () => ({ hasSignOutStarted: vi.fn(() => false) }));
+vi.mock('@/service/oidc-service', () => ({
+  AUTH_CALLBACK_PATH: '/authCallback',
+  hasSignOutStarted: vi.fn(() => false),
+  isRenewingToken: () => false,
+}));
 
-function Editor() {
+function Editor({ discardKeepsChanges = false }: { discardKeepsChanges?: boolean }) {
   const [hasChanges, setHasChanges] = useState(false);
   const [isSaving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -17,7 +22,8 @@ function Editor() {
     hasChanges,
     isSaving,
     saveFailed,
-    discard: () => setHasChanges(false),
+    // The Invoice page's discard is a no-op: leaving unmounts it.
+    discard: discardKeepsChanges ? () => {} : () => setHasChanges(false),
   });
   return (
     <>
@@ -134,6 +140,79 @@ describe('useDiscardChangesPrompt', () => {
     expect(asksBeforeUnload()).toBe(false);
 
     click('Save');
+    expect(asksBeforeUnload()).toBe(true);
+  });
+
+  it('holds a reload onto a new release while there are changes or a save, and lets it go once the editor closes', () => {
+    renderEditor();
+    expect(isSafeToReload('/editor')).toBe(true);
+
+    click('Change');
+    expect(isSafeToReload('/editor')).toBe(false);
+    click('Revert');
+    expect(isSafeToReload('/editor')).toBe(true);
+
+    click('Save');
+    expect(isSafeToReload('/editor')).toBe(false);
+
+    cleanup();
+    expect(isSafeToReload('/editor')).toBe(true);
+  });
+
+  // If the next page's chunk is gone, the tab reloads (stale-chunk recovery) with this page still mounted.
+  it("doesn't make the browser ask again about changes the user chose to leave", async () => {
+    const NeverLoads = lazy(() => new Promise<never>(() => {}));
+    const router = createMemoryRouter(
+      [
+        {
+          element: (
+            <Suspense fallback={<p>Loading</p>}>
+              <Outlet />
+            </Suspense>
+          ),
+          children: [
+            { path: '/editor', element: <Editor discardKeepsChanges /> },
+            { path: '/inbox', element: <NeverLoads /> },
+          ],
+        },
+      ],
+      { initialEntries: ['/editor'] },
+    );
+    render(<RouterProvider router={router} />);
+    click('Change');
+
+    act(() => void router.navigate('/inbox'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard changes' }));
+
+    // The next page is still loading, so this one and its changes are still on screen.
+    await waitFor(() => expect(router.state.location.pathname).toBe('/inbox'));
+    expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument();
+    expect(asksBeforeUnload()).toBe(false);
+  });
+
+  // The Invoice page serves /invoice and /invoice/:id, so React keeps it mounted from one invoice to the next.
+  it('asks the browser again about new changes on the next invoice of a page that stays mounted', async () => {
+    let mounts = 0;
+    function InvoiceEditor() {
+      useState(() => (mounts += 1));
+      return <Editor discardKeepsChanges />;
+    }
+    const router = createMemoryRouter(
+      [
+        { path: '/invoice', element: <InvoiceEditor /> },
+        { path: '/invoice/:id', element: <InvoiceEditor /> },
+      ],
+      { initialEntries: ['/invoice/5'] },
+    );
+    render(<RouterProvider router={router} />);
+    click('Change');
+
+    act(() => void router.navigate('/invoice'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/invoice'));
+
+    expect(mounts).toBe(1);
+    click('Change');
     expect(asksBeforeUnload()).toBe(true);
   });
 

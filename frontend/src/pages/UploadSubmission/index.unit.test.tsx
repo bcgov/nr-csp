@@ -2,6 +2,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+import { isSafeToReload } from '@/config/releaseUpdate';
 import { useAuth } from '@/context/auth/useAuth';
 import PageTitleProvider from '@/context/pageTitle/PageTitleProvider';
 import {
@@ -197,6 +198,19 @@ beforeEach(() => {
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 describe('UploadSubmissionPage', () => {
+  // A reload onto a new release would drop the staged file and the edits made to it.
+  it('holds a reload onto a new release while a file is staged, until it is cleared', async () => {
+    mockParse.mockResolvedValue(makeParse());
+    mockValidate.mockResolvedValue(makeValidation());
+    expect(isSafeToReload('/upload')).toBe(true);
+
+    await uploadAndSettle();
+    expect(isSafeToReload('/upload')).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(isSafeToReload('/upload')).toBe(true);
+  });
+
   it('renders idle info notification and upload card; close hides notification', () => {
     const { container } = renderPage();
     expect(screen.getByText('No XML file uploaded.')).toBeInTheDocument();

@@ -2,6 +2,7 @@ import { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { ErrorResponse, type User } from 'oidc-client-ts';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
+import { isSafeToReload } from '@/config/releaseUpdate';
 import * as sessionExpiredSignal from '@/context/auth/sessionExpiredSignal';
 import { env } from '@/env';
 import { getOidcUser } from '@/service/oidc-service';
@@ -11,7 +12,10 @@ import { apiClient } from './request';
 import type * as OidcService from '@/service/oidc-service';
 
 vi.mock('@/service/oidc-service', async (importOriginal) => ({
+  AUTH_CALLBACK_PATH: '/authCallback',
   getOidcUser: vi.fn(),
+  hasSignOutStarted: () => false,
+  isRenewingToken: () => false,
   isSessionEnded: (await importOriginal<typeof OidcService>()).isSessionEnded,
 }));
 vi.mock('@/env', () => ({ env: { mockUser: false } }));
@@ -164,5 +168,115 @@ describe('apiClient response interceptor', () => {
     await expect(apiClient.interceptors.response.handlers[0].rejected(error)).rejects.toBe(error);
 
     expect(mockEmitSessionExpired).not.toHaveBeenCalled();
+  });
+});
+
+// A reload onto a new release waits while a write is on the wire (config/releaseUpdate).
+describe('apiClient writes in flight', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetOidcUser.mockResolvedValue(null);
+  });
+
+  /** A network that answers when the test says: `answer(true)` succeeds, `answer(false)` fails. */
+  const heldNetwork = () => {
+    let answer: (ok: boolean) => void = () => {};
+    const adapter = vi.fn(
+      (config: InternalAxiosRequestConfig) =>
+        new Promise((resolve, reject) => {
+          answer = (ok) =>
+            ok
+              ? resolve({ data: null, status: 200, statusText: 'OK', headers: {}, config })
+              : reject(new AxiosError('Request failed', 'ERR_BAD_RESPONSE', config));
+        }),
+    );
+    return { adapter, answer: (ok: boolean) => answer(ok) };
+  };
+
+  it.each([
+    ['succeeds', true],
+    ['fails', false],
+  ])('holds a reload while a write is sent, until it %s', async (_outcome, ok) => {
+    const network = heldNetwork();
+    const write = apiClient.post('/probe', {}, { adapter: network.adapter }).catch(() => undefined);
+    await vi.waitFor(() => expect(network.adapter).toHaveBeenCalled());
+    expect(isSafeToReload('/inbox')).toBe(false);
+
+    network.answer(ok);
+    await write;
+    expect(isSafeToReload('/inbox')).toBe(true);
+  });
+
+  it('does not hold a reload for a read', async () => {
+    const network = heldNetwork();
+    const read = apiClient.get('/probe', { adapter: network.adapter });
+    await vi.waitFor(() => expect(network.adapter).toHaveBeenCalled());
+    expect(isSafeToReload('/inbox')).toBe(true);
+
+    network.answer(true);
+    await read;
+  });
+
+  it('holds a reload while a write waits for its token, before it is sent', async () => {
+    let renewToken: (user: null) => void = () => {};
+    mockGetOidcUser.mockReturnValue(new Promise((resolve) => (renewToken = resolve)));
+    const network = heldNetwork();
+    const write = apiClient.post('/probe', {}, { adapter: network.adapter });
+    await vi.waitFor(() => expect(mockGetOidcUser).toHaveBeenCalled());
+    expect(network.adapter).not.toHaveBeenCalled();
+    expect(isSafeToReload('/inbox')).toBe(false);
+
+    renewToken(null);
+    await vi.waitFor(() => expect(network.adapter).toHaveBeenCalled());
+    expect(isSafeToReload('/inbox')).toBe(false);
+    network.answer(true);
+    await write;
+    expect(isSafeToReload('/inbox')).toBe(true);
+  });
+
+  it('lets a reload go when the token renewal fails, since the write is never sent', async () => {
+    const network = heldNetwork();
+    mockGetOidcUser.mockRejectedValue(new Error('SSO unreachable'));
+
+    await expect(apiClient.post('/probe', {}, { adapter: network.adapter })).rejects.toThrow('SSO unreachable');
+    expect(network.adapter).not.toHaveBeenCalled();
+    expect(isSafeToReload('/inbox')).toBe(true);
+  });
+
+  it('lets a reload go when a write is cancelled before it is sent', async () => {
+    const network = heldNetwork();
+    const cancelled = new AbortController();
+    cancelled.abort();
+
+    await expect(
+      apiClient.post('/probe', {}, { adapter: network.adapter, signal: cancelled.signal }),
+    ).rejects.toThrow();
+    expect(network.adapter).not.toHaveBeenCalled();
+    expect(isSafeToReload('/inbox')).toBe(true);
+  });
+});
+
+// A write that fails before sending with an error carrying no config is never settled; it must not hold reloads
+// for the rest of the tab's life.
+describe('apiClient write that never settles', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('stops holding a reload once it is older than the client timeout allows', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-07T12:00:00Z'));
+    mockGetOidcUser.mockResolvedValue(null);
+    const brokenBody = () => {
+      throw new Error('body could not be serialised');
+    };
+
+    await expect(apiClient.post('/probe', {}, { transformRequest: [brokenBody] })).rejects.toThrow(
+      'body could not be serialised',
+    );
+    expect(isSafeToReload('/inbox')).toBe(false);
+
+    vi.setSystemTime(new Date('2026-12-07T12:01:31Z'));
+    expect(isSafeToReload('/inbox')).toBe(true);
   });
 });

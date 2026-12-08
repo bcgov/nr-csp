@@ -113,3 +113,32 @@ test.describe('security response headers', () => {
     });
   }
 });
+
+// A missing hashed asset is a 404 carrying the security headers, not the app shell. During a rollout old and
+// new pods serve together, and a service worker installing then would otherwise precache index.html under a
+// JavaScript URL (frontend/Caddyfile).
+test.describe('static assets', () => {
+  test('answers a missing hashed asset with 404 and the security headers', async ({ request }) => {
+    const res = await request.get('/assets/missing-00000000.js');
+    expect(res.status()).toBe(404);
+    expect(res.headers()['content-type'] ?? '').not.toContain('text/html');
+    expect(res.headers()['x-content-type-options']).toBe('nosniff');
+    expect(res.headers()['content-security-policy']).toBeTruthy();
+  });
+
+  test('serves an asset the build has', async ({ request }) => {
+    const shell = await (await request.get('/')).text();
+    const entry = /\/assets\/index-[\w-]+\.js/.exec(shell)?.[0];
+    expect(entry, 'the shell names its entry script').toBeTruthy();
+
+    const res = await request.get(entry as string);
+    expect(res.status()).toBe(200);
+    expect(res.headers()['content-type']).toContain('javascript');
+  });
+
+  test('still answers an app route with the app shell', async ({ request }) => {
+    const res = await request.get('/invoice/1');
+    expect(res.status()).toBe(200);
+    expect(res.headers()['content-type']).toContain('text/html');
+  });
+});

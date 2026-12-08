@@ -17,6 +17,7 @@ import FileDropZone from '@/components/core/FileDropZone';
 import PageTitle from '@/components/core/PageTitle';
 import { useAuth } from '@/context/auth/useAuth';
 import useDebounce from '@/hooks/useDebounce';
+import { useHoldReleaseReload } from '@/hooks/useHoldReleaseReload';
 import { ROUTES } from '@/routes/routePaths';
 import {
   parseSubmission,
@@ -207,6 +208,8 @@ export function UploadSubmissionPage() {
   // longer current has been superseded (a later edit, a new file, a submit) and
   // is dropped, so results can't land out of order.
   const revalidateSeq = useRef(0);
+  // A reload would drop the staged file and the edits made to its metadata.
+  useHoldReleaseReload(selectedFile !== null);
 
   const resetResults = () => {
     setSubmission(null);

@@ -647,10 +647,42 @@ export function InvoicePage() {
     if (!loadedInvoice) return;
     const server = headerValuesFromInvoice(loadedInvoice);
     const seeded = seededHeaderRef.current;
-    applyHeaderValues(seeded ? keepHeaderEdits(currentHeaderValues, seeded, server) : server);
-    if (!seeded || currentHeaderValues.otherClientNum === seeded.otherClientNum) {
+    const next = seeded ? keepHeaderEdits(currentHeaderValues, seeded, server) : server;
+    applyHeaderValues(next);
+    // A numbered party's name, city and province come from the client lookup, which runs once per saved client
+    // and location; the invoice has them blank. While the form holds an unsaved change of party, what's on
+    // screen stays. Otherwise the saved client shows: from the looked-up row when it is that client at that
+    // location, or blank until it is looked up again (a cleared or switched party that wasn't saved).
+    const isSavedClient = (client: ClientLocationResponse | null, num: string, location: string) =>
+      client?.clientNumber === num && client.clientLocnCode === location;
+    const otherIsSaved =
+      next.otherClientNum === server.otherClientNum && next.otherClientLocation === server.otherClientLocation;
+    if (otherIsSaved && isSavedClient(otherClient, server.otherClientNum, server.otherClientLocation)) {
+      setOtherClientName(otherClient?.clientName ?? '');
+      setOtherClientCity(otherClient?.city ?? '');
+      setOtherClientProvState(otherClient?.province ?? '');
+    } else if (otherIsSaved) {
+      // A party saved by name only keeps the invoice's own address.
       setOtherClientCity(loadedInvoice.otherClientCity ?? '');
       setOtherClientProvState(loadedInvoice.otherClientProvState ?? '');
+      if (server.otherClientNum) {
+        // The invoice's own name, not a looked-up one that belonged to another client.
+        setOtherClientName(server.otherClientName);
+        setOtherClient(null);
+        lookedUpClientsRef.current.other = undefined;
+      }
+    }
+    const submitterIsSaved =
+      next.submitterClientNum === server.submitterClientNum && next.submitterLocation === server.submitterLocation;
+    if (
+      submitterIsSaved &&
+      server.submitterClientNum &&
+      !isSavedClient(submittingClient, server.submitterClientNum, server.submitterLocation)
+    ) {
+      setSubmittingClient(null);
+      setSubmittingClientCity('');
+      setSubmittingClientProvState('');
+      lookedUpClientsRef.current.submitter = undefined;
     }
     seededHeaderRef.current = server;
     setLineItems(loadedInvoice.lineItems ?? []);
