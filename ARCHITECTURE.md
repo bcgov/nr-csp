@@ -114,7 +114,8 @@ testable without freezing system time, and don't shift with the container's time
 
 Everything is under `/api`. With `API_DOCS_ENABLED=true` (local development only) the OpenAPI
 document is at `/api/v3/api-docs` and Swagger UI at `/api/swagger-ui/index.html`, for staff roles.
-Deployed environments don't serve either; `/api/health` is the only unauthenticated endpoint.
+Deployed environments don't serve either. `/api/health` and the readiness probe
+(`/actuator/health/readiness`, not proxied by the frontend) are the only unauthenticated endpoints.
 
 | Area | Path | Notes |
 |---|---|---|
@@ -516,7 +517,8 @@ a stateless request). `JwtRequestFilter` and `JwtService` use `jwks-rsa` and jjw
 the CSS realm's RS256 signature, exact issuer and `azp`, `typ=Bearer`, expiry, supported
 identity provider, and directory username for auditing. Real auth requires
 `CSP_OIDC_ISSUER_URI` and `CSP_OIDC_CLIENT_ID`; the JWKS URI is derived from the issuer unless
-`CSP_OIDC_JWKS_URI` overrides it. `/api/health` is the only public path; the upload
+`CSP_OIDC_JWKS_URI` overrides it. `/api/health` and `/actuator/health/readiness` are the only
+public paths; the upload
 and submission-history endpoints also admit `SUBMITTER`. Search, lookups, and manual invoice
 entry endpoints also admit `ENTRY`. The remaining `/api/**` requests require `ADMIN`,
 `APPROVE` or `VIEW`.
@@ -612,10 +614,13 @@ is why the JDBC URL must use the TCPS descriptor form: the short form bypasses t
 `merge.yml` and `release-prod.yml` pass the counts and backend requests; the template defaults are
 the PR profile. Each namespace's quota caps requests at 500m CPU and 2Gi memory. PROD's
 numbers fit three frontends and four backends, because a replaced pod counts against the quota
-until it has stopped. The backend replaces one pod at a time (`maxSurge: 0`), so the API stays up
-during a rollout. Its `preStop` sleep keeps a stopping pod serving until the Service drops it, and
-Spring's graceful shutdown then gives in-flight requests 60 seconds. Backend pods are spread
-across nodes. Their limits are 2 CPU and 2Gi, the namespace's default memory limit, which the JVM
+until it has stopped. If a long request keeps a pod draining past its replacement's startup, the
+next replacement waits for quota and the rollout pauses at two ready backends. The backend
+replaces one pod at a time (`maxSurge: 0`), so the API stays up during a rollout. A new pod is
+ready only once Spring's readiness probe reports it, after the cache warm-up, so a release that
+fails to start leaves the remaining old pods serving. A `preStop` sleep keeps a stopping pod
+serving until the Service drops it, and Spring's graceful shutdown then gives in-flight requests
+60 seconds. Backend pods are spread across nodes. Their limits are 2 CPU and 2Gi, the namespace's default memory limit, which the JVM
 sizes its heap from.
 
 **Pod hardening.** Both deployments run non-root with `readOnlyRootFilesystem: true`, all

@@ -659,7 +659,8 @@ has the environment, rather than in the frontend deploy template.
 API documentation is generated from the code and served locally at
 `http://localhost:3000/api/swagger-ui/index.html` (OpenAPI JSON at `/api/v3/api-docs`) when
 `API_DOCS_ENABLED=true`. Like the rest of `/api` it needs a staff role, which the default mock user
-has. Deployed environments don't serve it at all: `/api/health` is the only public endpoint.
+has. Deployed environments don't serve it at all: `/api/health` and the backend's readiness probe
+are the only public endpoints.
 
 ## Contributing
 

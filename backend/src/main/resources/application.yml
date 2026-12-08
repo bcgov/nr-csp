@@ -29,6 +29,13 @@ server:
     context-path: /
   forward-headers-strategy: framework
 
+# The readiness probe reports UP only after startup runners (cache warm-up) finish.
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
 # ===================================================================
 # CSP submission XML validation
 # These parameters make the otherwise application-agnostic validation

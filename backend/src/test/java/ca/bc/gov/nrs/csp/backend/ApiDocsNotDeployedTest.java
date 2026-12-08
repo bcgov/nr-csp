@@ -21,7 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * The application as deployed: real (not mock) authentication, and API_DOCS_ENABLED unset,
  * because the OpenShift templates never pass it. Swagger UI and the OpenAPI document must not
- * exist, and nothing but /api/health may be reached without signing in.
+ * exist, and nothing but /api/health and the readiness probe may be reached without signing in.
  */
 @SpringBootTest(properties = {
         "auth.mock.enabled=false",
@@ -53,8 +53,11 @@ class ApiDocsNotDeployedTest {
     }
 
     @Test
-    void onlyHealthIsPublic() throws Exception {
+    void onlyHealthAndReadinessArePublic() throws Exception {
         mockMvc.perform(get("/api/health")).andExpect(status().isOk());
+        mockMvc.perform(get("/actuator/health/readiness")).andExpect(status().isOk());
+        mockMvc.perform(get("/actuator/health")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/actuator/health/liveness")).andExpect(status().isUnauthorized());
         for (String path : API_DOC_PATHS) {
             mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
         }
