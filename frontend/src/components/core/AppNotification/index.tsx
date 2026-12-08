@@ -37,14 +37,16 @@ export function AppNotification({
       const notification = notificationRef.current;
       if (!notification || notification.getClientRects().length === 0) return;
       const dialog = notification.closest('[role="dialog"]');
-      if (!isActionFeedback && !dialog && !focusOnReveal) return;
+      // A side panel's body scrolls on its own, like a dialog's content.
+      const panelContent = notification.closest<HTMLElement>('.detail-side-panel .c4p--side-panel--scrolls');
+      if (!isActionFeedback && !dialog && !panelContent && !focusOnReveal) return;
       // A page notice must not scroll the page behind an open dialog.
-      if (!dialog && document.querySelector('.cds--modal.is-visible')) return;
+      if (!dialog && !panelContent && document.querySelector('.cds--modal.is-visible')) return;
       if (focusOnReveal)
         notification.querySelector<HTMLElement>('.app-inline-notification')?.focus({ preventScroll: true });
       const bounds = notification.getBoundingClientRect();
-      if (dialog) {
-        const content = notification.closest<HTMLElement>('.cds--modal-content');
+      if (dialog || panelContent) {
+        const content = dialog ? notification.closest<HTMLElement>('.cds--modal-content') : panelContent;
         if (!content) return;
         const contentBounds = content.getBoundingClientRect();
         const contentTop = contentBounds.top + content.clientTop;
@@ -81,7 +83,8 @@ export function AppNotification({
         subtitle={
           typeof subtitle === 'string' ? sanitizeNotificationText(subtitle, genericActionFailureMessage) : subtitle
         }
-        title={title === undefined ? undefined : sanitizeNotificationText(title, 'Notification')}
+        // Titles are written by the app and may hold a user's invoice number or code, so only the subtitle is sanitised.
+        title={title}
       />
     </div>
   );

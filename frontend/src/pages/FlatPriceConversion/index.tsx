@@ -347,6 +347,11 @@ export function FlatPriceConversionPage() {
   const isEditorOpen = modal.kind === 'add' || modal.kind === 'edit';
   const editorForm = modal.kind === 'edit' ? editForm : addForm;
   const closeModal = () => setModal({ kind: 'closed' });
+  // An add, edit or delete starts a new action, so the last result goes, as in LEXIS.
+  const openModal = (next: ModalState) => {
+    setActionResult(null);
+    setModal(next);
+  };
   // Closing the editor or leaving the page with changes asks first, and leaving waits for a save, as in LEXIS.
   const { requestClose: requestCloseEditor, discardPrompt } = useDiscardChangesPrompt({
     hasChanges: isEditorOpen && editorForm.isDirty,
@@ -399,11 +404,11 @@ export function FlatPriceConversionPage() {
                     canEdit
                       ? (event) => {
                           editorLauncherRef.current = event.currentTarget;
-                          setModal({ kind: 'edit', row: response });
+                          openModal({ kind: 'edit', row: response });
                         }
                       : undefined
                   }
-                  onDelete={canDelete ? () => setModal({ kind: 'delete', row: response }) : undefined}
+                  onDelete={canDelete ? () => openModal({ kind: 'delete', row: response }) : undefined}
                 />
               );
             },
@@ -553,7 +558,7 @@ export function FlatPriceConversionPage() {
                 disabled={isEditorOpen}
                 onClick={(event) => {
                   editorLauncherRef.current = event.currentTarget;
-                  setModal({ kind: 'add' });
+                  openModal({ kind: 'add' });
                 }}
               >
                 Add flat price conversion

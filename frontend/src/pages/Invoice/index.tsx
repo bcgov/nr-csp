@@ -575,7 +575,9 @@ export function InvoicePage() {
     (otherClientNumber.trim() !== '' || otherClientName.trim() !== '') &&
     hasSourceDocumentRef;
 
-  const [isConfirmingDelete, setConfirmingDelete] = useState(false);
+  // The invoice and version the open delete dialog confirms, captured when it opened, so a refetch
+  // meanwhile fails the version check rather than deleting changes the user never saw.
+  const [deleteTarget, setDeleteTarget] = useState<{ id: number; version: string } | null>(null);
   // Why the last delete failed; the dialog stays open with it, as in LEXIS.
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -630,6 +632,8 @@ export function InvoicePage() {
     const isPostCreateRedirect = previousInvoiceId === undefined && invoiceId !== undefined;
     if (!isPostCreateRedirect) setSaveWarnings([]);
     setActionResult((current) => (current?.keepFor === (invoiceId ?? 'new') ? current : null));
+    setDeleteTarget(null);
+    setDeleteError(null);
 
     applyHeaderValues(isExisting ? EMPTY_HEADER_VALUES : NEW_INVOICE_HEADER_VALUES);
     setSubmittingClientCity('');
@@ -1271,14 +1275,14 @@ export function InvoicePage() {
   };
 
   const handleDelete = () => {
-    if (!invoiceId || !loadedInvoice) return;
+    if (!deleteTarget) return;
     setDeleteError(null);
     deleteMutation.mutate(
-      { id: invoiceId, expectedVersion: loadedInvoice.version },
+      { id: deleteTarget.id, expectedVersion: deleteTarget.version },
       {
         onSuccess: () => {
           // The result goes with the page to a new invoice, the screen a delete leaves for.
-          setConfirmingDelete(false);
+          setDeleteTarget(null);
           setActionResult({ kind: 'success', title: 'Invoice deleted.', message: '', keepFor: 'new' });
           setAppNavigation({ to: '/invoice', options: { replace: true } });
         },
@@ -1295,23 +1299,31 @@ export function InvoicePage() {
   };
 
   const requestDeleteInvoice = () => {
+    if (!invoiceId || !loadedInvoice) return;
     setActionResult(null);
     setDeleteError(null);
-    setConfirmingDelete(true);
+    setDeleteTarget({ id: invoiceId, version: loadedInvoice.version });
   };
+
+  // The page stays mounted when another invoice opens, so a late result checks it is still current.
+  const isCurrentInvoice = useStableCallback((id: number | undefined) => id === invoiceId);
 
   // The export is titled with the invoice number as typed, so it reads the header when it runs.
   const handleExport = useStableCallback((format: 'csv' | 'pdf', rows: GroupSummaryExportRow[]) => {
     setActionResult(null);
+    const exportedInvoiceId = invoiceId;
+    const showExportResult = (result: ActionResult) => {
+      if (isCurrentInvoice(exportedInvoiceId)) setLineItemsActionResult(result);
+    };
     exportMutation.mutate(
       { format, request: { invoiceNumber: invNumber || null, rows } },
       {
         onSuccess: (file) => {
           if (format === 'csv') downloadBlob(file.blob, file.filename);
-          else if (!openOrDownloadPdf(file)) setLineItemsActionResult(PDF_TAB_BLOCKED_NOTICE);
+          else if (!openOrDownloadPdf(file)) showExportResult(PDF_TAB_BLOCKED_NOTICE);
         },
         onError: () =>
-          setLineItemsActionResult({
+          showExportResult({
             kind: 'error',
             title: `Failed to export the table as ${format.toUpperCase()}.`,
             message: '',
@@ -1972,7 +1984,7 @@ export function InvoicePage() {
 
       {/* The invoice delete confirmation; line and group deletes have their own. */}
       <ConfirmationModal
-        open={isConfirmingDelete}
+        open={deleteTarget !== null}
         danger
         title="Are you sure you want to delete this invoice?"
         description={
@@ -1987,7 +1999,7 @@ export function InvoicePage() {
         errorTitle="Failed to delete invoice."
         errorMessage={deleteError}
         onConfirm={handleDelete}
-        onClose={() => setConfirmingDelete(false)}
+        onClose={() => setDeleteTarget(null)}
       />
 
       {discardPrompt}

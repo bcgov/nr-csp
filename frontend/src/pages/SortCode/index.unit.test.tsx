@@ -173,6 +173,16 @@ describe('SortCodePage', () => {
       expect(screen.getByText(PDF_TAB_BLOCKED_NOTICE.message)).toBeInTheDocument();
     });
 
+    it('drops the last result when an edit starts, so it cannot read as that edit’s result', () => {
+      vi.mocked(openOrDownloadPdf).mockReturnValue(false);
+      exportReturns(file);
+      renderPage();
+      exportAs(/pdf/i);
+      fireEvent.click(screen.getByRole('button', { name: 'Edit sort code A' }));
+      fireEvent.click(panel().getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByText(PDF_TAB_BLOCKED_NOTICE.title!)).not.toBeInTheDocument();
+    });
+
     it('downloads a CSV export', () => {
       const csv = { blob: new Blob(['x']), filename: 'sort-codes.csv' };
       exportReturns(csv);

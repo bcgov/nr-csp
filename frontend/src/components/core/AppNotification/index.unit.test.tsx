@@ -30,6 +30,11 @@ describe('AppNotification', () => {
     render(<AppNotification kind="error" title="Action failed" subtitle="Request failed with status code 500" />);
     expect(screen.getByText(genericActionFailureMessage)).toBeInTheDocument();
   });
+
+  it('shows an app-written title as given, even when a user value looks technical', () => {
+    render(<AppNotification kind="success" title="Invoice 'TRACE-123' saved." />);
+    expect(screen.getByText("Invoice 'TRACE-123' saved.")).toBeInTheDocument();
+  });
 });
 
 describe('ActionResultNotification', () => {

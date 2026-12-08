@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -727,6 +727,34 @@ describe('InvoicePage — submit, status change, duplicate & delete results', ()
     expectResult('success', 'Invoice deleted.');
   });
 
+  it('an invoice delete sends the version its dialog opened at, even after a background refetch', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => (
+      <QueryClientProvider client={qc}>
+        <InvoicePage />
+      </QueryClientProvider>
+    );
+    h.params.id = '1';
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'DFT', submissionNumber: null }), isLoading: false };
+    const { rerender } = render(tree());
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = await screen.findByRole('dialog');
+
+    // Another user's change arrives while the dialog is open: the delete must meet a version conflict.
+    h.invoiceQuery = {
+      data: makeInvoice({ invStatus: 'DFT', submissionNumber: null, version: 'v5' }),
+      isLoading: false,
+    };
+    rerender(tree());
+    await userEvent.click(within(dialog).getByRole('button', { name: /delete/i }));
+
+    expect(h.mutations.del.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 1, expectedVersion: 'v4' }),
+      expect.anything(),
+    );
+  });
+
   it('Duplicate failure shows the duplicate error', async () => {
     h.mutations.duplicate.mutate.mockImplementation((_id: unknown, opts: MutationOpts) => {
       opts.onError?.(new Error('boom'));
@@ -1344,5 +1372,26 @@ describe('InvoicePage — export', () => {
     await userEvent.click(await screen.findByText('Export to PDF'));
     expect(h.mutations.exp.mutate).toHaveBeenCalledWith(expect.objectContaining({ format: 'pdf' }), expect.anything());
     expectLineItemsResult('error', 'Failed to export the table as PDF.');
+  });
+
+  it('drops a late export result once another invoice is open', async () => {
+    let exportOptions: MutationOpts | undefined;
+    h.mutations.exp.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
+      exportOptions = opts;
+    });
+    const { rerender } = await renderLoaded({ invStatus: 'DFT' });
+    await userEvent.click(screen.getByRole('button', { name: /export table/i }));
+    await userEvent.click(await screen.findByText('Export to PDF'));
+
+    h.params.id = '9';
+    h.invoiceQuery = { data: makeInvoice({ invID: 9, invNumber: 'INV-002', invStatus: 'DFT' }), isLoading: false };
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <InvoicePage />
+      </QueryClientProvider>,
+    );
+    await screen.findByRole('button', { name: /export table/i }, { timeout: 5000 });
+    act(() => exportOptions?.onError?.(new Error('boom')));
+    expect(screen.queryByText('Failed to export the table as PDF.')).not.toBeInTheDocument();
   });
 });

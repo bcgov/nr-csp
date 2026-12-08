@@ -215,6 +215,11 @@ export function SortCodePage() {
   const isEditorOpen = modal.kind === 'add' || modal.kind === 'edit';
   const editorForm = modal.kind === 'edit' ? editForm : addForm;
   const closeModal = () => setModal({ kind: 'closed' });
+  // An add, edit or delete starts a new action, so the last result goes, as in LEXIS.
+  const openModal = (next: ModalState) => {
+    setActionResult(null);
+    setModal(next);
+  };
   // Closing the editor or leaving the page with changes asks first, and leaving waits for a save, as in LEXIS.
   const { requestClose: requestCloseEditor, discardPrompt } = useDiscardChangesPrompt({
     hasChanges: isEditorOpen && editorForm.isDirty,
@@ -246,9 +251,9 @@ export function SortCodePage() {
                 disabled={isEditorOpen}
                 onEdit={(event) => {
                   editorLauncherRef.current = event.currentTarget;
-                  setModal({ kind: 'edit', row });
+                  openModal({ kind: 'edit', row });
                 }}
-                onDelete={() => setModal({ kind: 'delete', row })}
+                onDelete={() => openModal({ kind: 'delete', row })}
               />
             ),
           },
@@ -330,7 +335,7 @@ export function SortCodePage() {
                 disabled={isEditorOpen}
                 onClick={(event) => {
                   editorLauncherRef.current = event.currentTarget;
-                  setModal({ kind: 'add' });
+                  openModal({ kind: 'add' });
                 }}
               >
                 Add sort code
