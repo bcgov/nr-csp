@@ -29,14 +29,16 @@ public class ClientLocationRepository {
         this.jdbc = jdbc;
     }
 
+    // Substring match on any client name, so it stays capped to keep the autocomplete list short.
     public List<ClientLocation> findByName(String name) {
         String sql = BASE_QUERY + "WHERE UPPER(fc.client_name) LIKE UPPER(:name) AND cl.client_locn_code = '00' ORDER BY fc.client_name FETCH FIRST 50 ROWS ONLY";
         MapSqlParameterSource params = new MapSqlParameterSource("name", "%" + name + "%");
         return jdbc.query(sql, params, this::mapRow);
     }
 
+    // Exact number match: location codes are two digits, so 100 rows is every location of one client.
     public List<ClientLocation> findByNumber(String number) {
-        String sql = BASE_QUERY + "WHERE fc.client_number = :number ORDER BY cl.client_locn_code FETCH FIRST 50 ROWS ONLY";
+        String sql = BASE_QUERY + "WHERE fc.client_number = :number ORDER BY cl.client_locn_code FETCH FIRST 100 ROWS ONLY";
         MapSqlParameterSource params = new MapSqlParameterSource("number", number);
         return jdbc.query(sql, params, this::mapRow);
     }
