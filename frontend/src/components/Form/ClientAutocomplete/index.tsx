@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react';
 
 import AutoCompleteInput from '@/components/Form/AutoCompleteInput';
+import ClientLocationOption from '@/components/Form/ClientLocationOption';
 import { getClientsByName, type ClientLocationResponse } from '@/services/search.service';
 
 export type { ClientLocationResponse };
@@ -25,6 +26,8 @@ type Props = {
 
 const itemToString = (item: ClientLocationResponse | null | undefined): string => item?.clientName ?? '';
 
+const renderItem = (item: ClientLocationResponse) => <ClientLocationOption client={item} />;
+
 const ClientAutocomplete = ({
   id,
   titleText,
@@ -40,7 +43,7 @@ const ClientAutocomplete = ({
       // Remount when the controlled selection changes so Carbon's ComboBox
       // re-seeds its (mount-only) `initialSelectedItem`. 'empty' covers both
       // the cleared and uncontrolled cases.
-      key={selectedClient?.clientNumber ?? 'empty'}
+      key={selectedClient ? `${selectedClient.clientNumber}|${selectedClient.clientLocnCode}` : 'empty'}
       id={id}
       titleText={titleText}
       disabled={disabled}
@@ -49,6 +52,7 @@ const ClientAutocomplete = ({
       placeholder=""
       onAutoCompleteChange={getClientsByName}
       itemToString={itemToString}
+      renderItem={renderItem}
       onSelect={(item) => onSelect(item ?? null)}
       onTypedChange={onTypedChange}
       initialSelectedItem={selectedClient ?? undefined}

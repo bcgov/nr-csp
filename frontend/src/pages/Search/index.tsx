@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 
 import InvoiceStatusTag from '@/components/core/Tags/InvoiceStatusTag';
 import AutoCompleteInput from '@/components/Form/AutoCompleteInput';
+import ClientLocationOption from '@/components/Form/ClientLocationOption';
 import DateInput from '@/components/Form/DateInput';
 import ResultsTable, { type ResultsTableColumn } from '@/components/Form/ResultsTable';
 import SingleSelect from '@/components/Form/SingleSelect';
@@ -320,6 +321,9 @@ export function SearchPage() {
               itemToString={(item) =>
                 item ? `${item.clientName}${item.clientLocnName ? ` – ${item.clientLocnName}` : ''}` : ''
               }
+              renderItem={(item) => <ClientLocationOption client={item} />}
+              // The field shows "name – location name"; the search matches the name.
+              searchTextOf={(item) => item.clientName}
               onSelect={(item) => setSelectedSellerBuyer(item ?? null)}
             />
           </div>
