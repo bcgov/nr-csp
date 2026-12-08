@@ -62,60 +62,65 @@ export function WelcomePage() {
     <main id="main-content" className="welcome-page">
       <div className="welcome-page__panel">
         <img className="welcome-page__logo" src={bcGovLogo} alt="Government of British Columbia" />
-        <h1 className="welcome-page__heading">Welcome to CSP</h1>
-        <p className="welcome-page__subheading">Coast Selling Price System</p>
-        {signOutReason === 'timeout' && !sessionExpiredDismissed ? (
-          // LEXIS's landing-page notice. The user was away, so it stays until they close it.
-          <AppNotification
-            kind="warning"
-            title="You've been logged out"
-            subtitle="Your session expired for security reasons and any unsaved changes were lost. Log in again to continue."
-            onCloseButtonClick={() => setSessionExpiredDismissed(true)}
-          />
-        ) : null}
-        <div className="welcome-page__actions">
-          <Button
-            kind="primary"
-            size="lg"
-            renderIcon={Login}
-            className="welcome-page__action"
-            onClick={() => startLogin('idir')}
-          >
-            Log in with IDIR
-          </Button>
-          <Button
-            kind="tertiary"
-            size="lg"
-            renderIcon={Login}
-            className="welcome-page__action"
-            onClick={() => startLogin('business-bceid')}
-          >
-            Log in with Business BCeID
-          </Button>
+        <div className="welcome-page__content">
+          <div className="welcome-page__title-group">
+            <h1 className="welcome-page__heading">CSP</h1>
+            <h2 className="welcome-page__subheading">Coast Selling Price System</h2>
+          </div>
+          <p className="welcome-page__description">Submit and review coastal log sale invoices.</p>
+          {signOutReason === 'timeout' && !sessionExpiredDismissed ? (
+            // LEXIS's landing-page notice. The user was away, so it stays until they close it.
+            <AppNotification
+              kind="warning"
+              title="You've been logged out"
+              subtitle="Your session expired for security reasons and any unsaved changes were lost. Log in again to continue."
+              onCloseButtonClick={() => setSessionExpiredDismissed(true)}
+            />
+          ) : null}
+          <div className="welcome-page__actions">
+            <Button
+              kind="primary"
+              size="lg"
+              renderIcon={Login}
+              className="welcome-page__action"
+              onClick={() => startLogin('idir')}
+            >
+              Log in with IDIR
+            </Button>
+            <Button
+              kind="tertiary"
+              size="lg"
+              renderIcon={Login}
+              className="welcome-page__action"
+              onClick={() => startLogin('business-bceid')}
+            >
+              Log in with Business BCeID
+            </Button>
+          </div>
+          <div className="welcome-page__request-access">
+            <Link
+              as="button"
+              type="button"
+              ref={requestAccessLinkRef}
+              size="lg"
+              className="welcome-page__request-access-link"
+              aria-haspopup="dialog"
+              onClick={() => setIsRequestAccessOpen(true)}
+            >
+              Request access to CSP
+            </Link>
+            <p className="welcome-page__request-access-note">An active Business BCeID account is required.</p>
+          </div>
+          {signInError ? (
+            <AppNotification
+              kind="error"
+              role="alert"
+              title="Session error"
+              subtitle={signInError}
+              onCloseButtonClick={signInStartError ? () => setSignInStartError('') : undefined}
+            />
+          ) : null}
         </div>
-        <div className="welcome-page__request-access">
-          <Link
-            as="button"
-            type="button"
-            ref={requestAccessLinkRef}
-            size="lg"
-            className="welcome-page__request-access-link"
-            aria-haspopup="dialog"
-            onClick={() => setIsRequestAccessOpen(true)}
-          >
-            Request access to CSP
-          </Link>
-          <p className="welcome-page__request-access-note">An active Business BCeID account is required.</p>
-        </div>
-        {signInError ? (
-          <AppNotification
-            kind="error"
-            role="alert"
-            title="Session error"
-            subtitle={signInError}
-            onCloseButtonClick={signInStartError ? () => setSignInStartError('') : undefined}
-          />
-        ) : null}
       </div>
       <div className="welcome-page__photo">
         <img src={forestPhoto} alt="" fetchPriority="high" />

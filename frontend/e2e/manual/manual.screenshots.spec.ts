@@ -125,7 +125,7 @@ const welcomeShot = (edition: Edition): Shot => ({
   route: '/',
   ready: (page) => button(page, 'Log in with Business BCeID'),
   maxWidth: 720,
-  maxHeight: 560,
+  maxHeight: 700,
 });
 
 const SHOTS: Shot[] = [

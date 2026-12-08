@@ -47,8 +47,9 @@ describe('WelcomePage', () => {
   it('offers both sign-in options to an anonymous visitor', () => {
     arrange();
 
-    expect(screen.getByRole('heading', { name: 'Welcome to CSP' })).toBeInTheDocument();
-    expect(screen.getByText('Coast Selling Price System')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'CSP' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Coast Selling Price System' })).toBeInTheDocument();
+    expect(screen.getByText('Submit and review coastal log sale invoices.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /log in with idir/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /log in with business bceid/i })).toBeInTheDocument();
   });
@@ -154,7 +155,7 @@ describe('WelcomePage', () => {
     arrange();
 
     expect(screen.getByText('Search page')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Welcome to CSP' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'CSP' })).not.toBeInTheDocument();
   });
 
   it('sends an authenticated Business BCeID submitter to Upload Submission', () => {
@@ -176,7 +177,7 @@ describe('WelcomePage', () => {
     arrange();
 
     expect(screen.getByText('Loading')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Welcome to CSP' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'CSP' })).not.toBeInTheDocument();
   });
 
   // Authorization params on the URL may still be exchanged — without the guard
@@ -243,7 +244,7 @@ describe('WelcomePage', () => {
     it('says nothing after a deliberate sign-out', async () => {
       arrange();
 
-      await screen.findByRole('heading', { name: 'Welcome to CSP' });
+      await screen.findByRole('heading', { name: 'CSP' });
       expect(screen.queryByText(/you've been logged out/i)).not.toBeInTheDocument();
     });
 
@@ -258,7 +259,7 @@ describe('WelcomePage', () => {
 
       arrange();
 
-      await screen.findByRole('heading', { name: 'Welcome to CSP' });
+      await screen.findByRole('heading', { name: 'CSP' });
       expect(screen.queryByText(/you've been logged out/i)).not.toBeInTheDocument();
     });
 
