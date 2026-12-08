@@ -71,8 +71,9 @@ Search pages share these controls.
   filter is required. **Clear filters** empties the filters and the results.
 - In an invoice number filter, `*` or `%` matches any characters and `?`
   matches one.
-- A client name field suggests clients after you type two letters. Choose
-  one from the list.
+- A client name or number field suggests clients after you type two
+  characters. Each suggestion shows the client's name and number, then its
+  location code, location name, city and province. Choose one from the list.
 - Dates are written as year, month, day (`2026-11-04`). Type them, or pick
   one from the calendar. A month field takes year and month (`2026-11`).
 - After a search, **Search by keyword** narrows the results on the page.

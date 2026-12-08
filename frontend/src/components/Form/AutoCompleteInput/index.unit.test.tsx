@@ -82,6 +82,75 @@ describe('AutoCompleteInput', () => {
     expect(await screen.findByText(/no data found/i)).toBeInTheDocument();
   });
 
+  it('searches for the shown value only when a field seeded with a selection opens', async () => {
+    const user = userEvent.setup();
+    const fetcher = vi.fn().mockResolvedValue(CLIENTS);
+    renderWithQuery(
+      <AutoCompleteInput<Client>
+        id="client"
+        titleText="Client name"
+        debounceTime={0}
+        onAutoCompleteChange={fetcher}
+        onSelect={onSelect}
+        initialSelectedItem={CLIENTS[1]}
+      />,
+    );
+    expect(fetcher).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+
+    await waitFor(() => expect(fetcher).toHaveBeenCalledWith('BIG TIMBER INC'));
+    expect(await screen.findByRole('option', { name: 'BIG TIMBER INC' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it("searches for the caller's text when the shown value is not what the search matches", async () => {
+    const user = userEvent.setup();
+    const fetcher = vi.fn().mockResolvedValue(CLIENTS);
+    renderWithQuery(
+      <AutoCompleteInput<Client>
+        id="client"
+        titleText="Client name"
+        debounceTime={0}
+        onAutoCompleteChange={fetcher}
+        onSelect={onSelect}
+        initialSelectedItem={CLIENTS[1]}
+        itemToString={(item) => (item ? `${item.name} – Coast Division` : '')}
+        searchTextOf={(item) => item.name}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+
+    await waitFor(() => expect(fetcher).toHaveBeenCalledWith('BIG TIMBER INC'));
+    expect(fetcher).not.toHaveBeenCalledWith('BIG TIMBER INC – Coast Division');
+  });
+
+  // A row can name only a location (the Invoice number list), so an earlier search's row could be another client's.
+  it("doesn't offer an earlier search's results while the newest search waits", async () => {
+    const user = userEvent.setup();
+    const fetcher = vi.fn((value: string) =>
+      Promise.resolve(CLIENTS.filter((client) => client.name.startsWith(value.toUpperCase()))),
+    );
+    renderWithQuery(
+      <AutoCompleteInput<Client>
+        id="client"
+        titleText="Client name"
+        debounceTime={200}
+        onAutoCompleteChange={fetcher}
+        onSelect={onSelect}
+      />,
+    );
+    const input = screen.getByRole('combobox', { name: /client name/i });
+    await user.type(input, 'AC');
+    expect(await screen.findByRole('option', { name: 'ACME FOREST LTD' })).toBeInTheDocument();
+
+    await user.clear(input);
+    await user.type(input, 'BI');
+
+    expect(screen.queryByRole('option', { name: 'ACME FOREST LTD' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: 'BIG TIMBER INC' })).toBeInTheDocument();
+  });
+
   it('reports every keystroke through onTypedChange', async () => {
     const user = userEvent.setup();
     arrange();

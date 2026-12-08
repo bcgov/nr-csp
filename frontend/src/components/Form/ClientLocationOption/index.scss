@@ -1,0 +1,24 @@
+// Carbon fixes menu rows at one line; client rows grow to two, as in LEXIS's
+// ForestClientComboBox.
+.cds--list-box__menu .cds--list-box__menu-item:has(.client-location-option),
+.cds--list-box__menu .cds--list-box__menu-item__option:has(.client-location-option) {
+  block-size: auto;
+  min-block-size: 2.5rem;
+}
+
+.cds--list-box__menu .cds--list-box__menu-item__option:has(.client-location-option) {
+  padding-block: 0.5rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.client-location-option {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25rem;
+
+  &__secondary {
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+}

@@ -354,6 +354,23 @@ describe('InvoicePage — rendering', () => {
   });
 });
 
+describe('InvoicePage — client number pick list', () => {
+  it('lists each location of the client and fills Location with the one picked', async () => {
+    h.getClientsByNumber.mockResolvedValue([
+      CLIENT,
+      { ...CLIENT, clientLocnCode: '05', clientLocnName: 'Mill', city: 'Nanaimo' },
+    ]);
+    renderPage();
+
+    await userEvent.type(screen.getByRole('combobox', { name: /Submitting client number/ }), '123');
+    const mill = await screen.findByRole('option', { name: 'Location 05 · Mill Nanaimo, BC' }, { timeout: 3000 });
+    expect(screen.getByRole('option', { name: 'Location 00 · HQ Victoria, BC' })).toBeInTheDocument();
+    await userEvent.click(mill);
+
+    expect(document.getElementById('submitting-client-location')).toHaveValue('05');
+  });
+});
+
 describe('InvoicePage — LEXIS record layout', () => {
   it('titles a new invoice "Create invoice" and says line items come after the first save', () => {
     renderPage();

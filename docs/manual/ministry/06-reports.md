@@ -24,7 +24,8 @@ file.
   the month that many months on, counting the start month. Typing an end date
   clears the time frame.
 - Client names suggest clients after two letters; choose one from the list.
-  Choosing a name fills the matching number, and the other way round.
+  Choosing a name fills the matching number, and the other way round. Each
+  client is listed once, at its location `00`.
 - A list you leave empty, such as **Maturity**, means all values.
 - **Output format** is **PDF** or **CSV**. It starts on **PDF**.
 - **Clear all** empties every option and sets **Output format** back to
