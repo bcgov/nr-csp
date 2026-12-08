@@ -1,0 +1,16 @@
+// LEXIS's .not-found-page, which its route error page uses. It fills the viewport, as CSP's other screens outside
+// the shell do, so the theme background doesn't stop part way down.
+.route-error-page {
+  display: flex;
+  min-block-size: 100vh;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  text-align: center;
+
+  .empty-state__title {
+    font-size: 2rem;
+    font-weight: 400;
+    line-height: 2.5rem;
+  }
+}

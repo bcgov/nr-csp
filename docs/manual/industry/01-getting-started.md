@@ -35,6 +35,9 @@ If your account has no CSP role, CSP shows **Access not granted** with the
 account you signed in as, and a **Log out** button. Contact the CSP
 application administrator to get access.
 
+If CSP was updated while you had it open, it may show **Application update
+required**. Select **Reload application** to continue.
+
 ### Find your way around
 
 The menu on the left lists the screens you can use. Select a group, such as

@@ -6,20 +6,23 @@ import './index.scss';
 type EmptyStateProps = {
   title: ReactNode;
   description: ReactNode;
-  headingLevel?: 2 | 3 | 4;
+  action?: ReactNode;
+  headingLevel?: 1 | 2 | 3 | 4;
+  role?: 'region' | 'status' | 'alert';
   className?: string;
 };
 
-/** LEXIS's centred empty state: a pictogram, a title and a short description. */
-const EmptyState = ({ title, description, headingLevel = 2, className }: EmptyStateProps) => {
+/** LEXIS's centred empty state: a pictogram, a title, a short description and an optional action. */
+const EmptyState = ({ title, description, action, headingLevel = 2, role, className }: EmptyStateProps) => {
   const generatedId = useId().replaceAll(':', '');
   const titleId = `empty-state-title-${generatedId}`;
   const descriptionId = `empty-state-description-${generatedId}`;
-  const Heading = `h${headingLevel}` as 'h2' | 'h3' | 'h4';
+  const Heading = `h${headingLevel}` as 'h1' | 'h2' | 'h3' | 'h4';
 
   return (
     <section
       className={['empty-state', className].filter(Boolean).join(' ')}
+      role={role}
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
     >
@@ -32,6 +35,7 @@ const EmptyState = ({ title, description, headingLevel = 2, className }: EmptySt
       <div id={descriptionId} className="empty-state__description">
         {description}
       </div>
+      {action ? <div className="empty-state__action">{action}</div> : null}
     </section>
   );
 };

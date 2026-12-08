@@ -3,7 +3,7 @@ import { claimReload, type ReloadStorage } from '@/config/reloadCooldown';
 
 // After a deploy, a tab opened on the previous build asks for hashed chunks that no longer exist.
 // Ported from LEXIS (frontend/src/config/stale-chunk-recovery.ts): reload once to pick up the new build,
-// and at most once a minute, so a broken deploy shows its error instead of reloading forever.
+// and at most once a minute, so a broken deploy shows the route error page instead of reloading forever.
 const STALE_CHUNK_RELOAD_KEY = 'csp:stale-chunk-reload-at';
 
 export const recoverFromStaleChunk = (

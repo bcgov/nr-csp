@@ -13,6 +13,7 @@ import { useReleaseReloadOnPageChange } from '@/hooks/useReleaseReloadOnPageChan
 import { WelcomePage } from '@/pages/Welcome';
 import { ROUTE_PAGES } from '@/routes/access';
 import { ProtectedRoute } from '@/routes/ProtectedRoute';
+import { RouteErrorPage } from '@/routes/RouteErrorPage';
 import { ROUTES } from '@/routes/routePaths';
 import { lazyPage } from '@/utils/lazyPage';
 
@@ -261,8 +262,11 @@ const appRoutes = (
 );
 
 export default function App() {
-  // Made once per mount, after tests set the starting URL.
-  const [router] = useState(() => createBrowserRouter([{ path: '*', element: appRoutes }]));
+  // Made once per mount, after tests set the starting URL. A page that fails to render, such as a chunk gone after
+  // a deploy, shows LEXIS's route error page instead of React Router's default error screen.
+  const [router] = useState(() =>
+    createBrowserRouter([{ path: '*', element: appRoutes, errorElement: <RouteErrorPage /> }]),
+  );
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>

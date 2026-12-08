@@ -28,6 +28,11 @@ const SIGNED_IN = {
   user: { username: 'jsmith', email: 'j.smith@gov.bc.ca', roles: ['CSP_ADMIN'], privileges: ['ADMIN'] },
 };
 
+// A page whose chunk can't be loaded: only the catch-all page, so the other routes here still render.
+vi.mock('@/pages/NotFound', () => {
+  throw new TypeError('Failed to fetch dynamically imported module: /assets/NotFound-old.js');
+});
+
 const useSubmissionDetailQuery = vi.fn();
 vi.mock('@/services/submissionHistory.service', () => ({
   useSubmissionDetailQuery: (submissionId: string | undefined) => useSubmissionDetailQuery(submissionId),
@@ -69,5 +74,19 @@ describe('App', () => {
     render(<App />);
 
     await waitFor(() => expect(useSubmissionDetailQuery).toHaveBeenCalledWith('9001'));
+  });
+
+  // React Router's default error screen must never reach a user.
+  it('shows the route error page when a page fails to load', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mockUseAuth.mockReturnValue(SIGNED_IN);
+    window.history.pushState({}, '', '/no-such-page');
+
+    render(<App />);
+
+    expect(await screen.findByRole('button', { name: 'Reload application' })).toBeInTheDocument();
+    expect(screen.queryByText(/Unexpected Application Error/)).not.toBeInTheDocument();
+    vi.restoreAllMocks();
   });
 });
