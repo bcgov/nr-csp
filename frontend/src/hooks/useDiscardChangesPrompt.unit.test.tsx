@@ -190,6 +190,32 @@ describe('useDiscardChangesPrompt', () => {
     expect(asksBeforeUnload()).toBe(false);
   });
 
+  // The Invoice page serves /invoice and /invoice/:id, so React keeps it mounted from one invoice to the next.
+  it('asks the browser again about new changes on the next invoice of a page that stays mounted', async () => {
+    let mounts = 0;
+    function InvoiceEditor() {
+      useState(() => (mounts += 1));
+      return <Editor discardKeepsChanges />;
+    }
+    const router = createMemoryRouter(
+      [
+        { path: '/invoice', element: <InvoiceEditor /> },
+        { path: '/invoice/:id', element: <InvoiceEditor /> },
+      ],
+      { initialEntries: ['/invoice/5'] },
+    );
+    render(<RouterProvider router={router} />);
+    click('Change');
+
+    act(() => void router.navigate('/invoice'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/invoice'));
+
+    expect(mounts).toBe(1);
+    click('Change');
+    expect(asksBeforeUnload()).toBe(true);
+  });
+
   it('never holds a sign-out, which leaves with changes on screen', async () => {
     const router = renderEditor();
     click('Change');
