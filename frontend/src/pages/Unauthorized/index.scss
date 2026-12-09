@@ -54,6 +54,11 @@
     max-inline-size: 100%;
   }
 
+  // The welcome page's photo frame, beside the panel.
+  .welcome-page__photo {
+    flex: 1 1 50%;
+  }
+
   // LEXIS stacks its photo below the panel here; this keeps the welcome page's narrower photo instead.
   @include breakpoint-down(lg) {
     &__panel {
@@ -66,8 +71,12 @@
     }
   }
 
-  // The welcome page's photo frame hides itself here, so the panel takes the full width.
+  // The photo is hidden here, so the panel takes the full width.
   @include breakpoint-down(md) {
+    .welcome-page__photo {
+      display: none;
+    }
+
     &__panel {
       flex: 1 1 auto;
       padding: 1.5rem 2.5rem;

@@ -4,46 +4,36 @@
 @use '@bcgov-nr/nr-theme/design-tokens/colors.scss' as colors;
 @use '@carbon/react/scss/breakpoint' as *;
 @use '@carbon/react/scss/spacing' as *;
+@use '@carbon/react/scss/type' as type;
 @use '@carbon/type/scss/scale' as scale;
 
-// The narrowest the white column may get while still holding the design's
-// button row side by side: exactly the inset, the two buttons and the gap
-// between them (2.5 + 18 + 1 + 18 + 2.5). Above 1344px the even split is
-// wider than this and wins.
-$panel-min-inline-size: 42rem;
-
-// bc-gov-logo.png is padded artwork: the wordmark occupies 2948x779 of a
-// 3533x1364 canvas, leaving a transparent border of ~292px — 8.27% of the
-// width — on all four sides. So the <img> box is sized past the 156px the
-// design shows the mark at, then pulled back by that border on the two edges
-// that set its position, and the gap below it is measured from the mark rather
-// than from the box.
-$logo-mark-inline-size: 9.75rem; // 156px, the mark as the design shows it
+// bc-gov-logo.png has a transparent border of ~8.27% of its width on every side (the mark is 2948x779 of 3533x1364).
+// The box is sized past the 160px mark LEXIS shows and pulled back by that border, so spacing starts at the mark.
+$logo-mark-inline-size: 10rem;
 $logo-box-inline-size: math.div($logo-mark-inline-size, math.div(2948, 3533));
 $logo-border: math.div($logo-box-inline-size - $logo-mark-inline-size, 2);
+// LEXIS centres the mark in a 46px-tall box.
+$logo-mark-block-size: $logo-mark-inline-size * math.div(779, 2948);
+$logo-slot-inset: math.div(2.875rem - $logo-mark-block-size, 2);
 
+// LEXIS's landing page: the logo at the top, the text and sign-in actions centred below it, 40px between blocks.
 .welcome-page {
-  display: flex;
-  // A minimum, so a window too short to hold the panel content grows and
-  // scrolls to it rather than pushing the buttons outside the page. The photo
-  // is kept from inflating this — see __photo.
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-block-size: 100vh;
-  // Carbon's <Theme> wrapper paints g10's grey `background` behind the app; the
-  // design calls for white here, as everywhere else in this app (see
-  // styles/_overrides.scss). The page renders in g10 only — it is reached
-  // before the header, and so before the theme toggle, exists.
+  // White, as everywhere else in this app (see styles/_overrides.scss), rather than the g10 grey behind it.
   background-color: colors.$white;
+
+  @include breakpoint(lg) {
+    grid-template-columns: minmax(0, 945fr) minmax(0, 633fr);
+    column-gap: 0.375rem;
+  }
 
   &__panel {
     display: flex;
-    // An even split with the photo, as the design has it — but never so narrow
-    // that the button row has to wrap, which an even split alone would do on
-    // anything under 1344px.
-    flex: 1 1 50%;
     flex-direction: column;
     align-items: flex-start;
-    min-inline-size: $panel-min-inline-size;
-    // Every child aligns on this inset: logo, headings and the button row.
+    min-inline-size: 0;
     padding: $spacing-08;
   }
 
@@ -51,42 +41,53 @@ $logo-border: math.div($logo-box-inline-size - $logo-mark-inline-size, 2);
     display: block;
     inline-size: $logo-box-inline-size;
     block-size: auto;
-    margin-block: (-$logo-border) ($spacing-12 - $logo-border);
-    margin-inline-start: -$logo-border;
+    margin: ($logo-slot-inset - $logo-border) 0 ($logo-slot-inset - $logo-border) (-$logo-border);
+  }
+
+  &__content {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    align-self: stretch;
+    align-items: flex-start;
+    justify-content: center;
+    gap: $spacing-08;
+  }
+
+  &__title-group {
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-05;
   }
 
   &__heading {
-    font-size: scale.type-scale(13);
-    font-weight: 400;
-    line-height: 1.2;
-    letter-spacing: 0;
+    margin: 0;
     color: var(--cds-text-primary);
-    margin-block-end: $spacing-05;
+    @include type.type-style('fluid-display-01', true);
+    font-weight: 400;
   }
 
   &__subheading {
-    font-size: scale.type-scale(7);
+    margin: 0;
+    color: var(--cds-text-secondary);
+    @include type.type-style('fluid-paragraph-01', true);
     font-weight: 400;
-    line-height: 1.25;
-    // The BC Gov blue the design uses. `--cds-interactive` is not it: this app
-    // maps the base tokens to Carbon's g10 palette and only merges the nr-theme
-    // overrides for component tokens, so that variable resolves to Carbon's
-    // #0f62fe (see styles/_overrides.scss).
-    color: colors.$blue-60;
-    margin-block-end: $spacing-12;
   }
 
-  // A notice fills the panel's column: above the buttons for an expired session, below them for a sign-in error.
-  &__panel > .app-notification-container {
+  &__description {
+    margin: 0;
+    color: var(--cds-text-secondary);
+    @include type.type-style('heading-03');
+  }
+
+  // A notice fills the column: above the buttons for an expired session, below the request access link for a
+  // sign-in error.
+  &__content > .app-notification-container {
     align-self: stretch;
 
     .app-inline-notification {
-      margin-block: 0 $spacing-07;
+      margin-block: 0;
     }
-  }
-
-  &__actions + .app-notification-container .app-inline-notification {
-    margin-block: $spacing-07 0;
   }
 
   &__actions {
@@ -95,101 +96,68 @@ $logo-border: math.div($logo-box-inline-size - $logo-mark-inline-size, 2);
     gap: $spacing-05;
   }
 
-  // Carbon sizes a button to its content; the design instead gives both the
-  // same fixed width, which is also what pins the icon — absolutely positioned
-  // by Carbon at the end padding — to the far edge. Qualifying with Carbon's
-  // own class outweighs its single-class rule regardless of stylesheet order.
+  // Carbon sizes a button to its content; LEXIS gives both the same fixed width, which also pins the icon
+  // (absolutely positioned by Carbon at the end padding) to the far edge.
   &__action.#{vars.$bcgov-prefix}--btn {
     inline-size: 18rem;
     max-inline-size: 100%;
-
-    // Both are a step up from Carbon's defaults (14px label, 16px icon).
+    // LEXIS's expressive 16px label and 20px icon, a step up from Carbon's 14px and 16px.
     font-size: scale.type-scale(3);
-    // Carbon reserves 63px of end padding for the icon, which is enough to wrap
-    // "Log in with Business BCeID" onto a second line inside a button this
-    // wide. Reserve just the icon and its two 16px gutters instead.
+    // Carbon's 63px end padding wraps "Log in with Business BCeID" at this width; reserve the icon and its gutters.
     padding-inline-end: calc(#{$spacing-05} * 2 + 1.25rem);
 
     .#{vars.$bcgov-prefix}--btn__icon {
       inline-size: 1.25rem;
       block-size: 1.25rem;
-      // Carbon centres the icon with an offset computed for a 16px box, so a
-      // larger one has to re-centre itself.
+      // Carbon centres the icon for a 16px box, so the larger one re-centres itself.
       inset-block-start: 50%;
       margin-block-start: 0;
       transform: translateY(-50%);
     }
   }
 
-  // A frame rather than the image itself. An <img> in a flex row reports a
-  // hypothetical cross size from its intrinsic aspect ratio and its used
-  // width, and on a container whose own cross size is indefinite that is what
-  // sizes the row — so the photo grew the page past the viewport and scrolled
-  // it. Taking the image out of flow leaves the frame contributing nothing, so
-  // the row's height comes from the panel and the 100vh minimum, and the image
-  // fills whatever that turns out to be.
-  &__photo {
-    position: relative;
-    flex: 1 1 50%;
-    min-inline-size: 0;
-    overflow: hidden;
-
-    img {
-      position: absolute;
-      inset: 0;
-      inline-size: 100%;
-      block-size: 100%;
-      // The design's framing is baked into the asset, which is proportioned
-      // like the mockup's panel, so `cover` only crops on a viewport shaped
-      // differently — and a 16:9 one is: it is relatively wider, and a centred
-      // crop took the sky and the far ridge off the top. Anchor the top edge so
-      // what a wide viewport loses is foreground at the bottom instead.
-      object-fit: cover;
-      object-position: center top;
-    }
+  &__request-access {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: $spacing-03;
   }
 
-  // Too narrow for the panel's minimum to leave the photo a usable width: give
-  // the panel a share of the space instead, and let the button row stack once
-  // it no longer fits side by side.
+  &__request-access-link {
+    background: none;
+    cursor: pointer;
+  }
+
+  // LEXIS underlines its links. Qualified with Carbon's class to outweigh its rule.
+  &__request-access-link.#{vars.$bcgov-prefix}--link {
+    text-decoration: underline;
+  }
+
+  &__request-access-note {
+    margin: 0;
+    color: var(--cds-text-secondary);
+    @include type.type-style('body-compact-02');
+  }
+
+  // One column with the photo below, as LEXIS has it.
   @include breakpoint-down(lg) {
     &__panel {
-      flex: 0 1 60%;
-      min-inline-size: 0;
+      gap: $spacing-09;
+      padding: $spacing-05;
     }
 
-    &__heading {
-      font-size: scale.type-scale(11);
-    }
-
-    &__subheading {
-      font-size: scale.type-scale(6);
-      margin-block-end: $spacing-11;
+    > .welcome-page__photo {
+      block-size: 100vh;
     }
   }
 
-  // One column: the photo would be a sliver at this width, and the sign-in
-  // choice is the only thing on the page that has to be reachable.
   @include breakpoint-down(md) {
     &__panel {
-      flex: 1 1 auto;
-      padding: $spacing-07 $spacing-06;
-    }
-
-    &__logo {
-      margin-block-end: $spacing-09 - $logo-border;
-    }
-
-    &__heading {
-      font-size: scale.type-scale(9);
-    }
-
-    &__subheading {
-      font-size: scale.type-scale(5);
-      margin-block-end: $spacing-09;
+      gap: $spacing-08;
     }
 
     &__actions {
+      display: grid;
       align-self: stretch;
     }
 
@@ -197,8 +165,76 @@ $logo-border: math.div($logo-box-inline-size - $logo-mark-inline-size, 2);
       inline-size: 100%;
     }
 
-    &__photo {
-      display: none;
+    > .welcome-page__photo {
+      block-size: 22rem;
+    }
+  }
+}
+
+// The photo frame, shared with the Access not granted page. The image is out of flow, so the frame is sized by
+// the page layout rather than by the image's aspect ratio.
+.welcome-page__photo {
+  position: relative;
+  min-inline-size: 0;
+  overflow: hidden;
+
+  img {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+    // The sky is at the top of this photo, so a crop takes foreground from the bottom instead.
+    object-position: center top;
+  }
+}
+
+// LEXIS's passive request access dialog.
+.request-access-dialog {
+  .#{vars.$bcgov-prefix}--modal-container {
+    inline-size: min(100%, 36.875rem);
+    min-block-size: min(25.375rem, 72vh);
+    border: 0;
+    box-shadow: 0 2px 6px rgb(0 0 0 / 30%);
+  }
+
+  .#{vars.$bcgov-prefix}--modal-header {
+    min-block-size: 4rem;
+    margin-block-end: 0;
+    padding-block-end: $spacing-05;
+  }
+
+  .#{vars.$bcgov-prefix}--modal-content {
+    padding-block: 0 $spacing-08;
+  }
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-05;
+    color: var(--cds-text-primary);
+
+    a {
+      overflow-wrap: anywhere;
+    }
+
+    h3 {
+      margin: 0;
+      @include type.type-style('heading-compact-02');
+      // This app's theme leaves the heading weight token empty.
+      font-weight: 600;
+    }
+
+    p,
+    li {
+      margin: 0;
+      @include type.type-style('body-compact-02');
+    }
+
+    ul {
+      margin: 0;
+      padding-inline-start: $spacing-06;
+      list-style: disc;
     }
   }
 }
