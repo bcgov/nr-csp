@@ -34,6 +34,9 @@ If your IDIR has no CSP role, CSP shows **Access not granted** with the IDIR
 you signed in as, and a **Log out** button. Ask the CSP application
 administrator for a role.
 
+If CSP was updated while you had it open, it may show **Application update
+required**. Select **Reload application** to continue.
+
 ### Find your way around
 
 The menu on the left lists the screens your role can use.
