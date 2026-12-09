@@ -16,7 +16,8 @@ permissions: {}
 jobs:
   regression:
     name: TEST Regression
-    if: github.ref_name == github.event.repository.default_branch
+    # The full ref, so a tag that shares the branch's name doesn't pass.
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:

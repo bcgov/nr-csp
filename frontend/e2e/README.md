@@ -340,7 +340,9 @@ Any API call that answers 401, 403 or 5xx fails the test it happens in.
   because a sign-in page snapshot would hold the typed password. Keep business data out of test
   names, and don't override the reporter in CI.
 - All the tests share one browser session, so the account signs in once. A test that finds no
-  session signs in again, so one failed sign-in doesn't stop the rest. There are no retries.
+  session signs in again, so one failed sign-in doesn't stop the rest. The exception is when
+  Microsoft refuses the password or code: the run then doesn't sign in again, because every
+  refused attempt counts towards locking the shared account. There are no retries.
 - The container image tag in `.github/workflows/regression.yml` must match `@playwright/test` here.
 
 To run it locally, export the three variables from an approved secure source and run:

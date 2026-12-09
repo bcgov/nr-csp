@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page, type Response } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page, type Request, type Response } from '@playwright/test';
 
 import { resultsTable } from '../pages/common/carbonHelpers';
 
@@ -118,6 +118,7 @@ test.describe('TEST IDIR admin regression', () => {
   let page: Page | undefined;
   // API calls that mean a missing grant or a broken service. Other statuses are checked where they are expected.
   const apiFailures: string[] = [];
+  const pendingApiRequests = new Set<Request>();
 
   // One browser session for the file, so the shared account signs in once. Each test signs in if it has to,
   // so a failed sign-in fails its own test and the rest still run.
@@ -130,6 +131,10 @@ test.describe('TEST IDIR admin regression', () => {
   test.beforeAll(async ({ browser }) => {
     context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     page = await context.newPage();
+    const isApi = (request: Request) => new URL(request.url()).pathname.startsWith('/api/');
+    page.on('request', (request) => isApi(request) && pendingApiRequests.add(request));
+    page.on('requestfinished', (request) => pendingApiRequests.delete(request));
+    page.on('requestfailed', (request) => pendingApiRequests.delete(request));
     page.on('response', (response) => {
       const { pathname } = new URL(response.url());
       const status = response.status();
@@ -143,7 +148,11 @@ test.describe('TEST IDIR admin regression', () => {
     apiFailures.length = 0;
   });
 
-  test.afterEach(() => {
+  test.afterEach(async () => {
+    // A page can render before all its requests answer. Those answers belong to this test, not the next one.
+    await expect
+      .poll(() => pendingApiRequests.size, { message: 'CSP API call failed to finish', timeout: 15_000 })
+      .toBe(0);
     expect(apiFailures, 'CSP API call failed').toEqual([]);
   });
 
@@ -191,16 +200,22 @@ test.describe('TEST IDIR admin regression', () => {
     const searched = waitForApi(page, 'GET', /^\/api\/inbox$/);
     await page.getByRole('search', { name: 'Inbox' }).getByRole('button', { name: 'Search', exact: true }).click();
     expect((await searched).status()).toBe(200);
+    // Rows or "No results found": the table no longer waits for a first search.
     await expect(resultsTable(page, 'Submission ID')).toBeVisible();
+    await expect(page.getByText('Your search results will appear here.')).toHaveCount(0);
   });
 
   test('lists submission history and opens a submission', async () => {
     const page = await signedInPage();
 
     await openFromMenu(page, menuPage('Submission History'));
+    // Manual submissions have no detail page. The largest page, 50 rows, makes an uploaded one all but certain.
+    const listed = waitForApi(page, 'GET', /^\/api\/submission-history$/);
+    await page.getByLabel('Items per page:').selectOption('50');
+    expect((await listed).status()).toBe(200);
 
-    // Manual submissions have no detail page, so the first row with a link is opened.
     const firstSubmission = resultRows(page, 'Submission Date').locator('a[href^="/submission-history/"]').first();
+    await expect(firstSubmission, 'No uploaded submission among the 50 newest').toBeVisible();
     const submissionNumber = (await firstSubmission.getAttribute('href'))?.split('/').pop();
     const opened = waitForApi(page, 'GET', /^\/api\/submission-history\/\d+$/);
     await firstSubmission.click();
