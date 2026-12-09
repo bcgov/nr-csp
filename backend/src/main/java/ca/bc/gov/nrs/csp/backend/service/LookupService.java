@@ -58,8 +58,8 @@ public class LookupService {
         return results;
     }
 
+    // Not cached: Table Maintenance edits sort codes, and each backend pod has its own cache.
     @Transactional(readOnly = true)
-    @Cacheable(CacheConfig.SORT_CODES)
     public List<LookupItem> getSortCodes() {
         log.debug("Fetching sort codes");
         List<LookupItem> results = lookupRepository.findSortCodes();

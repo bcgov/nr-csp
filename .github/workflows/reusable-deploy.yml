@@ -32,6 +32,27 @@ on:
         description: Triggers for deployment
         default: ""
         type: string
+      # Sizing defaults are the PR preview profile; merge.yml and release-prod.yml pass TEST and PROD.
+      backend_min_replicas:
+        description: Minimum backend replica count
+        default: "1"
+        type: string
+      backend_max_replicas:
+        description: Maximum backend replica count used by the HPA
+        default: "2"
+        type: string
+      frontend_replicas:
+        description: Frontend replica count
+        default: "2"
+        type: string
+      backend_cpu_request:
+        description: Backend CPU request
+        default: "30m"
+        type: string
+      backend_memory_request:
+        description: Backend memory request
+        default: "256Mi"
+        type: string
 
     secrets:
       oc_namespace:
@@ -256,13 +277,21 @@ jobs:
               -p ROOT_LOG_LEVEL='${{ vars.backend_root_log_level || 'INFO' }}'
               -p SPRING_LOG_LEVEL='${{ vars.backend_spring_log_level || 'INFO' }}'
               -p SPRING_SECURITY_LOG_LEVEL='${{ vars.backend_spring_security_log_level || 'WARN' }}'
+              -p MIN_REPLICAS='${{ inputs.backend_min_replicas }}'
+              -p MAX_REPLICAS='${{ inputs.backend_max_replicas }}'
+              -p MIN_CPU='${{ inputs.backend_cpu_request }}'
+              -p MIN_MEM='${{ inputs.backend_memory_request }}'
+          - name: frontend
+            parameters: >-
+              -p REPLICAS='${{ inputs.frontend_replicas }}'
           # WARNING: vars referenced in this matrix resolve at repo level only —
           # GitHub evaluates strategy/matrix before the job's environment is
           # attached, so environment-scoped (test/prod) variables are ignored
           # here. Anything that differs per environment belongs in the init
           # step's parameters (common/openshift.init.yml), not in this matrix.
-          # The frontend takes no extra parameters: its auth settings are read
-          # from the init-created ConfigMaps, per environment.
+          # Workflow inputs are safe here: callers pass them per environment.
+          # The frontend's auth settings are read from the init-created
+          # ConfigMaps, per environment.
     outputs:
       triggered: ${{ steps.deploy.outputs.triggered }}
     env:

@@ -26,6 +26,9 @@ parameters:
   - name: COMMIT_SHA
     description: Git commit stamped on the pod template to force a rollout per push
     value: ""
+  - name: REPLICAS
+    description: Pod count; merge.yml and release-prod.yml pass TEST and PROD
+    value: "2"
 
 objects:
   # ── Deployment ────────────────────────────────────────────
@@ -38,7 +41,7 @@ objects:
         app.kubernetes.io/name: ${NAME}-frontend
         app.kubernetes.io/instance: ${ZONE}
     spec:
-      replicas: 2
+      replicas: ${{REPLICAS}}
       selector:
         matchLabels:
           app: ${NAME}-frontend-${ZONE}
@@ -95,6 +98,9 @@ objects:
                   cpu: "20m"
                   memory: "64Mi"
                   ephemeral-storage: "100Mi"
+                limits:
+                  cpu: "500m"
+                  memory: "256Mi"
               livenessProbe:
                 httpGet:
                   path: /health
