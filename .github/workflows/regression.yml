@@ -1,0 +1,71 @@
+name: Regression
+
+on:
+  schedule:
+    # Thursdays at 11:00 UTC (3 AM PST). LEXIS signs in as the same IDIR on Wednesdays, and a sign-in code
+    # is accepted only once.
+    - cron: "0 11 * * 4"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  regression:
+    name: TEST Regression
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    container:
+      # Keep in step with @playwright/test in frontend/e2e/package.json: each version needs its own browser build.
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
+      options: --user 1001
+    environment:
+      name: test
+      deployment: false
+    defaults:
+      run:
+        shell: bash
+        working-directory: frontend/e2e
+    env:
+      E2E_BASE_URL: https://${{ github.event.repository.name }}-test.${{ vars.OPENSHIFT_APPS_DOMAIN || 'apps.gold.devops.gov.bc.ca' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: frontend/e2e/package-lock.json
+
+      - name: Check regression secrets
+        env:
+          E2E_IDIR_USER: ${{ secrets.E2E_IDIR_USER }}
+          E2E_IDIR_PASSWORD: ${{ secrets.E2E_IDIR_PASSWORD }}
+          E2E_IDIR_TOTP_SECRET: ${{ secrets.E2E_IDIR_TOTP_SECRET }}
+        run: |
+          for required_name in E2E_IDIR_USER E2E_IDIR_PASSWORD E2E_IDIR_TOTP_SECRET; do
+            if [[ -z "${!required_name}" ]]; then
+              echo "::error::${required_name} test environment secret is required."
+              exit 1
+            fi
+          done
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The safe reporter prints test names, counts and failure categories only: the logs are public.
+      - name: Run TEST regression
+        env:
+          CI: "true"
+          E2E_IDIR_USER: ${{ secrets.E2E_IDIR_USER }}
+          E2E_IDIR_PASSWORD: ${{ secrets.E2E_IDIR_PASSWORD }}
+          E2E_IDIR_TOTP_SECRET: ${{ secrets.E2E_IDIR_TOTP_SECRET }}
+        run: npm run test:regression

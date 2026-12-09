@@ -310,6 +310,47 @@ locally, because CI never installed these deps. One install removes the failure 
 **Note:** `npm test` runs only `chromium`. Running the `deployed` project against a local stack fails
 by design — local mock auth auto-authenticates, so the anonymous welcome screen never renders.
 
+### Weekly TEST regression
+
+`regression/` signs in to TEST as a real IDIR and checks some basic administrator work. It is ported
+from the LEXIS regression and uses the same account, which holds `CSP_ADMIN` in FAM TEST. It is
+read-only: it searches, lists and opens records, but never saves, submits or changes a status. The
+checks are:
+
+- the account signs in and its token holds `CSP_ADMIN`;
+- every page in the administrator menu opens;
+- an invoice search runs and its first result opens;
+- an Inbox search runs;
+- a submission opens from Submission History;
+- sort codes are listed, and a flat price conversion search runs.
+
+Any API call that answers 401, 403 or 5xx fails the test it happens in.
+
+- The `Regression` workflow runs it on Thursdays at 11:00 UTC, and by manual dispatch, on `main`
+  only. It reads `E2E_IDIR_USER`, `E2E_IDIR_PASSWORD` and `E2E_IDIR_TOTP_SECRET` from the `test`
+  environment's secrets, with the same values as nr-lexis. LEXIS runs on Wednesdays. Don't schedule
+  the two together, because Microsoft accepts each sign-in code only once.
+- Sign-in goes from the welcome page's IDIR button, through CSS, to Microsoft. The helper types the
+  credentials and the authenticator code on `login.microsoftonline.com` only. The code comes from
+  `E2E_IDIR_TOTP_SECRET`, following BC Gov SSO's
+  [Automating MFA with TOTP](https://bcgov.github.io/sso-docs/advanced/automating-mfa-totp). Keep
+  the secret only in a masked secret, because it is the second factor itself.
+- The logs are public. `regression/safe-reporter.ts` prints only test names, counts, failure
+  categories and source lines. Traces, screenshots, videos, page snapshots and artifacts are off,
+  because a sign-in page snapshot would hold the typed password. Keep business data out of test
+  names, and don't override the reporter in CI.
+- All the tests share one browser session, so the account signs in once. A test that finds no
+  session signs in again, so one failed sign-in doesn't stop the rest. There are no retries.
+- The container image tag in `.github/workflows/regression.yml` must match `@playwright/test` here.
+
+To run it locally, export the three variables from an approved secure source and run:
+
+```bash
+npm run test:regression
+```
+
+It targets TEST unless `E2E_BASE_URL` says otherwise.
+
 ### User manual screenshots and PDFs
 
 `manual/` captures the images for the end-user manuals in `docs/manual/` and builds their PDFs. It
