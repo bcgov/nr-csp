@@ -43,7 +43,7 @@ describe('App', () => {
 
     render(<App />);
 
-    expect(await screen.findByRole('heading', { name: 'Welcome to CSP' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'CSP' })).toBeInTheDocument();
   });
 
   // The federated logout chain's return URL is fixed at <app>/logout, so the
@@ -54,7 +54,7 @@ describe('App', () => {
 
     render(<App />);
 
-    expect(await screen.findByRole('heading', { name: 'Welcome to CSP' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'CSP' })).toBeInTheDocument();
     // `replace`, so Back doesn't return to a URL with nothing on it.
     expect(window.location.pathname).toBe('/');
   });

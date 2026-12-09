@@ -8,7 +8,7 @@ test.describe('anonymous smoke', () => {
 
   test('renders the public welcome screen', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Welcome to CSP' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'CSP', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Log in with IDIR' })).toBeVisible();
   });
 
@@ -26,7 +26,7 @@ test.describe('anonymous smoke', () => {
 
   test('redirects the post-sign-out landing to the welcome screen', async ({ page }) => {
     await page.goto('/logout');
-    await expect(page.getByRole('heading', { name: 'Welcome to CSP' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'CSP', exact: true })).toBeVisible();
     await expect(page).toHaveURL(/\/$/);
   });
 });
