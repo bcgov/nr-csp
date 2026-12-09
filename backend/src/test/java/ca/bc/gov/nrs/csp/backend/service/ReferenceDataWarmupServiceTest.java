@@ -40,7 +40,6 @@ class ReferenceDataWarmupServiceTest {
         verify(lookupService).getInvoiceTypes();
         verify(lookupService).getInvoiceStatuses();
         verify(lookupService).getSubmissionStatuses();
-        verify(lookupService).getSortCodes();
         verify(lookupService).getSpeciesCodes();
         verify(lookupService).getGradeCodes();
         verify(lookupService).getModellingCodes();

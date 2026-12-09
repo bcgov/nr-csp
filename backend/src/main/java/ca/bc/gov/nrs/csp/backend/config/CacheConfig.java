@@ -17,7 +17,6 @@ public class CacheConfig {
     public static final String INVOICE_TYPES = "invoiceTypes";
     public static final String INVOICE_STATUSES = "invoiceStatuses";
     public static final String SUBMISSION_STATUSES = "submissionStatuses";
-    public static final String SORT_CODES = "sortCodes";
     public static final String SPECIES_CODES = "speciesCodes";
     public static final String GRADE_CODES = "gradeCodes";
     public static final String GRADES_BY_SPECIES = "gradesBySpecies";
@@ -32,7 +31,6 @@ public class CacheConfig {
                 INVOICE_TYPES,
                 INVOICE_STATUSES,
                 SUBMISSION_STATUSES,
-                SORT_CODES,
                 SPECIES_CODES,
                 GRADE_CODES,
                 GRADES_BY_SPECIES,

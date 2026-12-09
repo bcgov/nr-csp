@@ -19,11 +19,22 @@ spring:
       idle-timeout: 600000
       keepalive-time: 300000
       max-lifetime: 1800000
+  # Rolling deploys stop one pod at a time; give in-flight requests (reports, uploads) time to finish.
+  lifecycle:
+    timeout-per-shutdown-phase: 60s
 
 server:
+  shutdown: graceful
   servlet:
     context-path: /
   forward-headers-strategy: framework
+
+# The readiness probe reports UP only after startup runners (cache warm-up) finish.
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
 
 # ===================================================================
 # CSP submission XML validation

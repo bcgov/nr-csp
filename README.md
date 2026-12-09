@@ -530,8 +530,8 @@ PR/TEST deployments run through GitHub Actions. PROD requires a manual tested-ta
 | Event | What happens |
 |---|---|
 | PR opened | Images built, pushed to GHCR, deployed to a PR-specific environment — zone is the **PR number mod 50**, running lite (one replica, no HPA or PDB) |
-| Merged to `main` | Images deployed to **TEST**, acceptance tests run, and immutable release-candidate digests recorded |
-| Manual Release PROD | Tested images deployed by digest through the vanity route; Sysdig alerts synced |
+| Merged to `main` | Images deployed to **TEST** (two backend and two frontend pods), acceptance tests run, and immutable release-candidate digests recorded |
+| Manual Release PROD | Tested images deployed by digest (three backend and three frontend pods) through the vanity route; Sysdig alerts synced |
 
 **PROD releases**
 
@@ -659,7 +659,8 @@ has the environment, rather than in the frontend deploy template.
 API documentation is generated from the code and served locally at
 `http://localhost:3000/api/swagger-ui/index.html` (OpenAPI JSON at `/api/v3/api-docs`) when
 `API_DOCS_ENABLED=true`. Like the rest of `/api` it needs a staff role, which the default mock user
-has. Deployed environments don't serve it at all: `/api/health` is the only public endpoint.
+has. Deployed environments don't serve it at all: `/api/health` and the backend's readiness probe
+are the only public endpoints.
 
 ## Contributing
 

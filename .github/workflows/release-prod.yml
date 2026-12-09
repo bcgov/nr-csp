@@ -88,6 +88,13 @@ jobs:
       backend_image: ${{ needs.prepare.outputs.backend_image }}
       frontend_image: ${{ needs.prepare.outputs.frontend_image }}
       source_ref: ${{ needs.prepare.outputs.sha }}
+      # The namespace quota caps requests at 500m CPU and 2Gi memory. These fit three frontend pods
+      # and four backend pods: a rollout's replaced pod counts until it has fully stopped.
+      backend_min_replicas: "3"
+      backend_max_replicas: "3"
+      frontend_replicas: "3"
+      backend_cpu_request: "100m"
+      backend_memory_request: "448Mi"
 
   # Sync Sysdig email alerts for PROD. No-ops cleanly if SYSDIG_API_TOKEN is
   # unset; alert templates live in monitoring/alerts/.

@@ -28,7 +28,6 @@ public class ReferenceDataWarmupService implements ApplicationRunner {
         lookupService.getInvoiceTypes();
         lookupService.getInvoiceStatuses();
         lookupService.getSubmissionStatuses();
-        lookupService.getSortCodes();
         List<LookupItem> speciesCodes = lookupService.getSpeciesCodes();
         lookupService.getGradeCodes();
         lookupService.getModellingCodes();

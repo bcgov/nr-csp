@@ -19,6 +19,17 @@ for another client, contact the CSP application administrator.
 
 ## Common tasks
 
+### Request access
+
+You need an active Business BCeID account before you can ask for CSP access.
+
+1. Open CSP.
+2. Select **Request access to CSP**, below the log in buttons.
+3. Email your request to the address shown. Include your name, email
+   address, phone number and Business BCeID username, the company you
+   represent as an employee or agent (with your authorization), and its
+   Ministry of Forests client number.
+
 ### Log in
 
 1. Open CSP.

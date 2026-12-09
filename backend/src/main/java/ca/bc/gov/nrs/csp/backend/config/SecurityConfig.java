@@ -77,9 +77,10 @@ public class SecurityConfig {
                         .authenticationEntryPoint((req, res, e) ->
                                 res.sendError(HttpServletResponse.SC_UNAUTHORIZED)))
                 .authorizeHttpRequests(auth -> auth
-                        // The only public path. API docs exist only with API_DOCS_ENABLED (local)
+                        // The only public paths; the frontend proxies /api only, so the probe isn't
+                        // browser-reachable. API docs exist only with API_DOCS_ENABLED (local)
                         // and then need a staff role.
-                        .requestMatchers("/api/health").permitAll()
+                        .requestMatchers("/api/health", "/actuator/health/readiness").permitAll()
                         // The only endpoints a submitter may call, named one by one so new ones stay
                         // staff-only. Must precede the API_PATH rule.
                         .requestMatchers(HttpMethod.POST, SUBMITTER_POST_PATHS)

@@ -32,7 +32,6 @@ class CacheConfigTest {
                 CacheConfig.INVOICE_TYPES,
                 CacheConfig.INVOICE_STATUSES,
                 CacheConfig.SUBMISSION_STATUSES,
-                CacheConfig.SORT_CODES,
                 CacheConfig.SPECIES_CODES,
                 CacheConfig.GRADE_CODES,
                 CacheConfig.GRADES_BY_SPECIES,
