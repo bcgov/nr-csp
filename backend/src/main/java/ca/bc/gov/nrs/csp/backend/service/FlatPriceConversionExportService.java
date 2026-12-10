@@ -5,6 +5,7 @@ import ca.bc.gov.nrs.csp.backend.repository.FlatPriceConversionRepository;
 import ca.bc.gov.nrs.csp.backend.service.model.FlatPriceConversion;
 import ca.bc.gov.nrs.csp.backend.service.model.LookupItem;
 import ca.bc.gov.nrs.csp.backend.service.model.ReportResult;
+import ca.bc.gov.nrs.csp.backend.service.reporting.XlsxTableWriter;
 import com.lowagie.text.Document;
 import com.lowagie.text.DocumentException;
 import com.lowagie.text.Font;
@@ -53,6 +54,18 @@ public class FlatPriceConversionExportService {
     public ReportResult exportCsv(String modellingCode, String maturity, String sortCode, String species, String grade) {
         List<FlatPriceConversion> records = repository.search(modellingCode, maturity, sortCode, species, grade);
         return new ReportResult(generateCsv(records, buildDescriptionMaps()), FILENAME_BASE + ".csv");
+    }
+
+    @Transactional(readOnly = true)
+    public ReportResult exportXls(String modellingCode, String maturity, String sortCode, String species, String grade) {
+        List<FlatPriceConversion> records = repository.search(modellingCode, maturity, sortCode, species, grade);
+        DescriptionMaps maps = buildDescriptionMaps();
+        List<Object[]> rows = records.stream()
+                .map(r -> new Object[] {
+                    maps.maturityDesc(r.maturity()), maps.speciesDesc(r.species()), maps.sortCodeDesc(r.sortCode()),
+                    r.grade(), r.flatPriceConversion(), r.effectiveDate(), r.expiryDate()})
+                .toList();
+        return new ReportResult(XlsxTableWriter.write("Flat Price Conversion", HEADERS, rows), FILENAME_BASE + ".xlsx");
     }
 
     private DescriptionMaps buildDescriptionMaps() {

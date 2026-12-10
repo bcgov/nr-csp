@@ -3,6 +3,7 @@ package ca.bc.gov.nrs.csp.backend.service;
 import ca.bc.gov.nrs.csp.backend.exception.ReportGenerationException;
 import ca.bc.gov.nrs.csp.backend.service.model.ReportResult;
 import ca.bc.gov.nrs.csp.backend.service.model.SortCode;
+import ca.bc.gov.nrs.csp.backend.service.reporting.XlsxTableWriter;
 import com.lowagie.text.Document;
 import com.lowagie.text.DocumentException;
 import com.lowagie.text.Font;
@@ -46,6 +47,13 @@ public class SortCodeExportService {
         List<SortCode> sortCodes = sortCodeService.listAll();
         byte[] data = generateCsv(sortCodes);
         return new ReportResult(data, FILENAME_BASE + ".csv");
+    }
+
+    public ReportResult exportXls() {
+        List<Object[]> rows = sortCodeService.listAll().stream()
+                .map(sc -> new Object[] {sc.sortCode(), sc.description(), sc.effectiveDate(), sc.expiryDate()})
+                .toList();
+        return new ReportResult(XlsxTableWriter.write("Sort Code", HEADERS, rows), FILENAME_BASE + ".xlsx");
     }
 
     private byte[] generatePdf(List<SortCode> sortCodes) {

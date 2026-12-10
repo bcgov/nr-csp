@@ -53,7 +53,7 @@ public class R10Service {
         validate(request);
         String format = request.getReportFormat().getValue();
         log.info("Generating R10 report format={}", format);
-        String ext = "CSV".equalsIgnoreCase(format) ? "csv" : "pdf";
+        String ext = request.getReportFormat().getExtension();
         String templatePath = "CSV".equalsIgnoreCase(format) ? r10CsvTemplatePath : r10TemplatePath;
 
         JasperReport jasperReport = compiledReportCache.computeIfAbsent(templatePath, path -> {

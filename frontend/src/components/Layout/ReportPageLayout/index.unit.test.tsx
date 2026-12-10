@@ -64,6 +64,15 @@ describe('ReportPageLayout', () => {
     expect(setOutputFormat).toHaveBeenCalledWith('CSV');
   });
 
+  it('offers PDF, CSV and XLS, as legacy did', () => {
+    const setOutputFormat = vi.fn();
+    renderLayout({ setOutputFormat });
+    fireEvent.click(screen.getByRole('combobox', { name: /output format/i }));
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['PDF', 'CSV', 'XLS']);
+    fireEvent.click(screen.getByRole('option', { name: 'XLS' }));
+    expect(setOutputFormat).toHaveBeenCalledWith('XLS');
+  });
+
   it('disables both actions while the report runs', () => {
     renderLayout({ isGenerating: true });
     expect(screen.getByRole('button', { name: /generating report/i })).toBeDisabled();

@@ -27,10 +27,8 @@ public class R07Controller implements R07Api {
     @Override
     public ResponseEntity<Resource> generateR07Report(R07ReportRequest request) {
         ReportResult result = r07Service.generateReport(request);
-        String format = request.getReportFormat().getValue();
         log.info("POST   /api/R07 → 200 OK\n       body: {}", request);
-        MediaType mediaType = "CSV".equalsIgnoreCase(format)
-                ? MediaType.parseMediaType("text/csv") : MediaType.APPLICATION_PDF;
+        MediaType mediaType = MediaType.parseMediaType(request.getReportFormat().getMediaType());
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + result.filename() + "\"")
                 .contentType(mediaType)

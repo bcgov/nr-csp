@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import {
   calculateEndDateFromTimeFrame,
   downloadBlob,
+  exportFileExtension,
   formatDate,
   formatYearMonth,
   isNoDataError,
@@ -47,6 +48,15 @@ const runTimezoneContract = (tz: string) => {
 
 runTimezoneContract('Asia/Tokyo'); // UTC+9 — exposes UTC-shift bugs
 runTimezoneContract('America/Vancouver'); // UTC-8/-7 — the BC users' zone
+
+describe('exportFileExtension', () => {
+  it('names an XLS export .xlsx and keeps PDF and CSV', () => {
+    expect(exportFileExtension('XLS')).toBe('xlsx');
+    expect(exportFileExtension('xls')).toBe('xlsx');
+    expect(exportFileExtension('PDF')).toBe('pdf');
+    expect(exportFileExtension('csv')).toBe('csv');
+  });
+});
 
 describe('parseContentDispositionFilename', () => {
   it('prefers the RFC 5987 filename* form and decodes it', () => {

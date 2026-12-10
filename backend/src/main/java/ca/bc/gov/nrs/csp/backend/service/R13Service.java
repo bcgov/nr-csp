@@ -8,15 +8,12 @@ import ca.bc.gov.nrs.csp.backend.exception.ValidationException;
 import ca.bc.gov.nrs.csp.backend.security.SecurityContextUtils;
 import ca.bc.gov.nrs.csp.backend.service.model.LookupItem;
 import ca.bc.gov.nrs.csp.backend.service.model.ReportResult;
+import ca.bc.gov.nrs.csp.backend.service.reporting.JasperReportRenderer;
 import ca.bc.gov.nrs.csp.backend.service.reporting.ReportFilenames;
 import ca.bc.gov.nrs.csp.backend.service.reporting.ReportMonthPeriod;
 import ca.bc.gov.nrs.csp.backend.util.validation.ValidationResult;
 import ca.bc.gov.nrs.csp.backend.util.validation.reports.R13Validator;
 import net.sf.jasperreports.engine.*;
-import net.sf.jasperreports.engine.export.JRCsvExporter;
-import net.sf.jasperreports.export.SimpleCsvExporterConfiguration;
-import net.sf.jasperreports.export.SimpleExporterInput;
-import net.sf.jasperreports.export.SimpleWriterExporterOutput;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.dom4j.Document;
@@ -27,7 +24,6 @@ import org.springframework.stereotype.Service;
 
 import javax.sql.DataSource;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -50,6 +46,7 @@ public class R13Service {
     private static final int DEFAULT_TABLE_WIDTH = 800;
 
     private final DataSource dataSource;
+    private final JasperReportRenderer renderer;
     private final LookupService lookupService;
     private final SearchService searchService;
     private final Clock clock;
@@ -64,10 +61,12 @@ public class R13Service {
     private String r13CsvTemplatePath;
 
     public R13Service(@org.springframework.beans.factory.annotation.Autowired(required = false) DataSource dataSource,
+                      JasperReportRenderer renderer,
                       LookupService lookupService,
                       SearchService searchService,
                       Clock clock) {
         this.dataSource = dataSource;
+        this.renderer = renderer;
         this.lookupService = lookupService;
         this.searchService = searchService;
         this.clock = clock;
@@ -77,7 +76,7 @@ public class R13Service {
         validate(request);
         String format = request.getReportFormat().getValue();
         log.info("Generating R13 report format={}", format);
-        String ext = "CSV".equalsIgnoreCase(format) ? "csv" : "pdf";
+        String ext = request.getReportFormat().getExtension();
         String filename = ReportFilenames.timestamped("R13", ext, clock);
 
         R13ShowOptions showOptions = request.getShowOptions() != null
@@ -103,7 +102,7 @@ public class R13Service {
             throw new ResourceNotFoundException("The R13 report returned no data for the given parameters.");
         }
 
-        byte[] data = exportReport(jasperPrint, format);
+        byte[] data = renderer.exportReport(jasperPrint, format, "R13");
         return new ReportResult(data, filename);
     }
 
@@ -277,28 +276,6 @@ public class R13Service {
         } catch (JRException | SQLException e) {
             throw new ReportGenerationException("Failed to fill R13 report from database", e);
         }
-    }
-
-    private byte[] exportReport(JasperPrint jasperPrint, String format) {
-        try {
-            return switch (format.toLowerCase()) {
-                case "pdf" -> JasperExportManager.exportReportToPdf(jasperPrint);
-                case "csv" -> exportToCsv(jasperPrint);
-                default -> throw new ReportGenerationException("Unsupported report format: " + format, null);
-            };
-        } catch (JRException e) {
-            throw new ReportGenerationException("Failed to export R13 report to " + format, e);
-        }
-    }
-
-    private byte[] exportToCsv(JasperPrint jasperPrint) throws JRException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        JRCsvExporter exporter = new JRCsvExporter();
-        exporter.setExporterInput(new SimpleExporterInput(jasperPrint));
-        exporter.setExporterOutput(new SimpleWriterExporterOutput(out));
-        exporter.setConfiguration(new SimpleCsvExporterConfiguration());
-        exporter.exportReport();
-        return out.toByteArray();
     }
 
     // ── Parameter building ─────────────────────────────────────────────────────

@@ -3,6 +3,7 @@ package ca.bc.gov.nrs.csp.backend.controller.api;
 import ca.bc.gov.nrs.csp.backend.controller.dto.error.ApiError;
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.ValidationErrorResponse;
 import ca.bc.gov.nrs.csp.backend.controller.dto.report.R10ReportRequest;
+import ca.bc.gov.nrs.csp.backend.controller.dto.report.ReportFormat;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -21,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @RequestMapping("/api")
 public interface R10Api {
 
-    @Operation(summary = "Generate R10 report", description = "Generates the R10 invoice report in PDF or CSV format.")
+    @Operation(summary = "Generate R10 report", description = "Generates the R10 invoice report in PDF, CSV or XLS (.xlsx) format.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Report generated successfully"),
             @ApiResponse(responseCode = "400", description = "Invalid request parameters",
@@ -33,6 +34,6 @@ public interface R10Api {
     })
     @PostMapping(value = "/R10",
             consumes = MediaType.APPLICATION_JSON_VALUE,
-            produces = {MediaType.APPLICATION_PDF_VALUE, "text/csv", MediaType.ALL_VALUE})
+            produces = {MediaType.APPLICATION_PDF_VALUE, "text/csv", ReportFormat.XLSX_MEDIA_TYPE, MediaType.ALL_VALUE})
     ResponseEntity<Resource> generateR10Report(@Valid @RequestBody R10ReportRequest request);
 }

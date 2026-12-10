@@ -258,4 +258,22 @@ class SortCodeControllerTest {
                     assert disposition != null && disposition.contains("Sortcodes.csv");
                 });
     }
+
+    @Test
+    void exportXls_returns200WithXlsxContentType() throws Exception {
+        given(sortCodeExportService.exportXls())
+                .willReturn(new ReportResult(new byte[]{1, 2, 3}, "Sortcodes.xlsx"));
+
+        mockMvc.perform(get("/api/sort-codes/export/xls"))
+                .andExpect(status().isOk())
+                .andExpect(result -> {
+                    String contentType = result.getResponse().getContentType();
+                    assert contentType != null
+                            && contentType.startsWith("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+                })
+                .andExpect(result -> {
+                    String disposition = result.getResponse().getHeader("Content-Disposition");
+                    assert disposition != null && disposition.contains("Sortcodes.xlsx");
+                });
+    }
 }

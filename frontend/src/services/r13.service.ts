@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 
 import { apiClient } from '@/config/api/request';
-import { parseContentDispositionFilename } from '@/utils/report';
+import { exportFileExtension, parseContentDispositionFilename } from '@/utils/report';
 
 export interface R13ShowOptions {
   showSubmissionStatus?: boolean;
@@ -41,7 +41,7 @@ export interface R13ShowOptions {
 
 export interface R13ReportRequest {
   reportName: string;
-  reportFormat: 'PDF' | 'CSV';
+  reportFormat: 'PDF' | 'CSV' | 'XLS';
   invoiceDateFrom?: string;
   invoiceDateTo?: string;
   timeFrame?: string;
@@ -88,7 +88,7 @@ export interface R13ReportResult {
 const generateR13Report = (request: R13ReportRequest): Promise<R13ReportResult> =>
   apiClient.post<Blob>('/R13', request, { responseType: 'blob' }).then((response) => {
     const disposition: string = response.headers['content-disposition'] ?? '';
-    const ext = request.reportFormat === 'CSV' ? 'csv' : 'pdf';
+    const ext = exportFileExtension(request.reportFormat);
     const filename = parseContentDispositionFilename(disposition) ?? `R13_${Date.now()}.${ext}`;
     return { blob: response.data, filename };
   });

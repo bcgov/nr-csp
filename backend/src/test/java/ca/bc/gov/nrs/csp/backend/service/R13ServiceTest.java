@@ -7,8 +7,7 @@ import ca.bc.gov.nrs.csp.backend.exception.ReportGenerationException;
 import ca.bc.gov.nrs.csp.backend.exception.ResourceNotFoundException;
 import ca.bc.gov.nrs.csp.backend.exception.ValidationException;
 import ca.bc.gov.nrs.csp.backend.service.model.ClientLocation;
-import net.sf.jasperreports.engine.JasperPrint;
-import net.sf.jasperreports.engine.base.JRBasePrintPage;
+import ca.bc.gov.nrs.csp.backend.service.reporting.JasperReportRenderer;
 import org.dom4j.Document;
 import org.dom4j.DocumentHelper;
 import org.dom4j.Element;
@@ -58,7 +57,7 @@ class R13ServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new R13Service(dataSource, lookupService, searchService, Clock.systemUTC());
+        service = new R13Service(dataSource, new JasperReportRenderer(dataSource), lookupService, searchService, Clock.systemUTC());
         ReflectionTestUtils.setField(service, "r13TemplatePath", "/reports/R13.jrxml");
         ReflectionTestUtils.setField(service, "r13CsvTemplatePath", "/reports/R13_CSV.jrxml");
     }
@@ -369,7 +368,7 @@ class R13ServiceTest {
 
         @Test
         void shouldThrowReportGenerationException_whenNoDataSourceConfigured() {
-            R13Service noDbService = new R13Service(null, lookupService, searchService, Clock.systemUTC());
+            R13Service noDbService = new R13Service(null, new JasperReportRenderer(null), lookupService, searchService, Clock.systemUTC());
             ReflectionTestUtils.setField(noDbService, "r13TemplatePath", "/reports/R13.jrxml");
             ReflectionTestUtils.setField(noDbService, "r13CsvTemplatePath", "/reports/R13_CSV.jrxml");
             R13ReportRequest req = baseRequest();
@@ -409,44 +408,6 @@ class R13ServiceTest {
             assertThatThrownBy(() -> service.generateReport(r))
                     .isInstanceOf(ResourceNotFoundException.class)
                     .hasMessageContaining("no data");
-        }
-    }
-
-    @Nested
-    @DisplayName("exportReport() — output formats")
-    class ExportReport {
-
-        private JasperPrint printWithOnePage() {
-            JasperPrint print = new JasperPrint();
-            print.setName("R13Test");
-            print.setPageWidth(842);
-            print.setPageHeight(595);
-            print.addPage(new JRBasePrintPage());
-            return print;
-        }
-
-        @Test
-        void shouldExportPdf() {
-            byte[] data = ReflectionTestUtils.invokeMethod(service, "exportReport", printWithOnePage(), "PDF");
-
-            assertThat(data).isNotEmpty();
-            assertThat(new String(data, 0, 4, StandardCharsets.US_ASCII)).isEqualTo("%PDF");
-        }
-
-        @Test
-        void shouldExportCsv() {
-            byte[] data = ReflectionTestUtils.invokeMethod(service, "exportReport", printWithOnePage(), "CSV");
-
-            assertThat(data).isNotNull();
-        }
-
-        @Test
-        void shouldThrowReportGenerationException_whenFormatUnsupported() {
-            JasperPrint print = printWithOnePage();
-
-            assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(service, "exportReport", print, "XLSX"))
-                    .isInstanceOf(ReportGenerationException.class)
-                    .hasMessageContaining("Unsupported report format: XLSX");
         }
     }
 

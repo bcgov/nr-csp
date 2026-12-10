@@ -7,7 +7,7 @@ import { splitMessages, type ValidationResult } from '@/validations/validationRe
 
 import type { ActionResult } from '@/utils/actionResult';
 
-export type ReportFormat = 'PDF' | 'CSV';
+export type ReportFormat = 'PDF' | 'CSV' | 'XLS';
 
 type ReportMutation<TRequest> = {
   mutate: (
@@ -23,7 +23,7 @@ const NO_DATA_NOTICE: ActionResult = {
   message: 'No records matched the selected criteria.',
 };
 
-/** A PDF opens in a new tab; a CSV, or a PDF whose tab was blocked, downloads. */
+/** A PDF opens in a new tab; a CSV or XLS, or a PDF whose tab was blocked, downloads. */
 const deliverReport = (file: ReportFile, format: ReportFormat): ActionResult | null => {
   if (format === 'PDF') return openOrDownloadPdf(file) ? null : PDF_TAB_BLOCKED_NOTICE;
   downloadBlob(file.blob, file.filename);

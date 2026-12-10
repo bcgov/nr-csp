@@ -21,7 +21,7 @@ import {
   type SortCodeResponse,
   extractApiErrorMessage,
 } from '@/services/sortcode.service';
-import { downloadBlob } from '@/utils/report';
+import { downloadBlob, type TableExportFormat } from '@/utils/report';
 import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
 import { formatDisplayDate } from '@/utils/format';
 import ResultsTable, { type ResultsTableColumn } from '../../components/Form/ResultsTable';
@@ -159,11 +159,11 @@ export function SortCodePage() {
   const exportMutation = useExportSortCodesMutation();
 
   const handleExport = useCallback(
-    (format: 'pdf' | 'csv') => {
+    (format: TableExportFormat) => {
       setActionResult(null);
       exportMutation.mutate(format, {
         onSuccess: (file) => {
-          if (format === 'csv') downloadBlob(file.blob, file.filename);
+          if (format !== 'pdf') downloadBlob(file.blob, file.filename);
           else if (!openOrDownloadPdf(file)) setActionResult(PDF_TAB_BLOCKED_NOTICE);
         },
         onError: () =>
@@ -325,6 +325,7 @@ export function SortCodePage() {
             <MenuButton label="Export table" kind="ghost" size="md" className="table-maintenance-page__export-btn">
               <MenuItem label="Export as CSV" onClick={() => handleExport('csv')} />
               <MenuItem label="Export as PDF" onClick={() => handleExport('pdf')} />
+              <MenuItem label="Export as XLS" onClick={() => handleExport('xls')} />
             </MenuButton>
             {canAdd && (
               <Button
