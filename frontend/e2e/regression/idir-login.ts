@@ -13,7 +13,7 @@ const PROMPT_CLICK_TIMEOUT_MS = 5_000;
 const LOGIN_ERROR_TEXT =
   /account or password is incorrect|username or password.*incorrect|expected verification code|code you entered is incorrect|account has been locked/i;
 
-const REGRESSION_BASE_URL = process.env.E2E_BASE_URL || 'https://nr-csp-test.apps.gold.devops.gov.bc.ca';
+export const REGRESSION_BASE_URL = process.env.E2E_BASE_URL || 'https://nr-csp-test.apps.gold.devops.gov.bc.ca';
 
 export const hasIdirCredentials = (): boolean =>
   Boolean(process.env.E2E_IDIR_USER?.trim() && process.env.E2E_IDIR_PASSWORD);
@@ -37,9 +37,10 @@ const isMicrosoftSignIn = (url: string): boolean => {
   }
 };
 
-// Microsoft refused the password or code. Another try would be refused too and count towards locking the account,
-// which LEXIS shares, so later tests in the run don't sign in again. Playwright clears this folder at each run's start.
-const rejectedSignInMarker = (): string => path.join(test.info().project.outputDir, 'idir-sign-in-rejected');
+// A sign-in failed after the password went in. Microsoft words its refusals in many ways, and each refused try counts
+// towards locking the account, which LEXIS shares, so later tests in the run don't sign in again. Playwright clears
+// this folder at the start of each run.
+const failedSignInMarker = (): string => path.join(test.info().project.outputDir, 'idir-sign-in-failed');
 
 const firstVisible = async (page: Page, selector: string): Promise<Locator | null> => {
   const locator = page.locator(selector).filter({ visible: true }).first();
@@ -66,20 +67,20 @@ const typeOnMicrosoftSignIn = async (input: Locator, value: string, fieldName: s
 };
 
 const throwOnLoginError = async (page: Page): Promise<void> => {
-  if (await isShown(page.getByText(LOGIN_ERROR_TEXT))) {
-    mkdirSync(path.dirname(rejectedSignInMarker()), { recursive: true });
-    writeFileSync(rejectedSignInMarker(), '');
+  if (await isShown(page.getByText(LOGIN_ERROR_TEXT)))
     throw new Error('IDIR login was rejected by the identity provider.');
-  }
 };
 
-/** Fills the user name and/or password step. A screen is submitted once: a slow response can leave it visible. */
-const submitCredentialScreen = async (page: Page, submittedScreens: Set<string>): Promise<void> => {
+/**
+ * Fills the user name and/or password step. A screen is submitted once: a slow response can leave it visible.
+ * True when it sent the password.
+ */
+const submitCredentialScreen = async (page: Page, submittedScreens: Set<string>): Promise<boolean> => {
   const [usernameInput, passwordInput] = await Promise.all([
     firstVisible(page, 'input[name="loginfmt"], input[type="email"]'),
     firstVisible(page, 'input[name="passwd"], input[type="password"]'),
   ]);
-  if (!usernameInput && !passwordInput) return;
+  if (!usernameInput && !passwordInput) return false;
 
   // Microsoft shows both steps on one address, so the heading tells them apart.
   const [heading = ''] = await page
@@ -87,7 +88,7 @@ const submitCredentialScreen = async (page: Page, submittedScreens: Set<string>)
     .allInnerTexts()
     .catch(() => []);
   const screenKey = JSON.stringify([page.url(), Boolean(usernameInput), Boolean(passwordInput), heading.trim()]);
-  if (submittedScreens.has(screenKey) || submittedScreens.size >= 4) return;
+  if (submittedScreens.has(screenKey) || submittedScreens.size >= 4) return false;
   submittedScreens.add(screenKey);
 
   if (usernameInput) await typeOnMicrosoftSignIn(usernameInput, process.env.E2E_IDIR_USER?.trim() ?? '', 'user name');
@@ -96,6 +97,7 @@ const submitCredentialScreen = async (page: Page, submittedScreens: Set<string>)
   const submitButton = page.locator('input[type="submit"], button[type="submit"]').filter({ visible: true }).first();
   if (await isShown(submitButton)) await submitButton.click();
   else await (passwordInput ?? usernameInput)?.press('Enter');
+  return Boolean(passwordInput);
 };
 
 /** Enters an authenticator code on the second-factor screen. True once submitted. */
@@ -126,13 +128,21 @@ const submitSecondFactorCode = async (page: Page): Promise<boolean> => {
   return true;
 };
 
-/** Answers "Stay signed in?", which Microsoft can show after the code. */
-const dismissStaySignedIn = async (page: Page): Promise<void> => {
-  if (!(await isShown(page.getByText('Stay signed in?')))) return;
-  await page
-    .locator('#idBtn_Back')
-    .or(page.getByRole('button', { name: 'No', exact: true }))
-    .first()
+/**
+ * Answers "Pick an account", which Microsoft shows when the browser still has its session but CSS's ended, and
+ * "Stay signed in?", which it can show after the code.
+ */
+const answerAccountPrompts = async (page: Page): Promise<void> => {
+  let choice: Locator | undefined;
+  if (await isShown(page.getByRole('heading', { name: /pick an account/i }))) {
+    const signInName = process.env.E2E_IDIR_USER?.trim().split('\\').pop()?.split('@')[0] ?? '';
+    const account = page.getByText(`${signInName}@`);
+    choice = signInName && (await isShown(account)) ? account : page.getByText('Use another account');
+  } else if (await isShown(page.getByText('Stay signed in?'))) {
+    choice = page.locator('#idBtn_Back').or(page.getByRole('button', { name: 'No', exact: true }));
+  }
+  await choice
+    ?.first()
     .click({ timeout: PROMPT_CLICK_TIMEOUT_MS })
     .catch(() => undefined);
 };
@@ -140,8 +150,8 @@ const dismissStaySignedIn = async (page: Page): Promise<void> => {
 /** Signs in through the welcome page's IDIR button, unless this page already has a CSP session. */
 export async function signInWithIdir(page: Page): Promise<void> {
   if (await isSignedIn(page)) return;
-  if (existsSync(rejectedSignInMarker())) {
-    throw new Error('IDIR login was rejected earlier in this run, so it is not tried again.');
+  if (existsSync(failedSignInMarker())) {
+    throw new Error('IDIR login failed earlier in this run after the password was sent, so it is not tried again.');
   }
 
   await page.goto(new URL('/', REGRESSION_BASE_URL).toString());
@@ -153,19 +163,30 @@ export async function signInWithIdir(page: Page): Promise<void> {
   const deadline = Date.now() + LOGIN_TIMEOUT_MS;
   const submittedScreens = new Set<string>();
   let codeSubmitted = false;
-  while (Date.now() < deadline) {
-    if (await isSignedIn(page)) return;
-    if (await isShown(page.getByRole('heading', { name: 'Access not granted' }))) {
-      throw new Error('The regression IDIR signed in but has no CSP access in this environment.');
+  let passwordSent = false;
+  try {
+    while (Date.now() < deadline) {
+      if (await isSignedIn(page)) return;
+      if (await isShown(page.getByRole('heading', { name: 'Access not granted' }))) {
+        // The password worked, so this failure is no reason to stop later sign-ins.
+        passwordSent = false;
+        throw new Error('The regression IDIR signed in but has no CSP access in this environment.');
+      }
+      if (isMicrosoftSignIn(page.url())) {
+        await throwOnLoginError(page);
+        // The identity provider refuses a code it has already seen, and credentials never follow the code.
+        codeSubmitted ||= await submitSecondFactorCode(page);
+        if (!codeSubmitted) passwordSent = (await submitCredentialScreen(page, submittedScreens)) || passwordSent;
+        await answerAccountPrompts(page);
+      }
+      await page.waitForTimeout(1_000);
     }
-    if (isMicrosoftSignIn(page.url())) {
-      await throwOnLoginError(page);
-      // The identity provider refuses a code it has already seen, and credentials never follow the code.
-      codeSubmitted ||= await submitSecondFactorCode(page);
-      if (!codeSubmitted) await submitCredentialScreen(page, submittedScreens);
-      await dismissStaySignedIn(page);
+    throw new Error('IDIR login did not establish a CSP session.');
+  } catch (error) {
+    if (passwordSent) {
+      mkdirSync(path.dirname(failedSignInMarker()), { recursive: true });
+      writeFileSync(failedSignInMarker(), '');
     }
-    await page.waitForTimeout(1_000);
+    throw error;
   }
-  throw new Error('IDIR login did not establish a CSP session.');
 }

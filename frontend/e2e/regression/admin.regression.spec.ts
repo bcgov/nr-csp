@@ -2,7 +2,7 @@ import { expect, test, type BrowserContext, type Page, type Request, type Respon
 
 import { resultsTable } from '../pages/common/carbonHelpers';
 
-import { hasIdirCredentials, sideNavigation, signInWithIdir } from './idir-login';
+import { REGRESSION_BASE_URL, hasIdirCredentials, sideNavigation, signInWithIdir } from './idir-login';
 
 // Read-only: these tests search, list and open records, and never save, submit or change a status.
 // Test names are printed in public CI logs, so they carry no business data.
@@ -92,7 +92,10 @@ const waitForApi = (page: Page, method: string, path: RegExp): Promise<Response>
     { timeout: 60_000 },
   );
 
-/** The CSP_* client roles in the access token. Only role names leave the page, never the token. */
+/**
+ * The CSP_* roles the token grants this client, in the app's own order (famUser.ts): client_roles, else the
+ * resource_access roles of the client that requested the token. Only role names leave the page, never the token.
+ */
 const cspRolesInToken = (page: Page): Promise<string[]> =>
   page.evaluate(() => {
     const key = Object.keys(sessionStorage).find((name) => name.startsWith('oidc.user:'));
@@ -100,14 +103,17 @@ const cspRolesInToken = (page: Page): Promise<string[]> =>
     const payload = stored.access_token?.split('.')[1];
     if (!payload) return [];
     const claims = JSON.parse(atob(payload.replaceAll('-', '+').replaceAll('_', '/'))) as {
+      azp?: unknown;
       client_roles?: unknown;
       resource_access?: Record<string, { roles?: unknown }>;
     };
-    const roles = Array.isArray(claims.client_roles)
-      ? claims.client_roles
-      : Object.values(claims.resource_access ?? {}).flatMap((client) =>
-          Array.isArray(client.roles) ? client.roles : [],
-        );
+    const ownClientRoles = typeof claims.azp === 'string' ? claims.resource_access?.[claims.azp]?.roles : undefined;
+    const roles =
+      Array.isArray(claims.client_roles) && claims.client_roles.length
+        ? claims.client_roles
+        : Array.isArray(ownClientRoles)
+          ? ownClientRoles
+          : [];
     return roles.filter((role): role is string => typeof role === 'string' && role.startsWith('CSP_'));
   });
 
@@ -118,6 +124,8 @@ test.describe('TEST IDIR admin regression', () => {
   let page: Page | undefined;
   // API calls that mean a missing grant or a broken service. Other statuses are checked where they are expected.
   const apiFailures: string[] = [];
+  // Writes the suite stopped before they reached TEST. Any entry fails the test: the suite only reads.
+  const blockedWrites: string[] = [];
   const pendingApiRequests = new Set<Request>();
 
   // One browser session for the file, so the shared account signs in once. Each test signs in if it has to,
@@ -129,23 +137,43 @@ test.describe('TEST IDIR admin regression', () => {
   };
 
   test.beforeAll(async ({ browser }) => {
-    context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const appOrigin = new URL(REGRESSION_BASE_URL).origin;
+    const isApi = (url: URL) => url.origin === appOrigin && url.pathname.startsWith('/api/');
+    const apiPath = (request: Request) => `${request.method()} ${new URL(request.url()).pathname}`;
+    // Service workers are blocked because a request a service worker answers skips the write guard below.
+    context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
+    await context.route(isApi, (route) => {
+      if (['GET', 'HEAD', 'OPTIONS'].includes(route.request().method())) return route.continue();
+      blockedWrites.push(apiPath(route.request()));
+      return route.abort('blockedbyclient');
+    });
     page = await context.newPage();
-    const isApi = (request: Request) => new URL(request.url()).pathname.startsWith('/api/');
-    page.on('request', (request) => isApi(request) && pendingApiRequests.add(request));
+    page.on('request', (request) => isApi(new URL(request.url())) && pendingApiRequests.add(request));
     page.on('requestfinished', (request) => pendingApiRequests.delete(request));
-    page.on('requestfailed', (request) => pendingApiRequests.delete(request));
+    page.on('requestfailed', (request) => {
+      pendingApiRequests.delete(request);
+      // ERR_ABORTED is the app or a page change cancelling a request. The write guard's blocks
+      // (ERR_BLOCKED_BY_CLIENT, with a suffix in Chromium) are counted above.
+      const failure = request.failure()?.errorText ?? 'request failed';
+      if (
+        isApi(new URL(request.url())) &&
+        failure !== 'net::ERR_ABORTED' &&
+        !failure.startsWith('net::ERR_BLOCKED_BY_CLIENT')
+      ) {
+        apiFailures.push(`${failure} ${apiPath(request)}`);
+      }
+    });
     page.on('response', (response) => {
-      const { pathname } = new URL(response.url());
       const status = response.status();
-      if (pathname.startsWith('/api/') && (status === 401 || status === 403 || status >= 500)) {
-        apiFailures.push(`${status} ${response.request().method()} ${pathname}`);
+      if (isApi(new URL(response.url())) && (status === 401 || status === 403 || status >= 500)) {
+        apiFailures.push(`${status} ${apiPath(response.request())}`);
       }
     });
   });
 
   test.beforeEach(() => {
     apiFailures.length = 0;
+    blockedWrites.length = 0;
   });
 
   test.afterEach(async () => {
@@ -154,6 +182,7 @@ test.describe('TEST IDIR admin regression', () => {
       .poll(() => pendingApiRequests.size, { message: 'CSP API call failed to finish', timeout: 15_000 })
       .toBe(0);
     expect(apiFailures, 'CSP API call failed').toEqual([]);
+    expect(blockedWrites, 'CSP API write was blocked').toEqual([]);
   });
 
   test.afterAll(async () => {
@@ -220,7 +249,10 @@ test.describe('TEST IDIR admin regression', () => {
     const opened = waitForApi(page, 'GET', /^\/api\/submission-history\/\d+$/);
     await firstSubmission.click();
     expect((await opened).status()).toBe(200);
+    // The title comes from the address, so the loaded sections and an invoice row are what prove the read.
     await expect(pageHeading(page, `Submission ${submissionNumber}`)).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Submission Details', exact: true })).toBeVisible();
+    await expect(resultRows(page, 'Invoice #').first()).toBeVisible();
   });
 
   test('lists sort codes and searches flat price conversions', async () => {

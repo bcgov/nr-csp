@@ -324,7 +324,10 @@ checks are:
 - a submission opens from Submission History;
 - sort codes are listed, and a flat price conversion search runs.
 
-Any API call that answers 401, 403 or 5xx fails the test it happens in.
+Any API call that answers 401, 403 or 5xx, or fails to connect, fails the test it happens in.
+Writes (any API call other than GET) are blocked before they leave the browser, and a blocked write
+also fails the test. Service workers are off in the suite's browser, so every API call passes that
+guard.
 
 - The `Regression` workflow runs it on Thursdays at 11:00 UTC, and by manual dispatch, on `main`
   only. It reads `E2E_IDIR_USER`, `E2E_IDIR_PASSWORD` and `E2E_IDIR_TOTP_SECRET` from the `test`
@@ -340,9 +343,11 @@ Any API call that answers 401, 403 or 5xx fails the test it happens in.
   because a sign-in page snapshot would hold the typed password. Keep business data out of test
   names, and don't override the reporter in CI.
 - All the tests share one browser session, so the account signs in once. A test that finds no
-  session signs in again, so one failed sign-in doesn't stop the rest. The exception is when
-  Microsoft refuses the password or code: the run then doesn't sign in again, because every
-  refused attempt counts towards locking the shared account. There are no retries.
+  session signs in again, so one failed sign-in doesn't stop the rest. The exception is a sign-in
+  that fails after the password went in. The run then doesn't sign in again, because Microsoft
+  words its refusals in many ways, and every refused attempt counts towards locking the shared
+  account. There are no retries.
+- In CI, a run in which no test passed, for example because every test was skipped, fails.
 - The container image tag in `.github/workflows/regression.yml` must match `@playwright/test` here.
 
 To run it locally, export the three variables from an approved secure source and run:

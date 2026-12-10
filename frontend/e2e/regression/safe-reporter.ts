@@ -22,6 +22,7 @@ const failureCategory = (error: TestError): string => {
   if (/IDIR login/.test(message)) return 'Login did not complete';
   if (/CSP_ADMIN/.test(message)) return 'Account does not hold CSP_ADMIN';
   if (/CSP API call failed/.test(message)) return 'CSP API call failed';
+  if (/CSP API write was blocked/.test(message)) return 'Blocked a write to TEST';
   if (/toBeVisible|toHaveURL|locator\.waitFor/.test(message)) return 'Expected page content did not render';
   if (/Timeout|timed out/.test(message)) return 'Operation timed out';
   return 'Assertion or application error';
@@ -61,14 +62,15 @@ export default class SafeRegressionReporter implements Reporter {
     this.printError(error);
   }
 
-  onEnd(result: FullResult) {
+  async onEnd(result: FullResult): Promise<{ status: FullResult['status'] } | undefined> {
     const outcomes = new Map<string, number>();
     for (const test of this.suite?.allTests() ?? []) {
       const status = test.results.at(-1)?.status ?? 'not run';
       outcomes.set(status, (outcomes.get(status) ?? 0) + 1);
     }
-    console.log(
-      `Regression ${result.status}: ${[...outcomes].map(([status, count]) => `${count} ${status}`).join(', ')}`,
-    );
+    // In CI a run in which nothing passed, for example every test skipped, proves nothing, so it fails.
+    const status = process.env.CI && result.status === 'passed' && !outcomes.get('passed') ? 'failed' : result.status;
+    console.log(`Regression ${status}: ${[...outcomes].map(([outcome, count]) => `${count} ${outcome}`).join(', ')}`);
+    return status === result.status ? undefined : { status };
   }
 }
