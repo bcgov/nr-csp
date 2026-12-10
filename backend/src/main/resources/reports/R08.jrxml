@@ -200,10 +200,10 @@
 		<element kind="staticText" uuid="be90c17d-2f1e-4bb7-b965-79b74e5fff11" x="1" y="19" width="60" height="13" markup="none" fontSize="8.0" bold="true" hTextAlign="Right">
 			<text><![CDATA[Report ID:]]></text>
 		</element>
-		<element kind="staticText" uuid="03b71a52-d27f-4453-b6b7-4b00f4879129" x="1" y="45" width="60" height="13" markup="none" fontSize="8.0" bold="true" hTextAlign="Right">
+		<element kind="staticText" uuid="03b71a52-d27f-4453-b6b7-4b00f4879129" x="1" y="45" width="60" height="11" markup="none" fontSize="8.0" bold="true" hTextAlign="Right">
 			<text><![CDATA[Run Time:]]></text>
 		</element>
-		<element kind="textField" uuid="b1930993-31a3-4f18-a71e-6cdddc749db2" x="62" y="45" width="110" height="13" markup="none" fontSize="8.0" pattern="">
+		<element kind="textField" uuid="b1930993-31a3-4f18-a71e-6cdddc749db2" x="62" y="45" width="110" height="11" markup="none" fontSize="8.0" pattern="">
 			<expression><![CDATA[new SimpleDateFormat("hh:mm a").format(new Date())]]></expression>
 		</element>
 		<element kind="staticText" uuid="837a8502-e90a-4a79-ad6e-1feab599ba52" x="1" y="6" width="60" height="13" markup="none" fontSize="8.0" bold="true" hTextAlign="Right">

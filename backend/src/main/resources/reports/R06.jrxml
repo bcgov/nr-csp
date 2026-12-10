@@ -335,7 +335,7 @@
 			<element kind="textField" uuid="cbd759c0-82fc-42db-9934-074788a529d9" x="529" y="4" width="26" height="13" fontSize="8.0" evaluationTime="Report">
 				<expression><![CDATA[$V{PAGE_NUMBER}]]></expression>
 			</element>
-			<element kind="textField" uuid="13ff1c4a-039f-459d-9d64-7e01b92cf309" x="502" y="4" width="26" height="13" fontSize="8.0">
+			<element kind="textField" uuid="13ff1c4a-039f-459d-9d64-7e01b92cf309" x="502" y="4" width="14" height="13" fontSize="8.0">
 				<expression><![CDATA[$V{PAGE_NUMBER}]]></expression>
 			</element>
 		</element>

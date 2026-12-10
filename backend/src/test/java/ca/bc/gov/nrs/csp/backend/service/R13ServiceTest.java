@@ -602,7 +602,7 @@ class R13ServiceTest {
             showParams.put("SHOW_PRICE", true);
             showParams.put("SHOW_BOGUS", false); // no matching node -> warn branch
 
-            String result = ReflectionTestUtils.invokeMethod(service, "modifyTemplateContent", jrxml, showParams);
+            String result = ReflectionTestUtils.invokeMethod(service, "modifyTemplateContent", jrxml, showParams, false);
 
             assertThat(result)
                     .doesNotContain("key=\"VOLUME\"")
@@ -639,7 +639,7 @@ class R13ServiceTest {
                     """;
             Document doc = DocumentHelper.parseText(jrxml);
 
-            Document result = ReflectionTestUtils.invokeMethod(service, "relocateFields", doc, 800);
+            Document result = ReflectionTestUtils.invokeMethod(service, "relocateFields", doc, 800, false);
 
             assertThat(result).isNotNull();
             // 5 columns remain (CONVERSION_FACTOR is its own column, matching legacy; BAD/NOX skipped) -> width 160 each
@@ -688,6 +688,29 @@ class R13ServiceTest {
             assertThat(totalLabel.attributeValue("x")).isEqualTo("-60");
         }
 
+        // Excel keeps one of two overlapping cells, so a workbook column never shares space with the next.
+        @Test
+        void relocateFields_forWorkbook_givesEachColumnItsOwnWidth_andWidensThePage() throws Exception {
+            StringBuilder header = new StringBuilder();
+            StringBuilder detail = new StringBuilder();
+            for (int i = 0; i < 10; i++) {
+                header.append("<element kind=\"staticText\" key=\"C").append(i).append("\" x=\"").append(i * 23).append("\" width=\"55\"/>");
+                detail.append("<element kind=\"textField\" key=\"C").append(i).append("\" x=\"").append(i * 23).append("\" width=\"23\"/>");
+            }
+            Document doc = DocumentHelper.parseText("<jasperReport pageWidth=\"842\" columnWidth=\"802\" leftMargin=\"20\" rightMargin=\"20\">"
+                    + "<columnHeader><band>" + header + "</band></columnHeader><detail><band>" + detail + "</band></detail></jasperReport>");
+
+            Document result = ReflectionTestUtils.invokeMethod(service, "relocateFields", doc, 800, true);
+
+            for (int i = 0; i < 10; i++) {
+                assertThat(find(result, "columnHeader", "staticText", "C" + i).attributeValue("x")).isEqualTo(String.valueOf(i * 100));
+                assertThat(find(result, "columnHeader", "staticText", "C" + i).attributeValue("width")).isEqualTo("100");
+                assertThat(find(result, "detail", "textField", "C" + i).attributeValue("width")).isEqualTo("100");
+            }
+            assertThat(result.getRootElement().attributeValue("columnWidth")).isEqualTo("1000");
+            assertThat(result.getRootElement().attributeValue("pageWidth")).isEqualTo("1040");
+        }
+
         @Test
         void relocateFields_shouldIgnoreTotalLabelWithUnparseableWidth() throws Exception {
             String jrxml = """
@@ -704,7 +727,7 @@ class R13ServiceTest {
                     """;
             Document doc = DocumentHelper.parseText(jrxml);
 
-            Document result = ReflectionTestUtils.invokeMethod(service, "relocateFields", doc, 800);
+            Document result = ReflectionTestUtils.invokeMethod(service, "relocateFields", doc, 800, false);
 
             assertThat(result).isNotNull();
             Element a = find(result, "columnHeader", "staticText", "A");

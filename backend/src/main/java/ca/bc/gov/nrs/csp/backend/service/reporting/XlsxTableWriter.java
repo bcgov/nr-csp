@@ -18,6 +18,8 @@ public final class XlsxTableWriter {
 
     private static final String DATE_FORMAT = "yyyy-mm-dd";
     private static final int MAX_COLUMN_CHARS = 60;
+    // Excel has no date before 1900, so an earlier date is written as the CSV's ISO text.
+    private static final int FIRST_EXCEL_YEAR = 1900;
 
     private XlsxTableWriter() {
     }
@@ -50,7 +52,7 @@ public final class XlsxTableWriter {
                     Cell cell = row.createCell(c);
                     if (value instanceof Number number) {
                         cell.setCellValue(number.doubleValue());
-                    } else if (value instanceof LocalDate date) {
+                    } else if (value instanceof LocalDate date && date.getYear() >= FIRST_EXCEL_YEAR) {
                         cell.setCellValue(date);
                         cell.setCellStyle(dateStyle);
                     } else {

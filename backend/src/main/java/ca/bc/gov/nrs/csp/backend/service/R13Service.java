@@ -2,6 +2,7 @@ package ca.bc.gov.nrs.csp.backend.service;
 
 import ca.bc.gov.nrs.csp.backend.controller.dto.report.R13ReportRequest;
 import ca.bc.gov.nrs.csp.backend.controller.dto.report.R13ShowOptions;
+import ca.bc.gov.nrs.csp.backend.controller.dto.report.ReportFormat;
 import ca.bc.gov.nrs.csp.backend.exception.ReportGenerationException;
 import ca.bc.gov.nrs.csp.backend.exception.ResourceNotFoundException;
 import ca.bc.gov.nrs.csp.backend.exception.ValidationException;
@@ -44,6 +45,8 @@ public class R13Service {
     private static final Logger log = LoggerFactory.getLogger(R13Service.class);
 
     private static final int DEFAULT_TABLE_WIDTH = 800;
+    // Excel keeps only one of two overlapping cells, so each workbook column gets its own width.
+    private static final int WORKBOOK_COLUMN_WIDTH = 100;
 
     private final DataSource dataSource;
     private final JasperReportRenderer renderer;
@@ -82,13 +85,14 @@ public class R13Service {
         R13ShowOptions showOptions = request.getShowOptions() != null
                 ? request.getShowOptions() : new R13ShowOptions();
         String templatePath = "CSV".equalsIgnoreCase(format) ? r13CsvTemplatePath : r13TemplatePath;
-        String cacheKey = templatePath + ":" + showOptions.toCacheKey();
+        boolean workbook = request.getReportFormat() == ReportFormat.XLS;
+        String cacheKey = templatePath + ":" + showOptions.toCacheKey() + (workbook ? ":workbook" : "");
 
         JasperReport jasperReport = compiledReportCache.computeIfAbsent(cacheKey, key -> {
             try {
                 log.info("Compiling JRXML for cache key: {}", key);
                 String jrxml = loadTemplate(templatePath);
-                jrxml = modifyTemplateContent(jrxml, showOptions.toShowMap());
+                jrxml = modifyTemplateContent(jrxml, showOptions.toShowMap(), workbook);
                 return compileReport(jrxml);
             } catch (Exception e) {
                 throw new ReportGenerationException("Failed to compile JRXML template.", e);
@@ -136,7 +140,7 @@ public class R13Service {
 
     // ── JRXML column show/hide ──────────────────────────────────────────────
 
-    private String modifyTemplateContent(String jrxmlContent, Map<String, Boolean> showParams)
+    private String modifyTemplateContent(String jrxmlContent, Map<String, Boolean> showParams, boolean workbook)
             throws Exception {
         Document doc = DocumentHelper.parseText(jrxmlContent);
         for (Map.Entry<String, Boolean> entry : showParams.entrySet()) {
@@ -145,7 +149,7 @@ public class R13Service {
                 doc = removeUnshownField(doc, fieldName);
             }
         }
-        return relocateFields(doc, DEFAULT_TABLE_WIDTH).asXML();
+        return relocateFields(doc, DEFAULT_TABLE_WIDTH, workbook).asXML();
     }
 
     private Document removeUnshownField(Document doc, String fieldName) {
@@ -169,7 +173,7 @@ public class R13Service {
         return doc;
     }
 
-    private Document relocateFields(Document doc, int width) {
+    private Document relocateFields(Document doc, int width, boolean workbook) {
         List<Element> allHeaderREs = findReportElements(doc, "columnHeader", "staticText", null);
         List<Object[]> pairs = new ArrayList<>();
         for (Element re : allHeaderREs) {
@@ -184,6 +188,10 @@ public class R13Service {
 
         int m = pairs.isEmpty() ? 1 : pairs.size();
         int colWidth = width / m;
+        if (workbook) {
+            colWidth = Math.max(colWidth, WORKBOOK_COLUMN_WIDTH);
+            widenPage(doc, colWidth * m);
+        }
         int index = 0;
         int leftmostSummaryX = 2 * width;
 
@@ -205,6 +213,7 @@ public class R13Service {
 
             for (Element n : allNs) {
                 int newX = colWidth * index;
+                if (workbook) n.addAttribute("width", String.valueOf(colWidth));
                 if (!summaryNs.contains(n)) {
                     n.addAttribute("x", String.valueOf(newX));
                 } else {
@@ -230,6 +239,16 @@ public class R13Service {
             }
         }
         return doc;
+    }
+
+    // Grows the page when the workbook columns need more than its width.
+    private void widenPage(Document doc, int tableWidth) {
+        Element root = doc.getRootElement();
+        int columnWidth = Integer.parseInt(root.attributeValue("columnWidth"));
+        if (tableWidth <= columnWidth) return;
+        int margins = Integer.parseInt(root.attributeValue("leftMargin")) + Integer.parseInt(root.attributeValue("rightMargin"));
+        root.addAttribute("columnWidth", String.valueOf(tableWidth));
+        root.addAttribute("pageWidth", String.valueOf(tableWidth + margins));
     }
 
     private List<Element> findReportElements(Document doc, String section, String elementKind, String key) {
