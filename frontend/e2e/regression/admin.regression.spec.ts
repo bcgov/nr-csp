@@ -211,7 +211,7 @@ test.describe('TEST IDIR admin regression', () => {
     await openFromMenu(page, menuPage('Submission History'));
     // Manual submissions have no detail page. The largest page, 50 rows, makes an uploaded one all but certain.
     const listed = waitForApi(page, 'GET', /^\/api\/submission-history$/);
-    await page.getByLabel('Items per page:').selectOption('50');
+    await page.getByLabel('Submissions per page:').selectOption('50');
     expect((await listed).status()).toBe(200);
 
     const firstSubmission = resultRows(page, 'Submission Date').locator('a[href^="/submission-history/"]').first();
