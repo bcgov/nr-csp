@@ -83,11 +83,12 @@ export function SubmissionHistoryPage() {
     sort: sortParam,
   };
 
-  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } =
+  const { data, isSuccess, isFetching, isPlaceholderData, isError, error, refetch } =
     useSubmissionHistoryListQuery(queryParams);
 
-  // A failed lookup shows its error and Retry in place of the table, so "No submissions found" only
-  // follows a successful empty reply. While a retry runs, the table shows it loading.
+  // A failed lookup shows its error and Retry in place of the table. Until a reply succeeds the table
+  // shows loading, also while a request waits offline, so "No submissions found" follows only a
+  // successful empty reply.
   const showLoadFailure = isError && !isFetching;
   const apiErrorMessage = (error as { response?: { data?: { message?: string } } } | null)?.response?.data?.message;
 
@@ -181,7 +182,7 @@ export function SubmissionHistoryPage() {
               renderExpandedContent={(row) => (
                 <InvoiceCommentsPanel submissionId={row.cspSubmissionId} enabled={expandedRowIds.has(row.id)} />
               )}
-              isLoading={isLoading || isError}
+              isLoading={!isSuccess}
               isFetching={isPlaceholderData}
               page={currentPage}
               pageSize={pageSize}

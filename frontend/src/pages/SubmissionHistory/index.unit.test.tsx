@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -40,6 +40,7 @@ const sampleRow = {
 function setListData(content: unknown[]) {
   mockListQuery.mockReturnValue({
     data: { content, totalElements: content.length },
+    isSuccess: true,
     isLoading: false,
     isError: false,
     error: null,
@@ -120,6 +121,7 @@ describe('SubmissionHistoryPage', () => {
       const refetch = vi.fn();
       mockListQuery.mockReturnValue({
         data: undefined,
+        isSuccess: false,
         isLoading: false,
         isFetching: over.isFetching ?? false,
         isPlaceholderData: false,
@@ -156,11 +158,19 @@ describe('SubmissionHistoryPage', () => {
       expect(screen.queryByText(/no submissions found/i)).not.toBeInTheDocument();
     });
 
-    it('repeats only the list GET on Retry, and shows the rows once it succeeds', async () => {
+    // Runs the page on the real list query, so its requests reach the mocked API client.
+    const useRealListQuery = async () => {
       const actual = await vi.importActual<typeof import('@/services/submissionHistory.service')>(
         '@/services/submissionHistory.service',
       );
       mockListQuery.mockImplementation(actual.useSubmissionHistoryListQuery);
+    };
+    const showsLoading = () => document.querySelector('.cds--data-table.cds--skeleton') !== null;
+
+    afterEach(() => onlineManager.setOnline(true));
+
+    it('repeats only the list GET on Retry, and shows the rows once it succeeds', async () => {
+      await useRealListQuery();
       vi.mocked(apiClient.get)
         .mockRejectedValueOnce({ response: { status: 503 } })
         .mockResolvedValueOnce({ data: { content: [sampleRow], totalElements: 1 } });
@@ -176,6 +186,42 @@ describe('SubmissionHistoryPage', () => {
         '/submission-history',
       ]);
       expect(apiClient.post).not.toHaveBeenCalled();
+    });
+
+    // Offline, the query waits for the network instead of failing, so nothing has loaded yet.
+    it('shows loading, not the empty state, while a first load waits offline', async () => {
+      await useRealListQuery();
+      vi.mocked(apiClient.get).mockResolvedValueOnce({ data: { content: [sampleRow], totalElements: 1 } });
+      onlineManager.setOnline(false);
+      renderPage();
+
+      expect(showsLoading()).toBe(true);
+      expect(screen.queryByText(/no submissions found/i)).not.toBeInTheDocument();
+      expect(apiClient.get).not.toHaveBeenCalled();
+
+      act(() => onlineManager.setOnline(true));
+      expect(await screen.findByText('CANFOR CORPORATION (00001234)')).toBeInTheDocument();
+    });
+
+    it('shows loading, not the empty state, while a Retry waits offline', async () => {
+      await useRealListQuery();
+      vi.mocked(apiClient.get)
+        .mockRejectedValueOnce({ response: { status: 503 } })
+        .mockResolvedValueOnce({ data: { content: [sampleRow], totalElements: 1 } });
+      renderPage();
+      const retry = await screen.findByRole('button', { name: 'Retry' });
+
+      onlineManager.setOnline(false);
+      fireEvent.click(retry);
+
+      await waitFor(() => expect(showsLoading()).toBe(true));
+      expect(screen.queryByText(/no submissions found/i)).not.toBeInTheDocument();
+      expect(screen.queryByText('Failed to load submissions.')).not.toBeInTheDocument();
+      expect(apiClient.get).toHaveBeenCalledTimes(1);
+
+      act(() => onlineManager.setOnline(true));
+      expect(await screen.findByText('CANFOR CORPORATION (00001234)')).toBeInTheDocument();
+      expect(apiClient.get).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -254,6 +300,7 @@ describe('SubmissionHistoryPage', () => {
         ],
         totalElements: 60,
       },
+      isSuccess: true,
       isLoading: false,
       isError: false,
       error: null,
