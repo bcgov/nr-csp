@@ -1,5 +1,6 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -186,6 +187,33 @@ describe('SubmissionHistoryPage', () => {
         '/submission-history',
       ]);
       expect(apiClient.post).not.toHaveBeenCalled();
+    });
+
+    it('puts focus back on Retry when a retry fails, but not on a first failure', async () => {
+      await useRealListQuery();
+      let failRetry = () => {};
+      vi.mocked(apiClient.get)
+        .mockRejectedValueOnce({ response: { status: 503 } })
+        .mockImplementationOnce(
+          () =>
+            new Promise((_resolve, reject) => {
+              failRetry = () => reject({ response: { status: 503 } });
+            }),
+        );
+      renderPage();
+
+      const firstRetry = await screen.findByRole('button', { name: 'Retry' });
+      expect(firstRetry).not.toHaveFocus();
+
+      firstRetry.focus();
+      await userEvent.keyboard('{Enter}');
+      // The table shows loading in place of the notice, so the focused button is gone.
+      await waitFor(() => expect(showsLoading()).toBe(true));
+      expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+
+      act(() => failRetry());
+      const nextRetry = await screen.findByRole('button', { name: 'Retry' });
+      await waitFor(() => expect(nextRetry).toHaveFocus());
     });
 
     // Offline, the query waits for the network instead of failing, so nothing has loaded yet.

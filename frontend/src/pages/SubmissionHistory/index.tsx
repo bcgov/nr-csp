@@ -1,5 +1,6 @@
 import { View, Chat } from '@carbon/icons-react';
 import { ActionableNotification, Grid, Column, IconButton, Link } from '@carbon/react';
+import { useEffect, useRef } from 'react';
 import { Link as RouterLink, useLinkClickHandler } from 'react-router';
 
 import PageTitle from '@/components/core/PageTitle';
@@ -83,7 +84,7 @@ export function SubmissionHistoryPage() {
     sort: sortParam,
   };
 
-  const { data, isSuccess, isFetching, isPlaceholderData, isError, error, refetch } =
+  const { data, isSuccess, isFetching, isPaused, isPlaceholderData, isError, error, refetch } =
     useSubmissionHistoryListQuery(queryParams);
 
   // A failed lookup shows its error and Retry in place of the table. Until a reply succeeds the table
@@ -91,6 +92,18 @@ export function SubmissionHistoryPage() {
   // successful empty reply.
   const showLoadFailure = isError && !isFetching;
   const apiErrorMessage = (error as { response?: { data?: { message?: string } } } | null)?.response?.data?.message;
+
+  // Retry hides its own button while the request runs. If that retry fails, focus goes back to Retry so a
+  // keyboard user keeps their place; a failure nobody asked to retry leaves focus where it is.
+  const retryRequestedRef = useRef(false);
+  const loadFailureRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (isFetching || isPaused) return;
+    if (showLoadFailure && retryRequestedRef.current) {
+      loadFailureRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    }
+    retryRequestedRef.current = false;
+  }, [isFetching, isPaused, showLoadFailure]);
 
   const rows: SubmissionRow[] = (data?.content ?? []).map((r, index) => toSubmissionRow(r, index));
   const totalElements = data?.totalElements ?? 0;
@@ -154,18 +167,23 @@ export function SubmissionHistoryPage() {
 
         {showLoadFailure ? (
           <Column lg={16} md={8} sm={4} className="submission-history-page__error-col">
-            <ActionableNotification
-              inline
-              kind="error"
-              lowContrast
-              hideCloseButton
-              hasFocus={false}
-              role="alert"
-              title="Failed to load submissions."
-              subtitle={sanitizeNotificationText(apiErrorMessage ?? 'Please try again.')}
-              actionButtonLabel="Retry"
-              onActionButtonClick={() => void refetch()}
-            />
+            <div ref={loadFailureRef}>
+              <ActionableNotification
+                inline
+                kind="error"
+                lowContrast
+                hideCloseButton
+                hasFocus={false}
+                role="alert"
+                title="Failed to load submissions."
+                subtitle={sanitizeNotificationText(apiErrorMessage ?? 'Please try again.')}
+                actionButtonLabel="Retry"
+                onActionButtonClick={() => {
+                  retryRequestedRef.current = true;
+                  void refetch();
+                }}
+              />
+            </div>
           </Column>
         ) : (
           <Column lg={16} md={8} sm={4} className="submission-history-page__table-col">

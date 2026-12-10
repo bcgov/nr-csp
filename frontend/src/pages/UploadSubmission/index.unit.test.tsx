@@ -1,5 +1,6 @@
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { lazy, Suspense, type ComponentType } from 'react';
+import { createBrowserRouter, createMemoryRouter, Route, RouterProvider, Routes } from 'react-router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { isSafeToReload } from '@/config/releaseUpdate';
@@ -1062,6 +1063,54 @@ describe('UploadSubmissionPage', () => {
 
     await waitFor(() => expect(mockSubmit).toHaveBeenCalledTimes(1));
     expect(mockSubmit).toHaveBeenCalledWith(expect.any(File), expect.objectContaining({ telephone: '5551234567' }));
+  });
+
+  // The unload guard is off once the save lands, so a refresh before the receipt has loaded must open the receipt.
+  it('moves the URL to the receipt before its page has loaded, so a refresh opens the receipt', async () => {
+    mockParse.mockResolvedValue(makeParse());
+    mockValidate.mockResolvedValue(makeValidation());
+    mockSubmit.mockResolvedValue(makeSubmit({ valid: true, submissionNumber: 9001 }));
+    let loadReceipt = () => {};
+    const ReceiptPage = lazy(
+      () =>
+        new Promise<{ default: ComponentType }>((resolve) => {
+          loadReceipt = () => resolve({ default: () => <p>Receipt page</p> });
+        }),
+    );
+    window.history.replaceState(null, '', UPLOAD_PATH);
+    // As in App: a browser router with one catch-all route, lazy pages under Suspense and no loaders.
+    const router = createBrowserRouter([
+      {
+        path: '*',
+        element: (
+          <Suspense fallback={<p>Loading page</p>}>
+            <Routes>
+              <Route path={UPLOAD_PATH} element={<UploadSubmissionPage />} />
+              <Route path="/submission-history/:submissionNumber" element={<ReceiptPage />} />
+            </Routes>
+          </Suspense>
+        ),
+      },
+    ]);
+    try {
+      const { container } = render(
+        <PageTitleProvider>
+          <RouterProvider router={router} />
+        </PageTitleProvider>,
+      );
+      selectFile(container);
+      await screen.findByText('sub.xml was uploaded with no issues found.');
+      fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+
+      await waitFor(() => expect(window.location.pathname).toBe('/submission-history/9001'));
+      expect(screen.queryByText('Receipt page')).not.toBeInTheDocument();
+
+      act(() => loadReceipt());
+      expect(await screen.findByText('Receipt page')).toBeInTheDocument();
+    } finally {
+      router.dispose();
+      window.history.replaceState(null, '', '/');
+    }
   });
 
   it('still leaves the form when a saved submission comes back without a submission number', async () => {
