@@ -64,13 +64,9 @@
   }
 
   &__error-col {
+    margin-top: $spacing-05;
     padding-left: $spacing-07;
     padding-right: $spacing-07;
-  }
-
-  &__error {
-    @include type.type-style('body-01');
-    color: var(--cds-text-error, #da1e28);
   }
 
   &__table-col {

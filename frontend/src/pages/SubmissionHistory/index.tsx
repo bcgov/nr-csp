@@ -1,5 +1,5 @@
 import { View, Chat } from '@carbon/icons-react';
-import { Grid, Column, IconButton, Link } from '@carbon/react';
+import { ActionableNotification, Grid, Column, IconButton, Link } from '@carbon/react';
 import { Link as RouterLink, useLinkClickHandler } from 'react-router';
 
 import PageTitle from '@/components/core/PageTitle';
@@ -13,6 +13,7 @@ import {
   useSubmissionHistoryListQuery,
 } from '@/services/submissionHistory.service';
 import { formatShortDate } from '@/utils/format';
+import { sanitizeNotificationText } from '@/utils/notificationMessages';
 
 import InvoiceCommentsPanel from './InvoiceCommentsPanel';
 import './index.scss';
@@ -82,13 +83,13 @@ export function SubmissionHistoryPage() {
     sort: sortParam,
   };
 
-  const { data, isLoading, isPlaceholderData, isError, error } = useSubmissionHistoryListQuery(queryParams);
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } =
+    useSubmissionHistoryListQuery(queryParams);
 
-  const apiErrorMessage = (() => {
-    if (!isError) return null;
-    const axiosError = error as { response?: { data?: { message?: string } } };
-    return axiosError?.response?.data?.message ?? 'Failed to load submissions. Please try again.';
-  })();
+  // A failed lookup shows its error and Retry in place of the table, so "No submissions found" only
+  // follows a successful empty reply. While a retry runs, the table shows it loading.
+  const showLoadFailure = isError && !isFetching;
+  const apiErrorMessage = (error as { response?: { data?: { message?: string } } } | null)?.response?.data?.message;
 
   const rows: SubmissionRow[] = (data?.content ?? []).map((r, index) => toSubmissionRow(r, index));
   const totalElements = data?.totalElements ?? 0;
@@ -150,46 +151,57 @@ export function SubmissionHistoryPage() {
           breadCrumbs={[{ name: 'Submission history', path: ROUTES.SUBMISSION_HISTORY }]}
         />
 
-        {isError && (
+        {showLoadFailure ? (
           <Column lg={16} md={8} sm={4} className="submission-history-page__error-col">
-            <p className="submission-history-page__error">{apiErrorMessage}</p>
+            <ActionableNotification
+              inline
+              kind="error"
+              lowContrast
+              hideCloseButton
+              hasFocus={false}
+              role="alert"
+              title="Failed to load submissions."
+              subtitle={sanitizeNotificationText(apiErrorMessage ?? 'Please try again.')}
+              actionButtonLabel="Retry"
+              onActionButtonClick={() => void refetch()}
+            />
+          </Column>
+        ) : (
+          <Column lg={16} md={8} sm={4} className="submission-history-page__table-col">
+            <ResultsTable
+              rows={rows}
+              columns={columns}
+              isSortable
+              serverSide
+              initialSort={sortParam}
+              hasSearched
+              expandable
+              expandedRowIds={expandedRowIds}
+              onExpandedRowIdsChange={setExpandedRowIds}
+              renderExpandedContent={(row) => (
+                <InvoiceCommentsPanel submissionId={row.cspSubmissionId} enabled={expandedRowIds.has(row.id)} />
+              )}
+              isLoading={isLoading || isError}
+              isFetching={isPlaceholderData}
+              page={currentPage}
+              pageSize={pageSize}
+              totalItems={totalElements}
+              pageSizes={[10, 20, 30, 40, 50]}
+              paginationItemsPerPageText="Submissions per page:"
+              paginationItemRangeText={(min, max, total) => `${min} – ${max} of ${total} submissions`}
+              onSortChange={(sortKey, sortDir) => {
+                setSortParam(sortKey && sortDir !== 'NONE' ? `${sortKey},${sortDir.toLowerCase()}` : undefined);
+                setCurrentPage(1);
+              }}
+              onPaginationChange={({ page, pageSize: newPageSize }) => {
+                setCurrentPage(page);
+                setPageSize(newPageSize);
+              }}
+              emptyTitle="No submissions found"
+              emptyDescription="You have no previous CSP submissions yet."
+            />
           </Column>
         )}
-
-        <Column lg={16} md={8} sm={4} className="submission-history-page__table-col">
-          <ResultsTable
-            rows={rows}
-            columns={columns}
-            isSortable
-            serverSide
-            initialSort={sortParam}
-            hasSearched
-            expandable
-            expandedRowIds={expandedRowIds}
-            onExpandedRowIdsChange={setExpandedRowIds}
-            renderExpandedContent={(row) => (
-              <InvoiceCommentsPanel submissionId={row.cspSubmissionId} enabled={expandedRowIds.has(row.id)} />
-            )}
-            isLoading={isLoading}
-            isFetching={isPlaceholderData}
-            page={currentPage}
-            pageSize={pageSize}
-            totalItems={totalElements}
-            pageSizes={[10, 20, 30, 40, 50]}
-            paginationItemsPerPageText="Submissions per page:"
-            paginationItemRangeText={(min, max, total) => `${min} – ${max} of ${total} submissions`}
-            onSortChange={(sortKey, sortDir) => {
-              setSortParam(sortKey && sortDir !== 'NONE' ? `${sortKey},${sortDir.toLowerCase()}` : undefined);
-              setCurrentPage(1);
-            }}
-            onPaginationChange={({ page, pageSize: newPageSize }) => {
-              setCurrentPage(page);
-              setPageSize(newPageSize);
-            }}
-            emptyTitle="No submissions found"
-            emptyDescription="You have no previous CSP submissions yet."
-          />
-        </Column>
       </Grid>
     </div>
   );

@@ -1,19 +1,26 @@
 # 7. Submissions <!-- roles: admin, approver, viewer -->
 
+<!-- roles: admin, approver -->
 Industry users send their invoices as XML files from **Submissions › Upload
 Submission**. Staff can upload a file the same way, for any client, for
 example one that arrived by email. **Submission History** lists every
 submission.
+<!-- /roles -->
+<!-- roles: viewer -->
+Industry users send their invoices as XML files. **Submission History** lists
+every submission. Your role can follow submissions but can't upload a file.
+<!-- /roles -->
 
 ## Screens
 
 | Menu item | Use it to |
 |---|---|
-| **Submissions › Upload Submission** | Upload an XML file of invoices for a client, check it and submit it. |
+| **Submissions › Upload Submission** | Upload an XML file of invoices for a client, check it and submit it. | <!-- roles: admin, approver -->
 | **Submissions › Submission History** | See every submission, its status and the staff comments on its invoices. |
 
 ## Common tasks
 
+<!-- roles: admin, approver -->
 ### Upload a file for a client
 
 1. **Submissions › Upload Submission**.
@@ -47,6 +54,14 @@ off. Select **Open Submission History** and look for the submission before
 you upload the file again. If CSP refuses the submission instead, it shows
 the reason and nothing is saved.
 
+While a file is chosen, leaving **Upload Submission** asks **Discard
+changes?** Select **Keep editing** to stay with the file and your changes,
+or **Discard changes** to leave without submitting. Refreshing or closing the
+tab asks too. If you open another page while CSP shows **Submitting…**, CSP
+finishes the save first and then opens it; if the file isn't saved, you stay
+to see why.
+<!-- /roles -->
+
 ### Follow a submission
 
 1. **Submissions › Submission History**. The newest submission is at the top.
@@ -57,6 +72,10 @@ the reason and nothing is saved.
 
 A manual submission has no link: find its invoice with
 [Search](02-search.md).
+
+If the list can't be loaded, CSP shows **Failed to load submissions.** and
+the reason. Select **Retry** to load it again. **No submissions found**
+appears only when there are no submissions.
 
 <!-- roles: admin, approver -->
 ### Review the invoices of a new upload

@@ -14,7 +14,8 @@ screen.
 | **Invoice** | Opens a blank invoice, which you can't save. Open invoices from **Search** instead. | <!-- roles: viewer -->
 | **Table maintenance** | The flat price conversion and sort code tables. See [Table maintenance](05-table-maintenance.md). | <!-- roles: admin, approver, viewer -->
 | **Reports** | Run reports R06 to R13. See [Reports](06-reports.md). | <!-- roles: admin, approver, viewer -->
-| **Submissions** | Upload an XML file and see Submission History. See [Submissions](07-submissions.md). | <!-- roles: admin, approver, viewer -->
+| **Submissions** | Upload an XML file and see Submission History. See [Submissions](07-submissions.md). | <!-- roles: admin, approver -->
+| **Submissions** | See Submission History. See [Submissions](07-submissions.md). | <!-- roles: viewer -->
 
 ## Common tasks
 

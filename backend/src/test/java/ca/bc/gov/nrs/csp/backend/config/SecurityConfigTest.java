@@ -18,6 +18,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestPropertySource;
@@ -33,6 +34,7 @@ import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -218,9 +220,18 @@ class SecurityConfigTest {
     }
 
     @Test
+    void adminAndApprover_stillReachUploadAndHistory() throws Exception {
+        for (String role : new String[] {Roles.ADMIN, Roles.APPROVE}) {
+            var staff = user("u").authorities(new SimpleGrantedAuthority(role));
+            for (String path : SUBMITTER_POSTS) mockMvc.perform(post(path).with(staff)).andExpect(status().isOk());
+            for (String path : SUBMITTER_GETS) mockMvc.perform(get(path).with(staff)).andExpect(status().isOk());
+        }
+    }
+
+    @Test
     @WithMockUser(authorities = "VIEW")
-    void staff_stillReachUploadAndHistory() throws Exception {
-        for (String path : SUBMITTER_POSTS) mockMvc.perform(post(path)).andExpect(status().isOk());
+    void viewer_readsHistoryButCannotUpload() throws Exception {
+        for (String path : SUBMITTER_POSTS) mockMvc.perform(post(path)).andExpect(status().isForbidden());
         for (String path : SUBMITTER_GETS) mockMvc.perform(get(path)).andExpect(status().isOk());
     }
 

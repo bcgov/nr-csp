@@ -3,6 +3,7 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
+import { apiClient } from '@/config/api/request';
 import { MockAuthProvider } from '@/context/auth/MockAuthProvider';
 import PageTitleProvider from '@/context/pageTitle/PageTitleProvider';
 import { ViewSubmissionPage } from '@/pages/ViewSubmission';
@@ -17,6 +18,9 @@ vi.mock('@/services/submissionHistory.service', () => ({
   useSubmissionHistoryListQuery: vi.fn(),
   useSubmissionInvoiceCommentsQuery: vi.fn(),
 }));
+
+// Only the test that runs the real list query reaches the API.
+vi.mock('@/config/api/request', () => ({ apiClient: { get: vi.fn(), post: vi.fn() } }));
 
 const mockListQuery = vi.mocked(useSubmissionHistoryListQuery);
 const mockCommentsQuery = vi.mocked(useSubmissionInvoiceCommentsQuery);
@@ -109,6 +113,70 @@ describe('SubmissionHistoryPage', () => {
     setListData([]);
     renderPage();
     expect(screen.getByText(/no submissions found/i)).toBeInTheDocument();
+  });
+
+  describe('a failed lookup', () => {
+    const setListFailure = (over: { isFetching?: boolean; message?: string } = {}) => {
+      const refetch = vi.fn();
+      mockListQuery.mockReturnValue({
+        data: undefined,
+        isLoading: false,
+        isFetching: over.isFetching ?? false,
+        isPlaceholderData: false,
+        isError: true,
+        error: { response: { status: 503, data: over.message ? { message: over.message } : undefined } },
+        refetch,
+      } as unknown as ReturnType<typeof useSubmissionHistoryListQuery>);
+      return refetch;
+    };
+
+    it('shows the error and Retry, not the empty state', () => {
+      const refetch = setListFailure();
+      renderPage();
+
+      expect(screen.getByText('Failed to load submissions.')).toBeInTheDocument();
+      expect(screen.getByText('Please try again.')).toBeInTheDocument();
+      expect(screen.queryByText(/no submissions found/i)).not.toBeInTheDocument();
+      expect(screen.queryByText('You have no previous CSP submissions yet.')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows the server's message", () => {
+      setListFailure({ message: 'The service is busy.' });
+      renderPage();
+      expect(screen.getByText('The service is busy.')).toBeInTheDocument();
+    });
+
+    it('shows the table loading, with no empty state, while a retry runs', () => {
+      setListFailure({ isFetching: true });
+      renderPage();
+      expect(screen.queryByText('Failed to load submissions.')).not.toBeInTheDocument();
+      expect(screen.queryByText(/no submissions found/i)).not.toBeInTheDocument();
+    });
+
+    it('repeats only the list GET on Retry, and shows the rows once it succeeds', async () => {
+      const actual = await vi.importActual<typeof import('@/services/submissionHistory.service')>(
+        '@/services/submissionHistory.service',
+      );
+      mockListQuery.mockImplementation(actual.useSubmissionHistoryListQuery);
+      vi.mocked(apiClient.get)
+        .mockRejectedValueOnce({ response: { status: 503 } })
+        .mockResolvedValueOnce({ data: { content: [sampleRow], totalElements: 1 } });
+      renderPage();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+
+      expect(await screen.findByText('CANFOR CORPORATION (00001234)')).toBeInTheDocument();
+      expect(screen.queryByText('Failed to load submissions.')).not.toBeInTheDocument();
+      expect(apiClient.get).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(apiClient.get).mock.calls.map(([url]) => url)).toEqual([
+        '/submission-history',
+        '/submission-history',
+      ]);
+      expect(apiClient.post).not.toHaveBeenCalled();
+    });
   });
 
   it('renders the invoice count link and comment badge', () => {

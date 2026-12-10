@@ -339,7 +339,8 @@ public final class PermissionConstants {
 
     /**
      * VIEW is read-only: same as APPROVE except no invoice write actions
-     * (no Approve/Reject/Save/Submit/Cancel/Delete/Duplicate/New Line Item/Unapprove/Update Group).
+     * (no Approve/Reject/Save/Submit/Cancel/Delete/Duplicate/New Line Item/Unapprove/Update Group)
+     * and no XML upload, which legacy granted through an ESF role, never a CSP one.
      * - prodSortCode/Print and prodMPSConv/Print (Print is ADMIN-only for these two pages; PDF is available)
      */
     public static final Set<String> VIEW_ACTIONS = Set.of(
@@ -372,7 +373,7 @@ public final class PermissionConstants {
             R14, R14_BACK, R14_CSV, R14_GENERATE_REPORT, R14_PDF, R14_XLS, R14_REPORT,
             REPORTS,
             SEARCH, SEARCH_BACK, SEARCH_CLEAR, SEARCH_DETAILS, SEARCH_SEARCH,
-            SUBMISSION_UPLOAD, SUBMISSION_HISTORY
+            SUBMISSION_HISTORY
     );
 
     /** IDIR staff who enter industry invoices received outside ESF. */
