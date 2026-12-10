@@ -1344,7 +1344,7 @@ export function InvoicePage() {
     );
   });
 
-  // Prints the stored invoice by its number and id, so an invoice sharing its number isn't included.
+  // Prints the stored invoice by its id, so an invoice sharing its number isn't included.
   const handlePrint = useStableCallback((format: InvoicePrintFormat) => {
     if (invoiceId === undefined) return;
     setActionResult(null);

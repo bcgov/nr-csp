@@ -216,7 +216,7 @@ class SecurityConfigTest {
     @ParameterizedTest
     @ValueSource(strings = {Roles.ADMIN, Roles.APPROVE, Roles.ENTRY, Roles.VIEW})
     void everyStaffRoleCanPrintAnInvoiceItCanOpen(String role) throws Exception {
-        given(r06Service.printInvoice(anyLong(), any(), any())).willReturn(new ReportResult(new byte[]{1}, "R06.pdf"));
+        given(r06Service.printInvoice(anyLong(), any())).willReturn(new ReportResult(new byte[]{1}, "R06.pdf"));
 
         mockMvc.perform(get("/api/invoices/1/print?reportFormat=PDF")
                         .with(user("staff").authorities(new SimpleGrantedAuthority(role))))

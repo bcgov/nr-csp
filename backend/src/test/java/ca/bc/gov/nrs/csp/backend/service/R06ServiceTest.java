@@ -124,6 +124,16 @@ class R06ServiceTest {
         }
 
         @Test
+        void shouldAccept_whenInvoiceIdProvidedWithoutDates() {
+            R06ReportRequest r = new R06ReportRequest();
+            r.setReportFormat(ReportFormat.PDF);
+            r.setCoastalLogSaleId(2007370L);
+
+            assertThatThrownBy(() -> service.generateReport(r))
+                    .isNotInstanceOf(ValidationException.class);
+        }
+
+        @Test
         void shouldThrow_whenSellerClientNumberNotFound() {
             R06ReportRequest r = baseRequest();
             r.setSellerClientNumber("9999");
@@ -279,17 +289,17 @@ class R06ServiceTest {
     class PrintInvoice {
 
         @Test
-        void shouldRunR06ForTheInvoiceNumberAndId_withoutDates() {
+        void shouldRunR06ForTheInvoiceIdAlone_withoutDates() {
             R06Service spied = spy(service);
             ReportResult printed = new ReportResult(new byte[]{1}, "R06.pdf");
             doReturn(printed).when(spied).generateReport(any());
 
-            assertThat(spied.printInvoice(2007370L, "TP261210A01", ReportFormat.CSV)).isSameAs(printed);
+            assertThat(spied.printInvoice(2007370L, ReportFormat.CSV)).isSameAs(printed);
 
             ArgumentCaptor<R06ReportRequest> request = ArgumentCaptor.forClass(R06ReportRequest.class);
             verify(spied).generateReport(request.capture());
-            assertThat(request.getValue().getInvoiceNumbers()).isEqualTo("TP261210A01");
             assertThat(request.getValue().getCoastalLogSaleId()).isEqualTo(2007370L);
+            assertThat(request.getValue().getInvoiceNumbers()).isNull();
             assertThat(request.getValue().getReportFormat()).isEqualTo(ReportFormat.CSV);
             assertThat(request.getValue().getDateFrom()).isNull();
             assertThat(request.getValue().getDateTo()).isNull();
@@ -297,7 +307,7 @@ class R06ServiceTest {
 
         @Test
         void shouldPassValidation_withNoDates() {
-            assertThatThrownBy(() -> service.printInvoice(2007370L, "TP261210A01", ReportFormat.PDF))
+            assertThatThrownBy(() -> service.printInvoice(2007370L, ReportFormat.PDF))
                     .isNotInstanceOf(ValidationException.class);
         }
     }

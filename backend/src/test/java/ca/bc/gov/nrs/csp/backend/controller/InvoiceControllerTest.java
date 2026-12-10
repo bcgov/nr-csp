@@ -511,9 +511,8 @@ class InvoiceControllerTest {
     // ---------------------------------------------------------------
 
     @Test
-    void print_pdf_runsR06ForTheInvoiceNumberAndId() throws Exception {
-        given(invoiceService.getInvoiceNumber(2007370L)).willReturn("TP261210A01");
-        given(r06Service.printInvoice(2007370L, "TP261210A01", ReportFormat.PDF))
+    void print_pdf_runsR06ForTheInvoiceId() throws Exception {
+        given(r06Service.printInvoice(2007370L, ReportFormat.PDF))
                 .willReturn(new ReportResult(new byte[]{1, 2, 3}, "R06_20261210.pdf"));
 
         mockMvc.perform(get("/api/invoices/2007370/print").param("reportFormat", "PDF"))
@@ -525,8 +524,7 @@ class InvoiceControllerTest {
 
     @Test
     void print_csv_returnsCsv() throws Exception {
-        given(invoiceService.getInvoiceNumber(2007370L)).willReturn("TP261210A01");
-        given(r06Service.printInvoice(2007370L, "TP261210A01", ReportFormat.CSV))
+        given(r06Service.printInvoice(2007370L, ReportFormat.CSV))
                 .willReturn(new ReportResult("Invoice\nTP261210A01\n".getBytes(), "R06_20261210.csv"));
 
         mockMvc.perform(get("/api/invoices/2007370/print").param("reportFormat", "CSV"))
@@ -536,13 +534,14 @@ class InvoiceControllerTest {
     }
 
     @Test
-    void print_unknownInvoice_returns404WithoutRunningTheReport() throws Exception {
-        given(invoiceService.getInvoiceNumber(99L)).willThrow(new ResourceNotFoundException("Invoice 99 was not found."));
+    void print_unknownInvoice_returns404() throws Exception {
+        given(r06Service.printInvoice(99L, ReportFormat.PDF))
+                .willThrow(new ResourceNotFoundException("The R06 report returned no data for the given parameters."));
 
         mockMvc.perform(get("/api/invoices/99/print").param("reportFormat", "PDF"))
                 .andExpect(status().isNotFound());
 
-        verifyNoInteractions(r06Service);
+        verifyNoInteractions(invoiceService);
     }
 
     @Test

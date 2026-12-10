@@ -47,7 +47,7 @@ public class InvoiceController implements InvoiceApi {
     @PreAuthorize("@permissionService.hasPermission(authentication, 'invoiceDetails/Prints')")
     public ResponseEntity<Resource> print(Long id, ReportFormat reportFormat) {
         log.info("GET /api/invoices/{}/print reportFormat={}", id, reportFormat);
-        ReportResult result = r06Service.printInvoice(id, invoiceService.getInvoiceNumber(id), reportFormat);
+        ReportResult result = r06Service.printInvoice(id, reportFormat);
         return fileResponse(result, printMediaType(reportFormat));
     }
 

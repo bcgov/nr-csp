@@ -58,11 +58,10 @@ public class R06Service {
         this.clock = clock;
     }
 
-    // Legacy's invoice page ran R06 with the invoice's number and ID, so invoices sharing a number print apart.
-    public ReportResult printInvoice(long invoiceId, String invoiceNumber, ReportFormat format) {
+    // Legacy also passed the invoice number, but the procedure ANDs the ID, so the number only adds a rename race.
+    public ReportResult printInvoice(long invoiceId, ReportFormat format) {
         R06ReportRequest request = new R06ReportRequest();
         request.setReportFormat(format);
-        request.setInvoiceNumbers(invoiceNumber);
         request.setCoastalLogSaleId(invoiceId);
         return generateReport(request);
     }
