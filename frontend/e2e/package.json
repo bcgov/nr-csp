@@ -18,6 +18,7 @@
     "report": "playwright show-report",
     "codegen": "playwright codegen http://localhost:3000",
     "test:deployed": "playwright test --project=deployed",
+    "test:regression": "playwright test --config=playwright.regression.config.ts",
     "manual:screenshots": "npm --prefix .. run build && playwright test --config=playwright.manual.config.ts",
     "manual:pdf": "node manual/build-manual-pdf.mjs",
     "manual:check": "node manual/build-manual-pdf.mjs --check"
