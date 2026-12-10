@@ -1,6 +1,7 @@
 package ca.bc.gov.nrs.csp.backend.service;
 
 import ca.bc.gov.nrs.csp.backend.controller.dto.report.R06ReportRequest;
+import ca.bc.gov.nrs.csp.backend.controller.dto.report.ReportFormat;
 import ca.bc.gov.nrs.csp.backend.exception.ReportGenerationException;
 import ca.bc.gov.nrs.csp.backend.exception.ResourceNotFoundException;
 import ca.bc.gov.nrs.csp.backend.exception.ValidationException;
@@ -55,6 +56,15 @@ public class R06Service {
         this.renderer = renderer;
         this.searchService = searchService;
         this.clock = clock;
+    }
+
+    // Legacy's invoice page ran R06 with the invoice's number and ID, so invoices sharing a number print apart.
+    public ReportResult printInvoice(long invoiceId, String invoiceNumber, ReportFormat format) {
+        R06ReportRequest request = new R06ReportRequest();
+        request.setReportFormat(format);
+        request.setInvoiceNumbers(invoiceNumber);
+        request.setCoastalLogSaleId(invoiceId);
+        return generateReport(request);
     }
 
     public ReportResult generateReport(R06ReportRequest request) {
@@ -139,6 +149,7 @@ public class R06Service {
         if (r.getBuyerLocCode() != null)           p.put("BUYER_CLIENT_LOC_CODE", r.getBuyerLocCode());
         if (r.getSubmissionId() != null)           p.put("SUBMISSION_ID", r.getSubmissionId());
         if (r.getInvoiceNumbers() != null)         p.put("CLIENT_INVOICE_NO", r.getInvoiceNumbers().toUpperCase());
+        if (r.getCoastalLogSaleId() != null)       p.put("COASTAL_LOG_SALE_ID", r.getCoastalLogSaleId().toString());
         if (r.getMaturityCodes() != null)          p.put("LOG_SALE_TYPE_CODE_MATURITY", r.getMaturityCodes());
         if (r.getLogSaleEntryStatusCode() != null) p.put("LOG_SALE_ENTRY_STATUS_CODE", r.getLogSaleEntryStatusCode());
         if (r.getCspInvoiceTypeCode() != null)     p.put("CSP_INVOICE_TYPE_CODE", r.getCspInvoiceTypeCode());

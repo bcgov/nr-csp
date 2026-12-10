@@ -535,3 +535,23 @@ export const useExportInvoiceGroupSummaryMutation = () =>
     mutationFn: ({ format, request }: { format: 'csv' | 'pdf'; request: GroupSummaryExportRequest }) =>
       exportInvoiceGroupSummary(format, request),
   });
+
+// ----------------------------------------------------------------------------
+// Invoice print: the R06 invoice print out for this saved invoice only.
+// ----------------------------------------------------------------------------
+
+export type InvoicePrintFormat = 'PDF' | 'CSV';
+
+export const printInvoice = (id: number, format: InvoicePrintFormat): Promise<ExportResult> =>
+  apiClient
+    .get<Blob>(`/invoices/${id}/print`, { params: { reportFormat: format }, responseType: 'blob' })
+    .then((response) => {
+      const disposition: string = response.headers['content-disposition'] ?? '';
+      const filename = parseContentDispositionFilename(disposition) ?? `R06.${format.toLowerCase()}`;
+      return { blob: response.data, filename };
+    });
+
+export const usePrintInvoiceMutation = () =>
+  useMutation({
+    mutationFn: ({ id, format }: { id: number; format: InvoicePrintFormat }) => printInvoice(id, format),
+  });

@@ -15,6 +15,7 @@ If you hold more than one, you can do everything each one allows.
 | Task | Admin | Approver | Data Entry | Viewer |
 |---|---|---|---|---|
 | Search invoices and open them | Yes | Yes | Yes | Yes |
+| Print an invoice you have open | Yes | Yes | Yes | Yes |
 | Inbox | Yes | Yes | No | Yes |
 | Enter, save and submit a manual invoice, and change its lines | Yes | Yes | Draft and Unapproved manual invoices | No |
 | Approve, reject, cancel or unapprove an invoice | Yes | Yes | No | No |

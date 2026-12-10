@@ -60,7 +60,10 @@ needed, as listed below, not all of them.
    status** or **Invoice type** if you need to.
 4. Leave **Output format** on **PDF** and select **Generate report**.
 
-Each invoice prints with its summary, its groups and its line items.
+Each invoice prints with its summary, its groups and its line items. An
+invoice number matches every invoice that has it. To print just the invoice
+you have open, use **Print this invoice** on it; see [Print an
+invoice](04-invoices.md#print-an-invoice).
 
 ### Reconcile a month or a period (R07)
 

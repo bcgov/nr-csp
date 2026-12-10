@@ -127,11 +127,23 @@
     }
   }
 
+  // Each action is at least as wide as its label; a row too narrow for them all wraps, in order.
   &__actions {
     display: flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     gap: $spacing-05;
     width: 100%;
+  }
+
+  // Print is a MenuButton, whose class lands on a wrapper around its trigger button.
+  &__action-menu {
+    flex: 1 1 0;
+    min-width: max-content;
+
+    .cds--menu-button__trigger {
+      width: 100%;
+      max-width: none;
+    }
   }
 
   // Inline loading spinner shown on the right of an action button (alongside
@@ -145,11 +157,16 @@
 
   &__action-btn {
     flex: 1 1 0 !important;
-    min-width: 0 !important;
+    min-width: max-content !important;
     max-width: none !important;
     justify-content: flex-start !important;
     padding-left: $spacing-05 !important;
     padding-right: $spacing-05 !important;
+
+    // Carbon places the icon absolutely, so a narrow button needs room for it or draws it over the label.
+    &:has(.cds--btn__icon) {
+      padding-right: $spacing-05 + $spacing-06 !important;
+    }
 
     &--submit {
       color: #005cb8 !important;

@@ -6,11 +6,15 @@ import ca.bc.gov.nrs.csp.backend.service.InvoiceService;
 import ca.bc.gov.nrs.csp.backend.service.JwtService;
 import ca.bc.gov.nrs.csp.backend.service.LookupService;
 import ca.bc.gov.nrs.csp.backend.service.PermissionService;
+import ca.bc.gov.nrs.csp.backend.service.R06Service;
 import ca.bc.gov.nrs.csp.backend.service.mapper.LookupMapper;
+import ca.bc.gov.nrs.csp.backend.service.model.ReportResult;
 import ca.bc.gov.nrs.csp.backend.util.constants.Roles;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration;
@@ -18,6 +22,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestPropertySource;
@@ -33,6 +38,10 @@ import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.BDDMockito.given;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -90,6 +99,9 @@ class SecurityConfigTest {
 
     @MockitoBean
     private InvoiceService invoiceService;
+
+    @MockitoBean
+    private R06Service r06Service;
 
     @MockitoBean
     private LookupService lookupService;
@@ -198,6 +210,23 @@ class SecurityConfigTest {
         mockMvc.perform(patch("/api/invoices/1/status?expectedVersion=v1")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"APP\"}"))
                 .andExpect(status().isForbidden());
+    }
+
+    // Legacy printed the open invoice for every role that could open it, Data Entry included.
+    @ParameterizedTest
+    @ValueSource(strings = {Roles.ADMIN, Roles.APPROVE, Roles.ENTRY, Roles.VIEW})
+    void everyStaffRoleCanPrintAnInvoiceItCanOpen(String role) throws Exception {
+        given(r06Service.printInvoice(anyLong(), any(), any())).willReturn(new ReportResult(new byte[]{1}, "R06.pdf"));
+
+        mockMvc.perform(get("/api/invoices/1/print?reportFormat=PDF")
+                        .with(user("staff").authorities(new SimpleGrantedAuthority(role))))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockUser(authorities = {"SUBMITTER", "FOREST_CLIENT-00000001"})
+    void submitterCannotPrintAnInvoice() throws Exception {
+        mockMvc.perform(get("/api/invoices/1/print?reportFormat=PDF")).andExpect(status().isForbidden());
     }
 
     @Test

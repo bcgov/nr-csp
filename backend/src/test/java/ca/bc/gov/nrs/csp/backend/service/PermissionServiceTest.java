@@ -135,6 +135,23 @@ class PermissionServiceTest {
         assertTrue(service.hasPermission(auth(Roles.VIEW), R13_CLEAR));
     }
 
+    // ── Invoice print ────────────────────────────────────────────────────────
+
+    @Test
+    void every_staff_role_can_print_an_invoice() {
+        for (String role : List.of(Roles.ADMIN, Roles.APPROVE, Roles.ENTRY, Roles.VIEW)) {
+            assertTrue(service.hasPermission(auth(role), INVOICE_DETAILS_PRINTS), role);
+        }
+        assertFalse(service.hasPermission(auth(Roles.SUBMITTER), INVOICE_DETAILS_PRINTS));
+    }
+
+    @Test
+    void entry_prints_invoices_without_reports() {
+        for (String action : List.of(REPORTS, R06, R06_GENERATE_REPORT, R06_PDF, R06_CSV, INVOICE_DETAILS_PDF, INVOICE_DETAILS_CSV)) {
+            assertFalse(service.hasPermission(auth(Roles.ENTRY), action), action);
+        }
+    }
+
     // ── SUBMITTER (Business BCeID industry) ──────────────────────────────────
 
     @Test

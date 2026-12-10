@@ -24,6 +24,9 @@ public class R06ReportRequest {
     @Digits(integer = 10, fraction = 0, message = "submissionId must be at most 10 digits")
     private Long submissionId;
     private String invoiceNumbers;
+
+    // Narrows the report to one saved invoice, as legacy's invoice print did.
+    private Long coastalLogSaleId;
     private String logSaleEntryStatusCode;
     private String cspInvoiceTypeCode;
     private String userId;
@@ -48,6 +51,8 @@ public class R06ReportRequest {
     public void setSubmissionId(Long submissionId) { this.submissionId = submissionId; }
     public String getInvoiceNumbers() { return invoiceNumbers; }
     public void setInvoiceNumbers(String invoiceNumbers) { this.invoiceNumbers = invoiceNumbers; }
+    public Long getCoastalLogSaleId() { return coastalLogSaleId; }
+    public void setCoastalLogSaleId(Long coastalLogSaleId) { this.coastalLogSaleId = coastalLogSaleId; }
     public String getLogSaleEntryStatusCode() { return logSaleEntryStatusCode; }
     public void setLogSaleEntryStatusCode(String logSaleEntryStatusCode) { this.logSaleEntryStatusCode = logSaleEntryStatusCode; }
     public String getCspInvoiceTypeCode() { return cspInvoiceTypeCode; }

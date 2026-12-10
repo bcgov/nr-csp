@@ -63,6 +63,7 @@ const h = vi.hoisted(() => {
       updateGroup: makeMutation(),
       deleteGroup: makeMutation(),
       exp: makeMutation(),
+      print: makeMutation(),
     },
   };
 });
@@ -146,6 +147,7 @@ vi.mock('@/services/invoice.service', () => ({
   useUpdateInvoiceLineItemGroupMutation: () => h.mutations.updateGroup,
   useDeleteInvoiceLineItemGroupMutation: () => h.mutations.deleteGroup,
   useExportInvoiceGroupSummaryMutation: () => h.mutations.exp,
+  usePrintInvoiceMutation: () => h.mutations.print,
   extractApiErrorMessage: () => 'An error occurred.',
   extractValidationErrors: () => [],
 }));
@@ -1299,6 +1301,100 @@ describe('InvoicePage — line items & export', () => {
     // rows (each row contributes its sort code, so >1 group means >2 matches).
     // A round-up-to-$0.10 key would merge both into a single 100.1 group.
     expect(screen.getAllByText('SORT01').length).toBeGreaterThan(2);
+  });
+});
+
+describe('InvoicePage — print this invoice', () => {
+  const printMenu = () => screen.getByRole('button', { name: 'Print this invoice' });
+  const choosePrint = async (format: string) => {
+    await userEvent.click(printMenu());
+    await userEvent.click(await screen.findByRole('menuitem', { name: format }));
+  };
+  const printSucceeds = (file: { blob: Blob; filename: string }) =>
+    h.mutations.print.mutate.mockImplementation((_vars: unknown, opts: { onSuccess: (r: unknown) => void }) => {
+      opts.onSuccess(file);
+    });
+
+  it('is the last action in the row, after Delete', async () => {
+    const { container } = await renderLoaded({ invStatus: 'APP' });
+    const labels = Array.from(container.querySelectorAll('.invoice-page__actions button')).map((b) => b.textContent);
+    expect(labels).toEqual([
+      'Save',
+      'Submit',
+      'Unapprove',
+      'Duplicate',
+      'Cancel',
+      'Reject',
+      'Delete',
+      'Print this invoice',
+    ]);
+  });
+
+  it.each(['DFT', 'PRO', 'APP', 'REJ', 'CAN', 'UNA'])(
+    'prints a saved %s invoice as a PDF in a new tab',
+    async (invStatus) => {
+      const file = { blob: new Blob(['%PDF']), filename: 'R06.pdf' };
+      printSucceeds(file);
+      await renderLoaded({ invStatus });
+      await choosePrint('PDF');
+      expect(h.mutations.print.mutate).toHaveBeenCalledWith({ id: 1, format: 'PDF' }, expect.anything());
+      expect(h.openOrDownloadPdf).toHaveBeenCalledWith(file);
+      expect(h.downloadBlob).not.toHaveBeenCalled();
+    },
+  );
+
+  it('downloads the CSV', async () => {
+    const blob = new Blob(['csv']);
+    printSucceeds({ blob, filename: 'R06.csv' });
+    await renderLoaded();
+    await choosePrint('CSV');
+    expect(h.mutations.print.mutate).toHaveBeenCalledWith({ id: 1, format: 'CSV' }, expect.anything());
+    expect(h.downloadBlob).toHaveBeenCalledWith(blob, 'R06.csv');
+    expect(h.openOrDownloadPdf).not.toHaveBeenCalled();
+  });
+
+  it('says so when the browser blocked the PDF tab and it downloaded instead', async () => {
+    h.openOrDownloadPdf.mockReturnValueOnce(false);
+    printSucceeds({ blob: new Blob(['%PDF']), filename: 'R06.pdf' });
+    await renderLoaded();
+    await choosePrint('PDF');
+    expect(await screen.findByText('PDF downloaded.')).toBeInTheDocument();
+  });
+
+  it('shows a failed print at the top of the page', async () => {
+    h.mutations.print.mutate.mockImplementation((_vars: unknown, opts: { onError: (e: unknown) => void }) => {
+      opts.onError(new Error('500'));
+    });
+    await renderLoaded();
+    await choosePrint('CSV');
+    expect(await screen.findByText('Failed to print the invoice as CSV.')).toBeInTheDocument();
+  });
+
+  it('is disabled on a new invoice', async () => {
+    renderPage();
+    expect(printMenu()).toBeDisabled();
+  });
+
+  it('is disabled while a print runs, reading Printing…', async () => {
+    h.mutations.print.isPending = true;
+    await renderLoaded();
+    expect(screen.getByRole('button', { name: 'Printing…' })).toBeDisabled();
+  });
+
+  it('is disabled without the print permission', async () => {
+    h.usePermission.mockImplementation((action: string) => action !== 'invoiceDetails/Prints');
+    await renderLoaded();
+    expect(printMenu()).toBeDisabled();
+  });
+
+  it('is open to Data Entry, who cannot export the table or open reports', async () => {
+    h.authUser!.privileges = ['ENTRY'];
+    h.usePermission.mockImplementation((action) => ROLE_PERMISSIONS.ENTRY.has(action));
+    await renderLoaded({ invStatus: 'APP', submissionNumber: 67890 });
+    expect(printMenu()).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Export table' })).not.toBeInTheDocument();
+    expect(ROLE_PERMISSIONS.ENTRY.has('reports')).toBe(false);
+    expect(ROLE_PERMISSIONS.ENTRY.has('r06')).toBe(false);
   });
 });
 

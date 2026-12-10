@@ -8,7 +8,9 @@ import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.InvoiceResponse;
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.LineItemGroupUpdateRequest;
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.LineItemRequest;
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.UpdateInvoiceRequest;
+import ca.bc.gov.nrs.csp.backend.controller.dto.report.ReportFormat;
 import ca.bc.gov.nrs.csp.backend.service.InvoiceService;
+import ca.bc.gov.nrs.csp.backend.service.R06Service;
 import ca.bc.gov.nrs.csp.backend.service.model.ReportResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,15 +30,25 @@ public class InvoiceController implements InvoiceApi {
     private static final Logger log = LoggerFactory.getLogger(InvoiceController.class);
 
     private final InvoiceService invoiceService;
+    private final R06Service r06Service;
 
-    public InvoiceController(InvoiceService invoiceService) {
+    public InvoiceController(InvoiceService invoiceService, R06Service r06Service) {
         this.invoiceService = invoiceService;
+        this.r06Service = r06Service;
     }
 
     @Override
     public ResponseEntity<InvoiceResponse> getById(Long id) {
         log.info("GET /api/invoices/{}", id);
         return ResponseEntity.ok(invoiceService.getById(id));
+    }
+
+    @Override
+    @PreAuthorize("@permissionService.hasPermission(authentication, 'invoiceDetails/Prints')")
+    public ResponseEntity<Resource> print(Long id, ReportFormat reportFormat) {
+        log.info("GET /api/invoices/{}/print reportFormat={}", id, reportFormat);
+        ReportResult result = r06Service.printInvoice(id, invoiceService.getInvoiceNumber(id), reportFormat);
+        return fileResponse(result, printMediaType(reportFormat));
     }
 
     @Override
@@ -130,6 +142,13 @@ public class InvoiceController implements InvoiceApi {
     public ResponseEntity<Resource> exportGroupSummaryPdf(InvoiceSummaryExportRequest request) {
         log.info("POST /api/invoices/group-summary/export/pdf rows={}", request != null && request.rows() != null ? request.rows().size() : 0);
         return fileResponse(invoiceService.exportPdf(request), MediaType.APPLICATION_PDF);
+    }
+
+    private static MediaType printMediaType(ReportFormat format) {
+        return switch (format) {
+            case PDF -> MediaType.APPLICATION_PDF;
+            case CSV -> MediaType.parseMediaType("text/csv");
+        };
     }
 
     private ResponseEntity<Resource> fileResponse(ReportResult result, MediaType contentType) {

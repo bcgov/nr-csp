@@ -74,6 +74,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * Unit tests for {@link InvoiceService}. The service is wrapped in a Mockito spy
@@ -212,6 +213,22 @@ class InvoiceServiceTest {
         given(invoiceRepo.findById(99L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.getById(99L))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void getInvoiceNumber_returnsTheSavedNumber_withoutLoadingLinesOrValidating() {
+        given(invoiceRepo.findById(1L)).willReturn(Optional.of(loaded(draftDetails(1L), 10L, null, null)));
+
+        assertThat(service.getInvoiceNumber(1L)).isEqualTo("INV-001");
+        verifyNoInteractions(lineItemRepo, validator, mapper);
+    }
+
+    @Test
+    void getInvoiceNumber_notFound_throws() {
+        given(invoiceRepo.findById(99L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getInvoiceNumber(99L))
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 

@@ -167,6 +167,13 @@ public class InvoiceService {
                 loaded.version(), invoiceRepo.findEntryDate(id));
     }
 
+    @Transactional(readOnly = true)
+    public String getInvoiceNumber(Long id) {
+        return invoiceRepo.findById(id)
+                .map(loaded -> loaded.details().invNumber())
+                .orElseThrow(() -> new ResourceNotFoundException("Invoice " + id + " was not found."));
+    }
+
     // ---------------------------------------------------------------
     // CREATE (always DRAFT)
     // ---------------------------------------------------------------

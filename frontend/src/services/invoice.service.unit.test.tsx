@@ -16,6 +16,7 @@ import {
   extractValidationErrors,
   getInvoice,
   isValidationErrorResponse,
+  printInvoice,
   submitInvoice,
   updateInvoiceLineItemGroup,
   deleteInvoiceLineItemGroup,
@@ -412,5 +413,33 @@ describe('exportInvoiceGroupSummary', () => {
     const result = await exportInvoiceGroupSummary('pdf', { invoiceNumber: null, rows: [] });
 
     expect(result.filename).toBe('InvoiceGroupSummary.pdf');
+  });
+});
+
+// ── Invoice print ─────────────────────────────────────────────────────────────
+
+describe('printInvoice', () => {
+  it('GETs the R06 print for the invoice as a blob and uses the content-disposition filename', async () => {
+    const blob = new Blob(['pdf']);
+    vi.mocked(apiClient.get).mockResolvedValue({
+      data: blob,
+      headers: { 'content-disposition': 'attachment; filename="R06_20261210.pdf"' },
+    });
+
+    const result = await printInvoice(2007370, 'PDF');
+
+    expect(apiClient.get).toHaveBeenCalledWith('/invoices/2007370/print', {
+      params: { reportFormat: 'PDF' },
+      responseType: 'blob',
+    });
+    expect(result).toEqual({ blob, filename: 'R06_20261210.pdf' });
+  });
+
+  it('falls back to a default filename when the header is missing', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ data: new Blob(['csv']), headers: {} });
+
+    const result = await printInvoice(7, 'CSV');
+
+    expect(result.filename).toBe('R06.csv');
   });
 });

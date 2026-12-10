@@ -14,6 +14,8 @@ import {
   ButtonSkeleton,
   InlineNotification,
   Loading,
+  MenuButton,
+  MenuItem,
   SkeletonPlaceholder,
   SkeletonText,
   TextInput,
@@ -57,10 +59,12 @@ import {
   INVOICE_DETAILS_UPDATE_GROUP,
   INVOICE_DETAILS_CSV,
   INVOICE_DETAILS_PDF,
+  INVOICE_DETAILS_PRINTS,
 } from '@/context/auth/permissions';
 import {
   type CreateInvoiceRequest,
   type GroupSummaryExportRow,
+  type InvoicePrintFormat,
   type InvoiceResponse,
   type LineItemRequest,
   type LineItemResponse,
@@ -73,6 +77,7 @@ import {
   useDuplicateInvoiceMutation,
   useExportInvoiceGroupSummaryMutation,
   useInvoiceQuery,
+  usePrintInvoiceMutation,
   useSubmitInvoiceMutation,
   useUpdateInvoiceMutation,
 } from '@/services/invoice.service';
@@ -152,6 +157,9 @@ const mergeWarnings = (
   const seen = new Set(recordWarnings.map((w) => `${w.messageKey}|${w.message}`));
   return [...recordWarnings, ...saveWarnings.filter((w) => !seen.has(`${w.messageKey}|${w.message}`))];
 };
+
+// The invoice print's output formats. A PDF opens in a new tab; the others download.
+const PRINT_FORMATS: InvoicePrintFormat[] = ['PDF', 'CSV'];
 
 type InvoiceActionResult = ActionResult & {
   /** A line items result shows in the Line items card, as LEXIS shows a section's result beside it. */
@@ -328,6 +336,7 @@ export function InvoicePage() {
   const deleteMutation = useDeleteInvoiceMutation();
   const changeStatusMutation = useChangeInvoiceStatusMutation();
   const exportMutation = useExportInvoiceGroupSummaryMutation();
+  const printMutation = usePrintInvoiceMutation();
 
   // -----------------------------------------------------------------
   // Form state — primitive codes/strings, lookup objects derived via
@@ -791,6 +800,7 @@ export function InvoicePage() {
   const canDeleteLineItemPerm = usePermission(INVOICE_DETAILS_DELETE_LINE_ITEM);
   const canExportCsv = usePermission(INVOICE_DETAILS_CSV);
   const canExportPdf = usePermission(INVOICE_DETAILS_PDF);
+  const canPrintPerm = usePermission(INVOICE_DETAILS_PRINTS);
   // Unapprove is permission-gated like every other decision. It previously checked nothing, so a
   // user without it — a VIEW role holds no invoice decision permission at all — saw a live-looking
   // button that failed with a 403 from `changeStatus`, which does enforce it.
@@ -818,6 +828,8 @@ export function InvoicePage() {
   const canDuplicate = isExisting && DUPLICABLE_STATUSES.has(currentStatus);
   // Delete is offered on a saved invoice in DFT/PRO only (not UNA).
   const canDelete = isExisting && DELETABLE_STATUSES.has(currentStatus);
+  // Legacy printed any saved invoice, in every status, as it is stored.
+  const canPrint = isExisting && !!loadedInvoice;
   const canAddLineItem =
     canChangeInvoice && canAddLineItemPerm && isExisting && !!loadedInvoice && currentStatus !== 'APP';
   // The line and group controls offer both edit and delete.
@@ -1328,6 +1340,27 @@ export function InvoicePage() {
             title: `Failed to export the table as ${format.toUpperCase()}.`,
             message: '',
           }),
+      },
+    );
+  });
+
+  // Prints the stored invoice by its number and id, so an invoice sharing its number isn't included.
+  const handlePrint = useStableCallback((format: InvoicePrintFormat) => {
+    if (invoiceId === undefined) return;
+    setActionResult(null);
+    const printedInvoiceId = invoiceId;
+    const showPrintResult = (result: ActionResult) => {
+      if (isCurrentInvoice(printedInvoiceId)) setActionResult(result);
+    };
+    printMutation.mutate(
+      { id: invoiceId, format },
+      {
+        onSuccess: (file) => {
+          if (format !== 'PDF') downloadBlob(file.blob, file.filename);
+          else if (!openOrDownloadPdf(file)) showPrintResult(PDF_TAB_BLOCKED_NOTICE);
+        },
+        onError: () =>
+          showPrintResult({ kind: 'error', title: `Failed to print the invoice as ${format}.`, message: '' }),
       },
     );
   });
@@ -1884,7 +1917,7 @@ export function InvoicePage() {
       {!invoiceNotFound &&
         (isLoadingInvoice ? (
           <div className="invoice-page__actions">
-            {[1, 2, 3, 4, 5, 6, 7].map((i) => (
+            {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
               <div key={i} style={{ flex: '1 1 0' }}>
                 <ButtonSkeleton style={{ width: '100%' }} />
               </div>
@@ -1979,6 +2012,18 @@ export function InvoicePage() {
             >
               {actionLabel(deleteMutation.isPending, 'Delete')}
             </Button>
+            <MenuButton
+              label={printMutation.isPending ? 'Printing…' : 'Print this invoice'}
+              kind="tertiary"
+              size="md"
+              menuAlignment="top-end"
+              className="invoice-page__action-menu"
+              disabled={!canPrint || !canPrintPerm || invoiceActionsLocked || printMutation.isPending}
+            >
+              {PRINT_FORMATS.map((format) => (
+                <MenuItem key={format} label={format} onClick={() => handlePrint(format)} />
+              ))}
+            </MenuButton>
           </div>
         ))}
 

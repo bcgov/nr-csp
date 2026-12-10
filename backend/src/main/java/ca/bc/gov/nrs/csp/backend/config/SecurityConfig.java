@@ -32,6 +32,7 @@ public class SecurityConfig {
             "/api/search",
             "/api/clients",
             "/api/invoices/{id}",
+            "/api/invoices/{id}/print",
             "/api/lookup/status",
             "/api/lookup/type",
             "/api/lookup/maturity",
@@ -87,7 +88,7 @@ public class SecurityConfig {
                         .hasAnyAuthority(Roles.ADMIN, Roles.APPROVE, Roles.VIEW, Roles.SUBMITTER)
                         .requestMatchers(HttpMethod.GET, SUBMITTER_GET_PATHS)
                         .hasAnyAuthority(Roles.ADMIN, Roles.APPROVE, Roles.VIEW, Roles.SUBMITTER)
-                        // Data Entry gets the manual invoice form, search, and their supporting lookups.
+                        // Data Entry gets the manual invoice form, its print, search, and their supporting lookups.
                         .requestMatchers(HttpMethod.GET, DATA_ENTRY_GET_PATHS)
                         .hasAnyAuthority(STAFF_AUTHORITIES)
                         .requestMatchers(HttpMethod.POST, "/api/invoices", "/api/invoices/{id}/submit", "/api/invoices/{id}/line-items")

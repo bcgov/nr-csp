@@ -6,6 +6,7 @@ import ca.bc.gov.nrs.csp.backend.exception.ReportGenerationException;
 import ca.bc.gov.nrs.csp.backend.exception.ResourceNotFoundException;
 import ca.bc.gov.nrs.csp.backend.exception.ValidationException;
 import ca.bc.gov.nrs.csp.backend.service.model.ClientLocation;
+import ca.bc.gov.nrs.csp.backend.service.model.ReportResult;
 import ca.bc.gov.nrs.csp.backend.service.reporting.JasperReportRenderer;
 import ca.bc.gov.nrs.csp.backend.util.validation.ValidationMessage;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -32,7 +34,10 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 
@@ -270,6 +275,34 @@ class R06ServiceTest {
     }
 
     @Nested
+    @DisplayName("printInvoice()")
+    class PrintInvoice {
+
+        @Test
+        void shouldRunR06ForTheInvoiceNumberAndId_withoutDates() {
+            R06Service spied = spy(service);
+            ReportResult printed = new ReportResult(new byte[]{1}, "R06.pdf");
+            doReturn(printed).when(spied).generateReport(any());
+
+            assertThat(spied.printInvoice(2007370L, "TP261210A01", ReportFormat.CSV)).isSameAs(printed);
+
+            ArgumentCaptor<R06ReportRequest> request = ArgumentCaptor.forClass(R06ReportRequest.class);
+            verify(spied).generateReport(request.capture());
+            assertThat(request.getValue().getInvoiceNumbers()).isEqualTo("TP261210A01");
+            assertThat(request.getValue().getCoastalLogSaleId()).isEqualTo(2007370L);
+            assertThat(request.getValue().getReportFormat()).isEqualTo(ReportFormat.CSV);
+            assertThat(request.getValue().getDateFrom()).isNull();
+            assertThat(request.getValue().getDateTo()).isNull();
+        }
+
+        @Test
+        void shouldPassValidation_withNoDates() {
+            assertThatThrownBy(() -> service.printInvoice(2007370L, "TP261210A01", ReportFormat.PDF))
+                    .isNotInstanceOf(ValidationException.class);
+        }
+    }
+
+    @Nested
     @DisplayName("buildParams()")
     class BuildParams {
 
@@ -285,6 +318,14 @@ class R06ServiceTest {
             Map<String, Object> params = buildParams(r);
 
             assertThat(params).containsEntry("CLIENT_INVOICE_NO", "ABC123,ABC456");
+        }
+
+        @Test
+        void shouldPassTheInvoiceIdAsText() {
+            R06ReportRequest r = baseRequest();
+            r.setCoastalLogSaleId(2007370L);
+
+            assertThat(buildParams(r)).containsEntry("COASTAL_LOG_SALE_ID", "2007370");
         }
 
         @Test
@@ -323,7 +364,7 @@ class R06ServiceTest {
             assertThat(params).doesNotContainKeys(
                     "SELLER_CLIENT_NUMBER", "SELLER_CLIENT_LOC_CODE",
                     "BUYER_CLIENT_NUMBER", "BUYER_CLIENT_LOC_CODE",
-                    "SUBMISSION_ID", "CLIENT_INVOICE_NO",
+                    "SUBMISSION_ID", "CLIENT_INVOICE_NO", "COASTAL_LOG_SALE_ID",
                     "LOG_SALE_TYPE_CODE_MATURITY", "LOG_SALE_ENTRY_STATUS_CODE",
                     "CSP_INVOICE_TYPE_CODE", "USER_ID");
         }
