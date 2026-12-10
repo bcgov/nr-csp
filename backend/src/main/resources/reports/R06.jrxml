@@ -326,16 +326,16 @@
 	<columnFooter height="13" splitType="Stretch"/>
 	<pageFooter height="27" splitType="Stretch">
 		<element kind="elementGroup">
-			<element kind="staticText" uuid="052545f6-3b59-455e-9a22-a59f716039f4" x="463" y="4" width="39" height="13" markup="none" fontSize="8.0">
+			<element kind="staticText" uuid="052545f6-3b59-455e-9a22-a59f716039f4" x="452" y="4" width="39" height="13" markup="none" fontSize="8.0">
 				<text><![CDATA[Page:]]></text>
 			</element>
-			<element kind="staticText" uuid="0d37c3c6-cb6b-4549-bd98-27bbf5f74991" x="516" y="4" width="13" height="13" markup="none" fontSize="8.0" hTextAlign="Center">
+			<element kind="staticText" uuid="0d37c3c6-cb6b-4549-bd98-27bbf5f74991" x="517" y="4" width="12" height="13" markup="none" fontSize="8.0" hTextAlign="Center">
 				<text><![CDATA[of]]></text>
 			</element>
 			<element kind="textField" uuid="cbd759c0-82fc-42db-9934-074788a529d9" x="529" y="4" width="26" height="13" fontSize="8.0" evaluationTime="Report">
 				<expression><![CDATA[$V{PAGE_NUMBER}]]></expression>
 			</element>
-			<element kind="textField" uuid="13ff1c4a-039f-459d-9d64-7e01b92cf309" x="502" y="4" width="14" height="13" fontSize="8.0">
+			<element kind="textField" uuid="13ff1c4a-039f-459d-9d64-7e01b92cf309" x="491" y="4" width="26" height="13" fontSize="8.0">
 				<expression><![CDATA[$V{PAGE_NUMBER}]]></expression>
 			</element>
 		</element>

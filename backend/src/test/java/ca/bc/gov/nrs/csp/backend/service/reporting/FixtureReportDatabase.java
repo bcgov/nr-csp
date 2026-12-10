@@ -38,9 +38,16 @@ public final class FixtureReportDatabase {
 
     private final Map<String, Map<String, String>> fieldsByQuery = new LinkedHashMap<>();
     private final int rowsPerQuery;
+    private final Map<String, Integer> rowsByProcedure;
 
     public FixtureReportDatabase(int rowsPerQuery) {
+        this(rowsPerQuery, Map.of());
+    }
+
+    /** Overrides the row count for named procedures, such as CSP_SP_RPT_06. */
+    public FixtureReportDatabase(int rowsPerQuery, Map<String, Integer> rowsByProcedure) {
         this.rowsPerQuery = rowsPerQuery;
+        this.rowsByProcedure = rowsByProcedure;
         try (Stream<Path> layouts = Files.list(Path.of(getClass().getResource("/reports").toURI()))) {
             layouts.filter(p -> p.toString().endsWith(".jrxml")).forEach(this::readLayout);
         } catch (IOException e) {
@@ -103,7 +110,8 @@ public final class FixtureReportDatabase {
                 column++;
             }
             rows.setMetaData(meta);
-            for (int row = 1; row <= rowsPerQuery; row++) {
+            int rowCount = rowsByProcedure.getOrDefault(queryKey, rowsPerQuery);
+            for (int row = 1; row <= rowCount; row++) {
                 rows.moveToInsertRow();
                 column = 1;
                 for (Map.Entry<String, String> field : fields.entrySet()) {
@@ -134,7 +142,7 @@ public final class FixtureReportDatabase {
             case "java.math.BigDecimal", "java.lang.Integer", "java.lang.Long", "java.lang.Double" ->
                     BigDecimal.valueOf(column * 100L + row, 2);
             case "java.sql.Timestamp", "java.util.Date", "java.sql.Date" ->
-                    Timestamp.valueOf(LocalDateTime.of(2024, 3, row, 0, 0));
+                    Timestamp.valueOf(LocalDateTime.of(2024, 3, 1, 0, 0).plusDays(row - 1L));
             default -> name.toLowerCase() + "-" + row;
         };
     }
