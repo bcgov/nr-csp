@@ -8,9 +8,12 @@ import net.sf.jasperreports.engine.JasperFillManager;
 import net.sf.jasperreports.engine.JasperPrint;
 import net.sf.jasperreports.engine.JasperReport;
 import net.sf.jasperreports.engine.export.JRCsvExporter;
+import net.sf.jasperreports.engine.export.ooxml.JRXlsxExporter;
 import net.sf.jasperreports.export.SimpleCsvExporterConfiguration;
 import net.sf.jasperreports.export.SimpleExporterInput;
+import net.sf.jasperreports.export.SimpleOutputStreamExporterOutput;
 import net.sf.jasperreports.export.SimpleWriterExporterOutput;
+import net.sf.jasperreports.export.SimpleXlsxReportConfiguration;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
@@ -86,12 +89,13 @@ public class JasperReportRenderer {
         }
     }
 
-    /** Exports a filled report to PDF or CSV. */
+    /** Exports a filled report to PDF, CSV or XLS (an .xlsx workbook). */
     public byte[] exportReport(JasperPrint jasperPrint, String format, String reportCode) {
         try {
             return switch (format.toLowerCase()) {
                 case "pdf" -> JasperExportManager.exportReportToPdf(jasperPrint);
                 case "csv" -> exportToCsv(jasperPrint);
+                case "xls" -> exportToXlsx(jasperPrint);
                 default -> throw new ReportGenerationException("Unsupported report format: " + format, null);
             };
         } catch (JRException e) {
@@ -105,6 +109,22 @@ public class JasperReportRenderer {
         exporter.setExporterInput(new SimpleExporterInput(jasperPrint));
         exporter.setExporterOutput(new SimpleWriterExporterOutput(out));
         exporter.setConfiguration(new SimpleCsvExporterConfiguration());
+        exporter.exportReport();
+        return out.toByteArray();
+    }
+
+    // LEXIS's workbook settings: typed cells, one sheet, no blank rows between rows, no white fill.
+    private byte[] exportToXlsx(JasperPrint jasperPrint) throws JRException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        JRXlsxExporter exporter = new JRXlsxExporter();
+        SimpleXlsxReportConfiguration configuration = new SimpleXlsxReportConfiguration();
+        configuration.setDetectCellType(true);
+        configuration.setOnePagePerSheet(false);
+        configuration.setRemoveEmptySpaceBetweenRows(true);
+        configuration.setWhitePageBackground(false);
+        exporter.setConfiguration(configuration);
+        exporter.setExporterInput(new SimpleExporterInput(jasperPrint));
+        exporter.setExporterOutput(new SimpleOutputStreamExporterOutput(out));
         exporter.exportReport();
         return out.toByteArray();
     }

@@ -27,11 +27,9 @@ public class R08Controller implements R08Api {
     @Override
     public ResponseEntity<Resource> generateR08Report(R08ReportRequest request) {
         ReportResult result = r08Service.generateReport(request);
-        String format = request.getReportFormat().getValue();
         
         log.info("POST   /api/R08 → 200 OK\n       body: {}", request);
-        MediaType mediaType = "CSV".equalsIgnoreCase(format)
-                ? MediaType.parseMediaType("text/csv") : MediaType.APPLICATION_PDF;
+        MediaType mediaType = MediaType.parseMediaType(request.getReportFormat().getMediaType());
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + result.filename() + "\"")
                 .contentType(mediaType)

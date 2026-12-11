@@ -1,6 +1,7 @@
 package ca.bc.gov.nrs.csp.backend.controller.api;
 
 import ca.bc.gov.nrs.csp.backend.controller.dto.error.ApiError;
+import ca.bc.gov.nrs.csp.backend.controller.dto.report.ReportFormat;
 import ca.bc.gov.nrs.csp.backend.controller.dto.flatpriceconversion.CopyFlatPriceConversionRequest;
 import ca.bc.gov.nrs.csp.backend.controller.dto.flatpriceconversion.CreateFlatPriceConversionRequest;
 import ca.bc.gov.nrs.csp.backend.controller.dto.flatpriceconversion.FlatPriceConversionResponse;
@@ -161,6 +162,28 @@ public interface FlatPriceConversionApi {
     })
     @GetMapping(value = "/export/csv", produces = "text/csv")
     ResponseEntity<Resource> exportCsv(
+            @Parameter(description = "Modelling code (required)", example = "P", required = true)
+            @RequestParam String modellingCode,
+            @Parameter(description = "Maturity code filter (optional)")
+            @RequestParam(required = false) String maturity,
+            @Parameter(description = "Sort code filter (optional)")
+            @RequestParam(required = false) String sortCode,
+            @Parameter(description = "Species code filter (optional)")
+            @RequestParam(required = false) String species,
+            @Parameter(description = "Grade code filter (optional)")
+            @RequestParam(required = false) String grade
+    );
+
+    @Operation(summary = "Export flat price conversions as XLS (.xlsx)")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "XLSX file"),
+            @ApiResponse(responseCode = "400", description = "Validation error",
+                    content = @Content(schema = @Schema(implementation = ApiError.class))),
+            @ApiResponse(responseCode = "500", description = "Export failed",
+                    content = @Content(schema = @Schema(implementation = ApiError.class)))
+    })
+    @GetMapping(value = "/export/xls", produces = ReportFormat.XLSX_MEDIA_TYPE)
+    ResponseEntity<Resource> exportXls(
             @Parameter(description = "Modelling code (required)", example = "P", required = true)
             @RequestParam String modellingCode,
             @Parameter(description = "Maturity code filter (optional)")

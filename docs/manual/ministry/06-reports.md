@@ -1,9 +1,10 @@
 # 6. Reports <!-- roles: admin, approver, viewer -->
 
-CSP produces seven reports, each as a PDF or a CSV file. Each report is a page
-of options and a **Generate report** button. A PDF report opens in a new
-browser tab, where you can read, save or print it. A CSV report downloads as a
-file.
+CSP produces seven reports, each as a PDF, a CSV file or an XLS workbook.
+Each report is a page of options and a **Generate report** button. A PDF
+report opens in a new browser tab, where you can read, save or print it. A CSV
+or XLS report downloads as a file. An XLS report is an Excel workbook (.xlsx)
+laid out like the PDF, with its amounts, volumes and counts stored as numbers.
 
 ## Screens
 
@@ -27,12 +28,12 @@ file.
   Choosing a name fills the matching number, and the other way round. Each
   client is listed once, at its location `00`.
 - A list you leave empty, such as **Maturity**, means all values.
-- **Output format** is **PDF** or **CSV**. It starts on **PDF**.
+- **Output format** is **PDF**, **CSV** or **XLS**. It starts on **PDF**.
 - **Clear all** empties every option and sets **Output format** back to
   **PDF**.
 - While the report runs, the button reads **Generating report…**.
-- When a CSV report downloads, a **Report downloaded.** notice under the
-  buttons names the file.
+- When a CSV or XLS report downloads, a **Report downloaded.** notice under
+  the buttons names the file.
 - If nothing matches, CSP shows **No data found. No records matched the
   selected criteria.** under the buttons, and no file is produced. Problems
   with your options show under the field or in a red **Validation error** box

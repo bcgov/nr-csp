@@ -1,5 +1,6 @@
 package ca.bc.gov.nrs.csp.backend.service;
 
+import ca.bc.gov.nrs.csp.backend.config.JasperReportsConfig;
 import ca.bc.gov.nrs.csp.backend.controller.dto.report.R06ReportRequest;
 import ca.bc.gov.nrs.csp.backend.controller.dto.report.ReportFormat;
 import ca.bc.gov.nrs.csp.backend.exception.ReportGenerationException;
@@ -7,8 +8,12 @@ import ca.bc.gov.nrs.csp.backend.exception.ResourceNotFoundException;
 import ca.bc.gov.nrs.csp.backend.exception.ValidationException;
 import ca.bc.gov.nrs.csp.backend.service.model.ClientLocation;
 import ca.bc.gov.nrs.csp.backend.service.model.ReportResult;
+import ca.bc.gov.nrs.csp.backend.service.reporting.FixtureReportDatabase;
 import ca.bc.gov.nrs.csp.backend.service.reporting.JasperReportRenderer;
 import ca.bc.gov.nrs.csp.backend.util.validation.ValidationMessage;
+import net.sf.jasperreports.engine.JRPrintPage;
+import net.sf.jasperreports.engine.JRPrintText;
+import net.sf.jasperreports.engine.JasperPrint;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -400,5 +405,30 @@ class R06ServiceTest {
                 SecurityContextHolder.clearContext();
             }
         }
+    }
+
+    // A long date range passes 1,000 pages (one invoice per page), so the footer must print "1,001" in full.
+    @Test
+    void footerPrintsFourDigitPageNumbersInFull() {
+        new JasperReportsConfig().configure(); // the app's number patterns, as at startup
+        DataSource fixtures = new FixtureReportDatabase(0, Map.of("CSP_SP_RPT_06", 1001)).dataSource();
+        JasperReportRenderer renderer = spy(new JasperReportRenderer(fixtures));
+        R06Service pagedService = new R06Service(renderer, searchService, Clock.systemUTC());
+        ReflectionTestUtils.setField(pagedService, "r06TemplatePath", "/reports/R06.jrxml");
+        ReflectionTestUtils.setField(pagedService, "r06Subreport1Path", "/reports/r06_subreport1.jrxml");
+        ReflectionTestUtils.setField(pagedService, "r06Subreport2Path", "/reports/r06_subreport2.jrxml");
+
+        pagedService.generateReport(baseRequest());
+
+        ArgumentCaptor<JasperPrint> print = ArgumentCaptor.forClass(JasperPrint.class);
+        verify(renderer).exportReport(print.capture(), anyString(), anyString());
+        List<JRPrintPage> pages = print.getValue().getPages();
+        assertThat(pages).hasSize(1001);
+        List<JRPrintText> pageNumbers = pages.get(1000).getElements().stream()
+                .filter(JRPrintText.class::isInstance).map(JRPrintText.class::cast)
+                .filter(text -> "1,001".equals(text.getFullText()))
+                .toList();
+        assertThat(pageNumbers).as("current page and total in the footer").hasSize(2)
+                .allSatisfy(text -> assertThat(text.getTextTruncateIndex()).isNull());
     }
 }

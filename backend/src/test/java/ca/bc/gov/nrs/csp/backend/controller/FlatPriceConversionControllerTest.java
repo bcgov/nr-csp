@@ -86,6 +86,18 @@ class FlatPriceConversionControllerTest {
                 .andExpect(header().string("Content-Disposition", containsString("FlatPriceConversions.csv")));
     }
 
+    @Test
+    void exportXls_returns200WithXlsxContentTypeAndDispositionHeader() throws Exception {
+        given(exportService.exportXls("P", null, null, null, null))
+                .willReturn(new ReportResult(new byte[]{1, 2, 3}, "FlatPriceConversions.xlsx"));
+
+        mockMvc.perform(get("/api/flat-price-conversions/export/xls").param("modellingCode", "P"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(
+                        MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")))
+                .andExpect(header().string("Content-Disposition", containsString("FlatPriceConversions.xlsx")));
+    }
+
     // ---------------------------------------------------------------
     // GET /api/flat-price-conversions
     // ---------------------------------------------------------------

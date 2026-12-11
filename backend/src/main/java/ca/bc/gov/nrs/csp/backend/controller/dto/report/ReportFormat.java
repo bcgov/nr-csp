@@ -4,13 +4,21 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 public enum ReportFormat {
-    PDF("PDF"),
-    CSV("CSV");
+    PDF("PDF", "pdf", "application/pdf"),
+    CSV("CSV", "csv", "text/csv"),
+    // Labelled XLS as in legacy, delivered as an .xlsx workbook as in LEXIS.
+    XLS("XLS", "xlsx", ReportFormat.XLSX_MEDIA_TYPE);
+
+    public static final String XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
     private final String value;
+    private final String extension;
+    private final String mediaType;
 
-    ReportFormat(String value) {
+    ReportFormat(String value, String extension, String mediaType) {
         this.value = value;
+        this.extension = extension;
+        this.mediaType = mediaType;
     }
 
     @JsonValue
@@ -19,7 +27,11 @@ public enum ReportFormat {
     }
 
     public String getExtension() {
-        return value.toLowerCase();
+        return extension;
+    }
+
+    public String getMediaType() {
+        return mediaType;
     }
 
     @JsonCreator

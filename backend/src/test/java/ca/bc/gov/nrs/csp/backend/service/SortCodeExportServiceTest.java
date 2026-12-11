@@ -2,12 +2,19 @@ package ca.bc.gov.nrs.csp.backend.service;
 
 import ca.bc.gov.nrs.csp.backend.service.model.ReportResult;
 import ca.bc.gov.nrs.csp.backend.service.model.SortCode;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.Month;
@@ -130,5 +137,41 @@ class SortCodeExportServiceTest {
 
         String csv = new String(result.data(), StandardCharsets.UTF_8);
         assertThat(csv).contains("\"Value with, comma\"");
+    }
+
+    // Same columns and rows as the CSV, with dates as date cells.
+    @Test
+    void exportXls_returnsWorkbookWithCsvColumnsAndRows() throws IOException {
+        given(sortCodeService.listAll()).willReturn(List.of(SAMPLE, NULL_DATES));
+
+        ReportResult result = service.exportXls();
+
+        assertThat(result.filename()).isEqualTo("Sortcodes.xlsx");
+        try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(result.data()))) {
+            Sheet sheet = workbook.getSheetAt(0);
+            assertThat(sheet.getLastRowNum()).isEqualTo(2);
+            assertThat(sheet.getRow(0)).extracting(Cell::getStringCellValue)
+                    .containsExactly("Sort Code", "Description", "Effective Date", "Expiry Date");
+            Row first = sheet.getRow(1);
+            assertThat(first.getCell(0).getStringCellValue()).isEqualTo("SC1");
+            assertThat(first.getCell(1).getStringCellValue()).isEqualTo("Douglas Fir");
+            assertThat(first.getCell(2).getCellType()).isEqualTo(CellType.NUMERIC);
+            assertThat(first.getCell(2).getLocalDateTimeCellValue().toLocalDate()).isEqualTo(LocalDate.of(2020, Month.JANUARY, 1));
+            assertThat(first.getCell(3).getLocalDateTimeCellValue().toLocalDate()).isEqualTo(LocalDate.of(2099, Month.DECEMBER, 31));
+            Row second = sheet.getRow(2);
+            assertThat(second.getCell(1).getStringCellValue()).isEqualTo("Value with, comma");
+            assertThat(second.getCell(3)).isNull();
+        }
+    }
+
+    @Test
+    void exportXls_emptyList_returnsHeaderOnly() throws IOException {
+        given(sortCodeService.listAll()).willReturn(List.of());
+
+        ReportResult result = service.exportXls();
+
+        try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(result.data()))) {
+            assertThat(workbook.getSheetAt(0).getLastRowNum()).isZero();
+        }
     }
 }

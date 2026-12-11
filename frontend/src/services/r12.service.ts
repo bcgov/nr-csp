@@ -1,10 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
 
 import { apiClient } from '@/config/api/request';
-import { parseContentDispositionFilename } from '@/utils/report';
+import { exportFileExtension, parseContentDispositionFilename } from '@/utils/report';
 
 export interface R12ReportRequest {
-  reportFormat: 'PDF' | 'CSV';
+  reportFormat: 'PDF' | 'CSV' | 'XLS';
   year?: number;
   month?: number;
   dateFrom?: string;
@@ -22,7 +22,7 @@ export interface R12ReportResult {
 const generateR12Report = (request: R12ReportRequest): Promise<R12ReportResult> =>
   apiClient.post<Blob>('/R12', request, { responseType: 'blob' }).then((response) => {
     const disposition: string = response.headers['content-disposition'] ?? '';
-    const ext = request.reportFormat === 'CSV' ? 'csv' : 'pdf';
+    const ext = exportFileExtension(request.reportFormat);
     const filename = parseContentDispositionFilename(disposition) ?? `R12_${Date.now()}.${ext}`;
     return { blob: response.data, filename };
   });

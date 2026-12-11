@@ -65,7 +65,7 @@ static responses and proxied API responses.
 | Auth | jjwt + `jwks-rsa` | CSS access-token validation against the configured realm's JWKS |
 | Caching | Caffeine | 10 reference-data caches, 12-hour TTL |
 | Mapping | MapStruct | DTO ↔ domain mapping |
-| Reporting | JasperReports | `.jrxml` designs; OpenPDF for PDF, Apache POI for XLS |
+| Reporting | JasperReports | `.jrxml` designs; OpenPDF for PDF, Jasper's XLSX exporter for report XLS, Apache POI for table-export XLS |
 | XML | JAXB + XSD | ESF submission parsing and schema validation |
 | Boilerplate | Lombok | |
 
@@ -125,10 +125,10 @@ Deployed environments don't serve either. `/api/health` and the readiness probe
 | Invoices | `/api/invoices` | CRUD, submit, duplicate, status changes, line items, CSV/PDF export, and `GET /{id}/print` (R06 for that one invoice) |
 | Electronic submissions | `/api/submissions` | Multipart XML: `validate/structural`, `parse`, `validate/business`, `submit` |
 | Submission history | `/api/submission-history[/{id}]` | Past submissions and their invoices |
-| Sort codes | `/api/sort-codes` | CRUD plus PDF/CSV export |
-| Flat price conversions | `/api/flat-price-conversions` | CRUD, copy, clear (all audited), plus PDF/CSV export |
+| Sort codes | `/api/sort-codes` | CRUD plus PDF/CSV/XLS export |
+| Flat price conversions | `/api/flat-price-conversions` | CRUD, copy, clear (all audited), plus PDF/CSV/XLS export |
 | Lookups | `/api/lookup/*` | Reference code tables |
-| Reports | `POST /api/R06` … `/api/R13` | PDF or CSV per request |
+| Reports | `POST /api/R06` … `/api/R13` | PDF, CSV or XLS per request |
 
 Only **write** endpoints and the invoice print carry `@PreAuthorize`. Read, report, search,
 lookup, and submission endpoints require authentication but no specific role.
@@ -394,7 +394,7 @@ has a controller (`R06Api`…`R13Api`), a service, and a frontend page.
 
 A report request flows: controller → service → PL/SQL call returning a REF CURSOR → Jasper
 fills the design → export as **PDF** (OpenPDF), **CSV** (the `_CSV` design variant), or **XLS**
-(Apache POI).
+(an .xlsx workbook from Jasper's XLSX exporter, filled from the PDF design).
 
 Font handling is explicit: `fonts.xml` and `jasperreports_extension.properties` register the
 font extensions Jasper needs, and ICU4J backs text layout. Without these, PDF output falls back

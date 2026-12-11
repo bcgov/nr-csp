@@ -48,7 +48,7 @@ public class InvoiceController implements InvoiceApi {
     public ResponseEntity<Resource> print(Long id, ReportFormat reportFormat) {
         log.info("GET /api/invoices/{}/print reportFormat={}", id, reportFormat);
         ReportResult result = r06Service.printInvoice(id, reportFormat);
-        return fileResponse(result, printMediaType(reportFormat));
+        return fileResponse(result, MediaType.parseMediaType(reportFormat.getMediaType()));
     }
 
     @Override
@@ -142,13 +142,6 @@ public class InvoiceController implements InvoiceApi {
     public ResponseEntity<Resource> exportGroupSummaryPdf(InvoiceSummaryExportRequest request) {
         log.info("POST /api/invoices/group-summary/export/pdf rows={}", request != null && request.rows() != null ? request.rows().size() : 0);
         return fileResponse(invoiceService.exportPdf(request), MediaType.APPLICATION_PDF);
-    }
-
-    private static MediaType printMediaType(ReportFormat format) {
-        return switch (format) {
-            case PDF -> MediaType.APPLICATION_PDF;
-            case CSV -> MediaType.parseMediaType("text/csv");
-        };
     }
 
     private ResponseEntity<Resource> fileResponse(ReportResult result, MediaType contentType) {

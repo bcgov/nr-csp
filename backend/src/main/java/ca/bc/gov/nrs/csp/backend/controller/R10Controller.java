@@ -27,10 +27,8 @@ public class R10Controller implements R10Api {
     @Override
     public ResponseEntity<Resource> generateR10Report(R10ReportRequest request) {
         ReportResult result = r10Service.generateReport(request);
-        String format = request.getReportFormat().getValue();
         log.info("POST   /api/R10 → 200 OK\n       body: {}", request);
-        MediaType mediaType = "CSV".equalsIgnoreCase(format)
-                ? MediaType.parseMediaType("text/csv") : MediaType.APPLICATION_PDF;
+        MediaType mediaType = MediaType.parseMediaType(request.getReportFormat().getMediaType());
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + result.filename() + "\"")
                 .contentType(mediaType)
