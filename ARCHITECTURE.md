@@ -122,7 +122,7 @@ Deployed environments don't serve either. `/api/health` and the readiness probe
 | Health | `GET /api/health` | Returns a hardcoded `UP`. **It does not check the database** — and it is the liveness probe, so a pod with a dead DB still reports healthy |
 | Search / clients | `GET /api/search`, `/api/clients` | Paged invoice search and client lookup |
 | Inbox | `GET /api/inbox` | The current user's review queue |
-| Invoices | `/api/invoices` | CRUD, submit, duplicate, status changes, line items, CSV/PDF export |
+| Invoices | `/api/invoices` | CRUD, submit, duplicate, status changes, line items, CSV/PDF export, and `GET /{id}/print` (R06 for that one invoice) |
 | Electronic submissions | `/api/submissions` | Multipart XML: `validate/structural`, `parse`, `validate/business`, `submit` |
 | Submission history | `/api/submission-history[/{id}]` | Past submissions and their invoices |
 | Sort codes | `/api/sort-codes` | CRUD plus PDF/CSV/XLS export |
@@ -130,8 +130,8 @@ Deployed environments don't serve either. `/api/health` and the readiness probe
 | Lookups | `/api/lookup/*` | Reference code tables |
 | Reports | `POST /api/R06` … `/api/R13` | PDF, CSV or XLS per request |
 
-Only **write** endpoints carry `@PreAuthorize`. Read, report, search, lookup, and submission
-endpoints require authentication but no specific role.
+Only **write** endpoints and the invoice print carry `@PreAuthorize`. Read, report, search,
+lookup, and submission endpoints require authentication but no specific role.
 
 ## Data access: why there is no JPA
 

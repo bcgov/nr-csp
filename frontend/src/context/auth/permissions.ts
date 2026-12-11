@@ -33,7 +33,7 @@ export const INVOICE_DETAILS_DELETE_LINE_ITEM = 'invoiceDetails/Delete Line Item
 export const INVOICE_DETAILS_DUPLICATE = 'invoiceDetails/Duplicate';
 export const INVOICE_DETAILS_NEW_LINE_ITEM = 'invoiceDetails/New Line Item';
 export const INVOICE_DETAILS_PDF = 'invoiceDetails/PDF';
-const INVOICE_DETAILS_PRINTS = 'invoiceDetails/Prints';
+export const INVOICE_DETAILS_PRINTS = 'invoiceDetails/Prints';
 export const INVOICE_DETAILS_REJECT = 'invoiceDetails/Reject';
 export const INVOICE_DETAILS_SAVE = 'invoiceDetails/Save';
 const INVOICE_DETAILS_SAVE_INVOICE = 'invoiceDetails/Save Invoice';
@@ -676,6 +676,7 @@ const ENTRY_ACTIONS = new Set([
   INVOICE_DETAILS_NEW_LINE_ITEM,
   INVOICE_DETAILS_UPDATE_GROUP,
   INVOICE_DETAILS_DELETE_LINE_ITEM,
+  INVOICE_DETAILS_PRINTS,
 ]);
 
 /** SUBMITTER (Business BCeID) may only upload XML and see submission history, for its own clients. */

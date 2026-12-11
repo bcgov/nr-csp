@@ -42,6 +42,16 @@ class R06ValidatorTest {
     }
 
     @Test
+    void validate_withInvoiceId_noDateRequired() {
+        R06ReportRequest r = new R06ReportRequest();
+        r.setCoastalLogSaleId(2007370L);
+
+        ValidationResult result = validator.validate(r);
+
+        assertThat(result.hasErrors()).isFalse();
+    }
+
+    @Test
     void validate_noInvoiceNumbers_missingDateFrom_addsError() {
         R06ReportRequest r = new R06ReportRequest();
         r.setDateTo("20240630");

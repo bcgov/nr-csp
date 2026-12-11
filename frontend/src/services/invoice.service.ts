@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 
 import { apiClient } from '@/config/api/request';
 import { SUBMISSION_HISTORY_QUERY_KEY } from '@/services/submissionHistory.service';
-import { parseContentDispositionFilename } from '@/utils/report';
+import { exportFileExtension, parseContentDispositionFilename } from '@/utils/report';
 
 // ----------------------------------------------------------------------------
 // DTOs (mirror backend records in
@@ -534,4 +534,24 @@ export const useExportInvoiceGroupSummaryMutation = () =>
   useMutation({
     mutationFn: ({ format, request }: { format: 'csv' | 'pdf'; request: GroupSummaryExportRequest }) =>
       exportInvoiceGroupSummary(format, request),
+  });
+
+// ----------------------------------------------------------------------------
+// Invoice print: the R06 invoice print out for this saved invoice only.
+// ----------------------------------------------------------------------------
+
+export type InvoicePrintFormat = 'PDF' | 'CSV' | 'XLS';
+
+export const printInvoice = (id: number, format: InvoicePrintFormat): Promise<ExportResult> =>
+  apiClient
+    .get<Blob>(`/invoices/${id}/print`, { params: { reportFormat: format }, responseType: 'blob' })
+    .then((response) => {
+      const disposition: string = response.headers['content-disposition'] ?? '';
+      const filename = parseContentDispositionFilename(disposition) ?? `R06.${exportFileExtension(format)}`;
+      return { blob: response.data, filename };
+    });
+
+export const usePrintInvoiceMutation = () =>
+  useMutation({
+    mutationFn: ({ id, format }: { id: number; format: InvoicePrintFormat }) => printInvoice(id, format),
   });
