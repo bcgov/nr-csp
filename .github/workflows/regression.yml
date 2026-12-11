@@ -24,7 +24,7 @@ jobs:
       contents: read
     container:
       # Keep in step with @playwright/test in frontend/e2e/package.json: each version needs its own browser build.
-      image: mcr.microsoft.com/playwright:v1.65.2-noble
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
       options: --user 1001
     environment:
       name: test
