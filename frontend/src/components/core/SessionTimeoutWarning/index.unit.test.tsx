@@ -148,7 +148,7 @@ describe('SessionExtendedToast', () => {
     vi.useRealTimers();
   });
 
-  it('confirms the session was extended and closes itself after six seconds', () => {
+  it('confirms the session was extended, then slides out and closes six seconds after opening', () => {
     vi.useFakeTimers();
     const onClose = vi.fn();
     render(<SessionExtendedToast onClose={onClose} />);
@@ -156,18 +156,44 @@ describe('SessionExtendedToast', () => {
     expect(screen.getByRole('status')).toHaveTextContent('You’re still logged in');
     expect(screen.getByText('Your session has been extended.')).toBeInTheDocument();
 
-    act(() => vi.advanceTimersByTime(5999));
-    expect(onClose).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(5699));
+    expect(document.querySelector('.session-extended-toast')).not.toHaveClass('session-extended-toast--exiting');
     act(() => vi.advanceTimersByTime(1));
+    expect(document.querySelector('.session-extended-toast')).toHaveClass('session-extended-toast--exiting');
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    act(() => vi.advanceTimersByTime(300));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('closes from its close button', () => {
+  it('pauses while the pointer is over it', () => {
+    vi.useFakeTimers();
+    const onClose = vi.fn();
+    render(<SessionExtendedToast onClose={onClose} />);
+    const region = document.querySelector('.session-extended-toast') as HTMLElement;
+
+    fireEvent.mouseEnter(region);
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(region).not.toHaveClass('session-extended-toast--exiting');
+
+    fireEvent.mouseLeave(region);
+    act(() => vi.advanceTimersByTime(5700));
+    act(() => vi.advanceTimersByTime(300));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('slides out from its close button', () => {
+    vi.useFakeTimers();
     const onClose = vi.fn();
     render(<SessionExtendedToast onClose={onClose} />);
 
     fireEvent.click(screen.getByRole('button', { name: /close/i }));
+    fireEvent.click(screen.getByRole('button', { name: /close/i }));
+    expect(document.querySelector('.session-extended-toast')).toHaveClass('session-extended-toast--exiting');
+    expect(onClose).not.toHaveBeenCalled();
 
+    act(() => vi.advanceTimersByTime(300));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,14 +1,17 @@
 import { WarningFilled } from '@carbon/icons-react';
 import { Button, ToastNotification } from '@carbon/react';
-import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 
 import { useTheme } from '@/context/theme/useTheme';
+import { useStableCallback } from '@/hooks/useStableCallback';
 
 import './index.scss';
 
 const URGENT_COUNTDOWN_SECONDS = 30;
+// As in LEXIS, the toast is gone 6 seconds after it opens, its 300 ms slide-out included.
 const SESSION_EXTENDED_AUTO_CLOSE_MS = 6000;
+const SESSION_EXTENDED_EXIT_MS = 300;
 
 interface SessionTimeoutWarningProps {
   /** When the countdown reaches zero and the user is logged out. */
@@ -146,9 +149,33 @@ export function SessionTimeoutWarning({ expiresAt, onStayLoggedIn, onLogOut }: S
 /** LEXIS's one toast: staying logged in has no place on the page to report it. */
 export function SessionExtendedToast({ onClose }: { onClose: () => void }) {
   const { theme } = useTheme();
+  const close = useStableCallback(onClose);
+  const [isExiting, setIsExiting] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
+
+  // As in LEXIS: hovering or focusing the toast pauses it, and it slides out before it unmounts.
+  useEffect(() => {
+    if (isExiting) {
+      const exitTimeoutId = window.setTimeout(close, SESSION_EXTENDED_EXIT_MS);
+      return () => window.clearTimeout(exitTimeoutId);
+    }
+    if (isPaused) return undefined;
+    const autoCloseTimeoutId = window.setTimeout(
+      () => setIsExiting(true),
+      SESSION_EXTENDED_AUTO_CLOSE_MS - SESSION_EXTENDED_EXIT_MS,
+    );
+    return () => window.clearTimeout(autoCloseTimeoutId);
+  }, [close, isExiting, isPaused]);
+
   return createPortal(
     <div className={`cds--${theme}`}>
-      <div className="session-extended-toast">
+      <div
+        className={`session-extended-toast${isExiting ? ' session-extended-toast--exiting' : ''}`}
+        onMouseEnter={() => setIsPaused(true)}
+        onMouseLeave={() => setIsPaused(false)}
+        onFocus={() => setIsPaused(true)}
+        onBlur={() => setIsPaused(false)}
+      >
         <ToastNotification
           className="session-extended-toast__notification"
           kind="success"
@@ -156,10 +183,10 @@ export function SessionExtendedToast({ onClose }: { onClose: () => void }) {
           role="status"
           title="You’re still logged in"
           subtitle="Your session has been extended."
-          timeout={SESSION_EXTENDED_AUTO_CLOSE_MS}
+          timeout={0}
           onClose={() => {
-            onClose();
-            return true;
+            setIsExiting(true);
+            return false;
           }}
         />
       </div>
