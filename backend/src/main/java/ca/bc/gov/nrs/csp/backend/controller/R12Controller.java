@@ -27,10 +27,8 @@ public class R12Controller implements R12Api {
     @Override
     public ResponseEntity<Resource> generateR12Report(R12ReportRequest request) {
         ReportResult result = r12Service.generateReport(request);
-        String format = request.getReportFormat().getValue();
         log.info("POST   /api/R12 → 200 OK\n       body: {}", request);
-        MediaType mediaType = "CSV".equalsIgnoreCase(format)
-                ? MediaType.parseMediaType("text/csv") : MediaType.APPLICATION_PDF;
+        MediaType mediaType = MediaType.parseMediaType(request.getReportFormat().getMediaType());
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + result.filename() + "\"")
                 .contentType(mediaType)

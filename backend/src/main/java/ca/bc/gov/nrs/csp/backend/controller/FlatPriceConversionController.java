@@ -5,6 +5,7 @@ import ca.bc.gov.nrs.csp.backend.controller.dto.flatpriceconversion.CreateFlatPr
 import ca.bc.gov.nrs.csp.backend.controller.dto.flatpriceconversion.CopyFlatPriceConversionRequest;
 import ca.bc.gov.nrs.csp.backend.controller.dto.flatpriceconversion.FlatPriceConversionResponse;
 import ca.bc.gov.nrs.csp.backend.controller.dto.flatpriceconversion.UpdateFlatPriceConversionRequest;
+import ca.bc.gov.nrs.csp.backend.controller.dto.report.ReportFormat;
 import ca.bc.gov.nrs.csp.backend.service.FlatPriceConversionExportService;
 import ca.bc.gov.nrs.csp.backend.service.FlatPriceConversionService;
 import ca.bc.gov.nrs.csp.backend.service.model.ReportResult;
@@ -98,6 +99,17 @@ public class FlatPriceConversionController implements FlatPriceConversionApi {
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + result.filename() + "\"")
                 .contentType(MediaType.parseMediaType("text/csv"))
+                .contentLength(result.data().length)
+                .body(new ByteArrayResource(result.data()));
+    }
+
+    @Override
+    public ResponseEntity<Resource> exportXls(String modellingCode, String maturity, String sortCode, String species, String grade) {
+        log.info("GET /api/flat-price-conversions/export/xls modellingCode={}", modellingCode);
+        ReportResult result = exportService.exportXls(modellingCode, maturity, sortCode, species, grade);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + result.filename() + "\"")
+                .contentType(MediaType.parseMediaType(ReportFormat.XLSX_MEDIA_TYPE))
                 .contentLength(result.data().length)
                 .body(new ByteArrayResource(result.data()));
     }

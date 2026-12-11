@@ -3,6 +3,11 @@ package ca.bc.gov.nrs.csp.backend.service;
 import ca.bc.gov.nrs.csp.backend.repository.FlatPriceConversionRepository;
 import ca.bc.gov.nrs.csp.backend.service.model.FlatPriceConversion;
 import ca.bc.gov.nrs.csp.backend.service.model.ReportResult;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -10,6 +15,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.Month;
@@ -84,5 +91,30 @@ class FlatPriceConversionExportServiceTest {
 
         assertThat(result.data()).isNotEmpty()
                 .startsWith(new byte[]{'%'});
+    }
+
+    // Same columns and rows as the CSV; the conversion is a number and the dates are date cells.
+    @Test
+    void exportXls_returnsWorkbookWithCsvColumnsAndNumericConversion() throws IOException {
+        given(repository.search("P", "S", null, "FD", null)).willReturn(List.of(SAMPLE));
+
+        ReportResult result = service.exportXls("P", "S", null, "FD", null);
+
+        assertThat(result.filename()).isEqualTo("FlatPriceConversions.xlsx");
+        try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(result.data()))) {
+            Sheet sheet = workbook.getSheetAt(0);
+            assertThat(sheet.getLastRowNum()).isEqualTo(1);
+            assertThat(sheet.getRow(0)).extracting(Cell::getStringCellValue).containsExactly(
+                    "Maturity", "Species", "Sort Code", "Grade", "Flat Price Conversion", "Effective Date", "Expiry Date");
+            Row row = sheet.getRow(1);
+            assertThat(row.getCell(0).getStringCellValue()).isEqualTo("S");
+            assertThat(row.getCell(1).getStringCellValue()).isEqualTo("FD");
+            assertThat(row.getCell(2).getStringCellValue()).isEqualTo("A");
+            assertThat(row.getCell(3).getStringCellValue()).isEqualTo("U");
+            assertThat(row.getCell(4).getCellType()).isEqualTo(CellType.NUMERIC);
+            assertThat(row.getCell(4).getNumericCellValue()).isEqualTo(100.0);
+            assertThat(row.getCell(5).getLocalDateTimeCellValue().toLocalDate()).isEqualTo(LocalDate.of(1990, Month.JANUARY, 1));
+            assertThat(row.getCell(6)).isNull();
+        }
     }
 }

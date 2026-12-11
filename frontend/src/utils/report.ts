@@ -2,6 +2,13 @@ import type { LookupItemResponse } from '@/services/lookup.service';
 
 export type SelectItem = { id: string; label: string };
 
+/** The Sort code and Flat price conversion table exports. */
+export type TableExportFormat = 'pdf' | 'csv' | 'xls';
+
+/** XLS is labelled as in legacy and delivered as an .xlsx workbook, as in LEXIS. */
+export const exportFileExtension = (format: string): string =>
+  format.toLowerCase() === 'xls' ? 'xlsx' : format.toLowerCase();
+
 export const formatDate = (date: Date): string => {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');

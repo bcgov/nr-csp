@@ -27,10 +27,8 @@ public class R11Controller implements R11Api {
     @Override
     public ResponseEntity<Resource> generateR11Report(R11ReportRequest request) {
         ReportResult result = r11Service.generateReport(request);
-        String format = request.getReportFormat().getValue();
         log.info("POST   /api/R11 → 200 OK\n       body: {}", request);
-        MediaType mediaType = "CSV".equalsIgnoreCase(format)
-                ? MediaType.parseMediaType("text/csv") : MediaType.APPLICATION_PDF;
+        MediaType mediaType = MediaType.parseMediaType(request.getReportFormat().getMediaType());
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + result.filename() + "\"")
                 .contentType(mediaType)

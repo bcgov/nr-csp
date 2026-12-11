@@ -62,7 +62,7 @@ public class R06Service {
         String format = request.getReportFormat().getValue();
         log.info("Generating R06 report format={}", format);
         boolean csv = "CSV".equalsIgnoreCase(format);
-        String ext = csv ? "csv" : "pdf";
+        String ext = request.getReportFormat().getExtension();
         String mainPath = csv ? r06CsvTemplatePath : r06TemplatePath;
         String sub1Path = csv ? r06Subreport1CsvPath : r06Subreport1Path;
         String sub2Path = csv ? r06Subreport2CsvPath : r06Subreport2Path;

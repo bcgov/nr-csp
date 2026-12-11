@@ -2,21 +2,19 @@ package ca.bc.gov.nrs.csp.backend.service;
 
 import ca.bc.gov.nrs.csp.backend.controller.dto.report.R13ReportRequest;
 import ca.bc.gov.nrs.csp.backend.controller.dto.report.R13ShowOptions;
+import ca.bc.gov.nrs.csp.backend.controller.dto.report.ReportFormat;
 import ca.bc.gov.nrs.csp.backend.exception.ReportGenerationException;
 import ca.bc.gov.nrs.csp.backend.exception.ResourceNotFoundException;
 import ca.bc.gov.nrs.csp.backend.exception.ValidationException;
 import ca.bc.gov.nrs.csp.backend.security.SecurityContextUtils;
 import ca.bc.gov.nrs.csp.backend.service.model.LookupItem;
 import ca.bc.gov.nrs.csp.backend.service.model.ReportResult;
+import ca.bc.gov.nrs.csp.backend.service.reporting.JasperReportRenderer;
 import ca.bc.gov.nrs.csp.backend.service.reporting.ReportFilenames;
 import ca.bc.gov.nrs.csp.backend.service.reporting.ReportMonthPeriod;
 import ca.bc.gov.nrs.csp.backend.util.validation.ValidationResult;
 import ca.bc.gov.nrs.csp.backend.util.validation.reports.R13Validator;
 import net.sf.jasperreports.engine.*;
-import net.sf.jasperreports.engine.export.JRCsvExporter;
-import net.sf.jasperreports.export.SimpleCsvExporterConfiguration;
-import net.sf.jasperreports.export.SimpleExporterInput;
-import net.sf.jasperreports.export.SimpleWriterExporterOutput;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.dom4j.Document;
@@ -27,7 +25,6 @@ import org.springframework.stereotype.Service;
 
 import javax.sql.DataSource;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -48,8 +45,11 @@ public class R13Service {
     private static final Logger log = LoggerFactory.getLogger(R13Service.class);
 
     private static final int DEFAULT_TABLE_WIDTH = 800;
+    // Excel keeps only one of two overlapping cells, so each workbook column gets its own width.
+    private static final int WORKBOOK_COLUMN_WIDTH = 100;
 
     private final DataSource dataSource;
+    private final JasperReportRenderer renderer;
     private final LookupService lookupService;
     private final SearchService searchService;
     private final Clock clock;
@@ -64,10 +64,12 @@ public class R13Service {
     private String r13CsvTemplatePath;
 
     public R13Service(@org.springframework.beans.factory.annotation.Autowired(required = false) DataSource dataSource,
+                      JasperReportRenderer renderer,
                       LookupService lookupService,
                       SearchService searchService,
                       Clock clock) {
         this.dataSource = dataSource;
+        this.renderer = renderer;
         this.lookupService = lookupService;
         this.searchService = searchService;
         this.clock = clock;
@@ -77,19 +79,20 @@ public class R13Service {
         validate(request);
         String format = request.getReportFormat().getValue();
         log.info("Generating R13 report format={}", format);
-        String ext = "CSV".equalsIgnoreCase(format) ? "csv" : "pdf";
+        String ext = request.getReportFormat().getExtension();
         String filename = ReportFilenames.timestamped("R13", ext, clock);
 
         R13ShowOptions showOptions = request.getShowOptions() != null
                 ? request.getShowOptions() : new R13ShowOptions();
         String templatePath = "CSV".equalsIgnoreCase(format) ? r13CsvTemplatePath : r13TemplatePath;
-        String cacheKey = templatePath + ":" + showOptions.toCacheKey();
+        boolean workbook = request.getReportFormat() == ReportFormat.XLS;
+        String cacheKey = templatePath + ":" + showOptions.toCacheKey() + (workbook ? ":workbook" : "");
 
         JasperReport jasperReport = compiledReportCache.computeIfAbsent(cacheKey, key -> {
             try {
                 log.info("Compiling JRXML for cache key: {}", key);
                 String jrxml = loadTemplate(templatePath);
-                jrxml = modifyTemplateContent(jrxml, showOptions.toShowMap());
+                jrxml = modifyTemplateContent(jrxml, showOptions.toShowMap(), workbook);
                 return compileReport(jrxml);
             } catch (Exception e) {
                 throw new ReportGenerationException("Failed to compile JRXML template.", e);
@@ -103,7 +106,7 @@ public class R13Service {
             throw new ResourceNotFoundException("The R13 report returned no data for the given parameters.");
         }
 
-        byte[] data = exportReport(jasperPrint, format);
+        byte[] data = renderer.exportReport(jasperPrint, format, "R13");
         return new ReportResult(data, filename);
     }
 
@@ -137,7 +140,7 @@ public class R13Service {
 
     // ── JRXML column show/hide ──────────────────────────────────────────────
 
-    private String modifyTemplateContent(String jrxmlContent, Map<String, Boolean> showParams)
+    private String modifyTemplateContent(String jrxmlContent, Map<String, Boolean> showParams, boolean workbook)
             throws Exception {
         Document doc = DocumentHelper.parseText(jrxmlContent);
         for (Map.Entry<String, Boolean> entry : showParams.entrySet()) {
@@ -146,7 +149,7 @@ public class R13Service {
                 doc = removeUnshownField(doc, fieldName);
             }
         }
-        return relocateFields(doc, DEFAULT_TABLE_WIDTH).asXML();
+        return relocateFields(doc, DEFAULT_TABLE_WIDTH, workbook).asXML();
     }
 
     private Document removeUnshownField(Document doc, String fieldName) {
@@ -170,7 +173,7 @@ public class R13Service {
         return doc;
     }
 
-    private Document relocateFields(Document doc, int width) {
+    private Document relocateFields(Document doc, int width, boolean workbook) {
         List<Element> allHeaderREs = findReportElements(doc, "columnHeader", "staticText", null);
         List<Object[]> pairs = new ArrayList<>();
         for (Element re : allHeaderREs) {
@@ -185,6 +188,10 @@ public class R13Service {
 
         int m = pairs.isEmpty() ? 1 : pairs.size();
         int colWidth = width / m;
+        if (workbook) {
+            colWidth = Math.max(colWidth, WORKBOOK_COLUMN_WIDTH);
+            widenPage(doc, colWidth * m);
+        }
         int index = 0;
         int leftmostSummaryX = 2 * width;
 
@@ -206,6 +213,7 @@ public class R13Service {
 
             for (Element n : allNs) {
                 int newX = colWidth * index;
+                if (workbook) n.addAttribute("width", String.valueOf(colWidth));
                 if (!summaryNs.contains(n)) {
                     n.addAttribute("x", String.valueOf(newX));
                 } else {
@@ -231,6 +239,16 @@ public class R13Service {
             }
         }
         return doc;
+    }
+
+    // Grows the page when the workbook columns need more than its width.
+    private void widenPage(Document doc, int tableWidth) {
+        Element root = doc.getRootElement();
+        int columnWidth = Integer.parseInt(root.attributeValue("columnWidth"));
+        if (tableWidth <= columnWidth) return;
+        int margins = Integer.parseInt(root.attributeValue("leftMargin")) + Integer.parseInt(root.attributeValue("rightMargin"));
+        root.addAttribute("columnWidth", String.valueOf(tableWidth));
+        root.addAttribute("pageWidth", String.valueOf(tableWidth + margins));
     }
 
     private List<Element> findReportElements(Document doc, String section, String elementKind, String key) {
@@ -277,28 +295,6 @@ public class R13Service {
         } catch (JRException | SQLException e) {
             throw new ReportGenerationException("Failed to fill R13 report from database", e);
         }
-    }
-
-    private byte[] exportReport(JasperPrint jasperPrint, String format) {
-        try {
-            return switch (format.toLowerCase()) {
-                case "pdf" -> JasperExportManager.exportReportToPdf(jasperPrint);
-                case "csv" -> exportToCsv(jasperPrint);
-                default -> throw new ReportGenerationException("Unsupported report format: " + format, null);
-            };
-        } catch (JRException e) {
-            throw new ReportGenerationException("Failed to export R13 report to " + format, e);
-        }
-    }
-
-    private byte[] exportToCsv(JasperPrint jasperPrint) throws JRException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        JRCsvExporter exporter = new JRCsvExporter();
-        exporter.setExporterInput(new SimpleExporterInput(jasperPrint));
-        exporter.setExporterOutput(new SimpleWriterExporterOutput(out));
-        exporter.setConfiguration(new SimpleCsvExporterConfiguration());
-        exporter.exportReport();
-        return out.toByteArray();
     }
 
     // ── Parameter building ─────────────────────────────────────────────────────

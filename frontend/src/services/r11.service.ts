@@ -1,10 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
 
 import { apiClient } from '@/config/api/request';
-import { parseContentDispositionFilename } from '@/utils/report';
+import { exportFileExtension, parseContentDispositionFilename } from '@/utils/report';
 
 export interface R11ReportRequest {
-  reportFormat: 'PDF' | 'CSV';
+  reportFormat: 'PDF' | 'CSV' | 'XLS';
   dateFrom?: string;
   dateTo?: string;
   timeFrame?: string;
@@ -25,7 +25,7 @@ export interface R11ReportResult {
 const generateR11Report = (request: R11ReportRequest): Promise<R11ReportResult> =>
   apiClient.post<Blob>('/R11', request, { responseType: 'blob' }).then((response) => {
     const disposition: string = response.headers['content-disposition'] ?? '';
-    const ext = request.reportFormat === 'CSV' ? 'csv' : 'pdf';
+    const ext = exportFileExtension(request.reportFormat);
     const filename = parseContentDispositionFilename(disposition) ?? `R11_${Date.now()}.${ext}`;
     return { blob: response.data, filename };
   });
