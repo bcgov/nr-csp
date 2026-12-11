@@ -1,9 +1,15 @@
+import { useState } from 'react';
+
+import { SessionExtendedToast, SessionTimeoutWarning } from '@/components/core/SessionTimeoutWarning';
 import { env } from '@/env';
 import { useIdleTimeout } from '@/hooks/useIdleTimeout';
 import { getOidcUser, isSessionEnded } from '@/service/oidc-service';
 
 import { emitSessionExpired } from './sessionExpiredSignal';
 import { useAuth } from './useAuth';
+
+/** As in LEXIS, the warning opens five minutes before the idle sign-out. */
+export const SESSION_WARNING_MS = 5 * 60_000;
 
 /**
  * Signs the user out after a period of inactivity, independent of the
@@ -12,10 +18,12 @@ import { useAuth } from './useAuth';
  */
 export function IdleTimeoutWatcher() {
   const { isAuthenticated, signOut } = useAuth();
+  const [sessionExtended, setSessionExtended] = useState(false);
 
-  useIdleTimeout({
+  const { warningExpiresAt, continueSession } = useIdleTimeout({
     enabled: isAuthenticated && !env.mockUser,
     timeoutMs: env.idleTimeoutMs,
+    warningMs: SESSION_WARNING_MS,
     onTimeout: () => void signOut('timeout'),
     onActivity: () => {
       void getOidcUser().catch((error) => {
@@ -24,5 +32,34 @@ export function IdleTimeoutWatcher() {
     },
   });
 
-  return null;
+  // Renewing now shows an ended SSO session at once. A temporary SSO or network failure keeps the
+  // session, as activity renewal does; the next request retries the renewal.
+  const stayLoggedIn = async () => {
+    try {
+      if (!(await getOidcUser({ forceRefresh: true }))) {
+        emitSessionExpired();
+        return;
+      }
+    } catch (error) {
+      if (isSessionEnded(error)) {
+        emitSessionExpired();
+        return;
+      }
+    }
+    continueSession();
+    setSessionExtended(true);
+  };
+
+  return (
+    <>
+      {warningExpiresAt !== null ? (
+        <SessionTimeoutWarning
+          expiresAt={warningExpiresAt}
+          onStayLoggedIn={stayLoggedIn}
+          onLogOut={() => void signOut()}
+        />
+      ) : null}
+      {sessionExtended && isAuthenticated ? <SessionExtendedToast onClose={() => setSessionExtended(false)} /> : null}
+    </>
+  );
 }

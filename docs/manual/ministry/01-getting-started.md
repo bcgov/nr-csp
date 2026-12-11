@@ -95,7 +95,14 @@ change. A red asterisk (\*) marks a required field.
 
 ## Session time-out
 
-After 30 minutes with no activity, CSP logs you out. Activity in any open
-CSP tab counts, and when one tab times out they all do. The welcome page then
-shows **You've been logged out** until you close it. Changes you hadn't saved
-are lost, and CSP doesn't warn you first, so save as you go.
+After 25 minutes with no activity, CSP shows
+**You’re about to be logged out** with a five-minute countdown. Select
+**Stay logged in** to keep working: CSP confirms with
+**You’re still logged in** at the top right of the page. Select **Log out**
+to log out now. Moving the mouse or typing doesn't
+close the message; only its buttons do, or activity in another CSP tab.
+
+If the countdown ends, CSP logs you out. Activity in any open CSP tab counts,
+and when one tab times out they all do. The welcome page then shows
+**You've been logged out** until you close it. Changes you hadn't
+saved are lost, so save as you go.

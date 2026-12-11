@@ -566,6 +566,22 @@ because ending the Keycloak session doesn't end the SiteMinder session behind Bu
 30-minute inactivity limit and cross-tab activity/logout messages; temporary SSO/network
 renewal failures preserve the session, while expired/revoked refresh tokens end it.
 
+**Idle warning.** As in LEXIS, `IdleTimeoutWatcher` opens a "You're about to be logged out"
+dialog five minutes before the idle sign-out, with a countdown. While it is open, activity in
+that tab no longer counts: only **Stay logged in** (a forced token renewal, then a "You're still
+logged in" toast, the app's only toast) or activity in another tab keeps the session. A
+renewal that SSO rejects ends the session; a temporary failure keeps it.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Active: Sign in
+    Active --> Active: Activity in any tab
+    Active --> Warning: idleTimeoutMinutes − 5 min idle
+    Warning --> Active: Stay logged in, or activity in another tab
+    Warning --> SignedOut: Countdown ends, or Log out
+    SignedOut --> [*]: Welcome page (banner after a timeout)
+```
+
 ## Runtime configuration
 
 Nothing environment-specific is baked into the frontend build. The SPA reads

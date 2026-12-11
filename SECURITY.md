@@ -71,7 +71,9 @@ you add one.
   deliberately, which is correct for bearer-token auth with no browser-automatable credential.
 - Signing out clears local OIDC credentials and redirects through SiteMinder and the configured
   CSS realm back to `/`, using `id_token_hint` when available. There is no legacy broker popup.
-- Idle sessions sign out after `idleTimeoutMinutes` (default 30), independently of token expiry.
+- Idle sessions sign out after `idleTimeoutMinutes` (default 30), independently of token expiry,
+  with a warning five minutes before. Once it shows, only its **Stay logged in** button or
+  activity in another tab extends the session.
   Requests and user activity share token renewal. Expired/revoked refresh tokens end the session;
   temporary SSO/network failures preserve the credentials for recovery.
 
