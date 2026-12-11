@@ -2,8 +2,7 @@
 
 The **Coast Selling Price (CSP) System** for the BC Ministry of Forests. Users submit, review
 and approve coastal log sale invoices, maintain the sort-code and flat-price-conversion
-reference tables, and run the R06–R13 reports. It replaces the legacy CSP system (Oracle Forms
-+ JasperReports Server).
+reference tables, and run the R06–R13 reports. It replaces the legacy CSP system (Oracle Forms and JasperReports Server).
 
 Invoices reach CSP two ways: **electronically**, as ESF XML submissions pulled from an Oracle
 queue and run through a schema + business-rule validation pipeline; or **manually**, keyed in
