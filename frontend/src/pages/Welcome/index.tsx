@@ -71,6 +71,7 @@ export function WelcomePage() {
           {signOutReason === 'timeout' && !sessionExpiredDismissed ? (
             // LEXIS's landing-page notice. The user was away, so it stays until they close it.
             <AppNotification
+              className="welcome-page__session-expired"
               kind="warning"
               title="You've been logged out"
               subtitle="Your session expired for security reasons and any unsaved changes were lost. Log in again to continue."
