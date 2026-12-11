@@ -1353,6 +1353,18 @@ describe('InvoicePage — print this invoice', () => {
     expect(h.openOrDownloadPdf).not.toHaveBeenCalled();
   });
 
+  it('offers PDF, CSV and XLS, and downloads the XLS workbook', async () => {
+    const blob = new Blob(['xlsx']);
+    printSucceeds({ blob, filename: 'R06.xlsx' });
+    await renderLoaded();
+    await userEvent.click(printMenu());
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['PDF', 'CSV', 'XLS']);
+    await userEvent.click(screen.getByRole('menuitem', { name: 'XLS' }));
+    expect(h.mutations.print.mutate).toHaveBeenCalledWith({ id: 1, format: 'XLS' }, expect.anything());
+    expect(h.downloadBlob).toHaveBeenCalledWith(blob, 'R06.xlsx');
+    expect(h.openOrDownloadPdf).not.toHaveBeenCalled();
+  });
+
   it('says so when the browser blocked the PDF tab and it downloaded instead', async () => {
     h.openOrDownloadPdf.mockReturnValueOnce(false);
     printSucceeds({ blob: new Blob(['%PDF']), filename: 'R06.pdf' });
@@ -1392,6 +1404,9 @@ describe('InvoicePage — print this invoice', () => {
     h.usePermission.mockImplementation((action) => ROLE_PERMISSIONS.ENTRY.has(action));
     await renderLoaded({ invStatus: 'APP', submissionNumber: 67890 });
     expect(printMenu()).toBeEnabled();
+    expect(ROLE_PERMISSIONS.ENTRY.has('invoiceDetails/XLS')).toBe(false);
+    await userEvent.click(printMenu());
+    expect(await screen.findByRole('menuitem', { name: 'XLS' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Export table' })).not.toBeInTheDocument();
     expect(ROLE_PERMISSIONS.ENTRY.has('reports')).toBe(false);
     expect(ROLE_PERMISSIONS.ENTRY.has('r06')).toBe(false);

@@ -442,4 +442,16 @@ describe('printInvoice', () => {
 
     expect(result.filename).toBe('R06.csv');
   });
+
+  it('names a fallback XLS file as an .xlsx workbook', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ data: new Blob(['xlsx']), headers: {} });
+
+    const result = await printInvoice(7, 'XLS');
+
+    expect(apiClient.get).toHaveBeenCalledWith('/invoices/7/print', {
+      params: { reportFormat: 'XLS' },
+      responseType: 'blob',
+    });
+    expect(result.filename).toBe('R06.xlsx');
+  });
 });

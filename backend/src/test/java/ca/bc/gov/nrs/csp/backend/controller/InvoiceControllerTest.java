@@ -534,6 +534,17 @@ class InvoiceControllerTest {
     }
 
     @Test
+    void print_xls_returnsAnXlsxWorkbook() throws Exception {
+        given(r06Service.printInvoice(2007370L, ReportFormat.XLS))
+                .willReturn(new ReportResult(new byte[]{1, 2}, "R06_20261210.xlsx"));
+
+        mockMvc.perform(get("/api/invoices/2007370/print").param("reportFormat", "XLS"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.parseMediaType(ReportFormat.XLSX_MEDIA_TYPE)))
+                .andExpect(header().string("Content-Disposition", containsString("R06_20261210.xlsx")));
+    }
+
+    @Test
     void print_unknownInvoice_returns404() throws Exception {
         given(r06Service.printInvoice(99L, ReportFormat.PDF))
                 .willThrow(new ResourceNotFoundException("The R06 report returned no data for the given parameters."));

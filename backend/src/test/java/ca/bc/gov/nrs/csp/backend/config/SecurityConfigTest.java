@@ -223,6 +223,15 @@ class SecurityConfigTest {
                 .andExpect(status().isOk());
     }
 
+    // The print is gated on invoiceDetails/Prints, not a format action, so Data Entry gets every format.
+    @Test
+    @WithMockUser(authorities = Roles.ENTRY)
+    void dataEntryCanPrintAnInvoiceAsXls() throws Exception {
+        given(r06Service.printInvoice(anyLong(), any())).willReturn(new ReportResult(new byte[]{1}, "R06.xlsx"));
+
+        mockMvc.perform(get("/api/invoices/1/print?reportFormat=XLS")).andExpect(status().isOk());
+    }
+
     @Test
     @WithMockUser(authorities = {"SUBMITTER", "FOREST_CLIENT-00000001"})
     void submitterCannotPrintAnInvoice() throws Exception {

@@ -50,7 +50,7 @@ public interface InvoiceApi {
             @Parameter(description = "Invoice id", example = "12345") @PathVariable Long id);
 
     @Operation(summary = "Print a saved invoice",
-            description = "Runs the R06 invoice print out for this invoice only, by its id, in PDF or CSV.")
+            description = "Runs the R06 invoice print out for this invoice only, by its id, in PDF, CSV or XLS (.xlsx).")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Invoice printed"),
             @ApiResponse(responseCode = "400", description = "Unknown report format",
@@ -61,10 +61,10 @@ public interface InvoiceApi {
                     content = @Content(schema = @Schema(implementation = ApiError.class)))
     })
     @GetMapping(value = "/{id}/print",
-            produces = {MediaType.APPLICATION_PDF_VALUE, "text/csv", MediaType.ALL_VALUE})
+            produces = {MediaType.APPLICATION_PDF_VALUE, "text/csv", ReportFormat.XLSX_MEDIA_TYPE, MediaType.ALL_VALUE})
     ResponseEntity<Resource> print(
             @Parameter(description = "Invoice id", example = "12345") @PathVariable Long id,
-            @Parameter(description = "PDF or CSV", example = "PDF") @RequestParam ReportFormat reportFormat);
+            @Parameter(description = "PDF, CSV or XLS", example = "PDF") @RequestParam ReportFormat reportFormat);
 
     @Operation(summary = "Create a new invoice",
             description = "Always persists the new invoice with status DRAFT and creates a parent submission. The response body's warnings list contains any non-blocking validation warnings raised during the save.")

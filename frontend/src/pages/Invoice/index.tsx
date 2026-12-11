@@ -159,7 +159,7 @@ const mergeWarnings = (
 };
 
 // The invoice print's output formats. A PDF opens in a new tab; the others download.
-const PRINT_FORMATS: InvoicePrintFormat[] = ['PDF', 'CSV'];
+const PRINT_FORMATS: InvoicePrintFormat[] = ['PDF', 'CSV', 'XLS'];
 
 type InvoiceActionResult = ActionResult & {
   /** A line items result shows in the Line items card, as LEXIS shows a section's result beside it. */

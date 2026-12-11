@@ -251,14 +251,15 @@ instead.
 ### Print an invoice
 
 1. Open a saved invoice. It can have any status.
-2. Select **Print this invoice**, then **PDF** or **CSV**.
+2. Select **Print this invoice**, then **PDF**, **CSV** or **XLS**.
 
 The printout is the **R06 - Invoice print out** of this invoice only, with
 its summary, its groups and its line items, as last saved. Another invoice
 with the same number isn't included. A PDF opens in a new browser tab, where
 you can read, save or print it. If your browser blocks the new tab, CSP
-downloads the PDF instead and says so. A CSV file downloads. While CSP
-prepares it, the button reads **Printing…**.
+downloads the PDF instead and says so. A CSV file or an XLS workbook (.xlsx)
+downloads; the workbook is laid out like the PDF. While CSP prepares it, the
+button reads **Printing…**.
 
 <!-- roles: admin, approver, viewer -->
 ### Export the group summary
