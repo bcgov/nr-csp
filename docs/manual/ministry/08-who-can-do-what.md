@@ -23,7 +23,7 @@ If you hold more than one, you can do everything each one allows.
 | View and export the flat price conversion and sort code tables | Yes | Yes | No | Yes |
 | Add, change and delete flat price conversions and sort codes | Yes | No | No | No |
 | Run reports R06 to R13 | Yes | Yes | No | Yes |
-| Upload an XML file for a client | Yes | Yes | No | Yes |
+| Upload an XML file for a client | Yes | Yes | No | No |
 | Submission History | Yes | Yes | No | Yes |
 
 Industry users have the **Submitter** role. They upload files and see

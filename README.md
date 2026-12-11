@@ -13,6 +13,14 @@ sit seven operational reports (R06–R13; there is no R09), each renderable as P
 Spring Boot 4 (Java 21) backend · React 19 + IBM Carbon frontend · Oracle · deployed to
 OpenShift. See [ARCHITECTURE.md](ARCHITECTURE.md) for the full stack and system design.
 
+**DevOps**
+***
+[![License](https://img.shields.io/github/license/bcgov/nr-csp.svg)](LICENSE)
+[![Merge](https://github.com/bcgov/nr-csp/actions/workflows/merge.yml/badge.svg)](https://github.com/bcgov/nr-csp/actions/workflows/merge.yml)
+[![Analysis](https://github.com/bcgov/nr-csp/actions/workflows/analysis.yml/badge.svg)](https://github.com/bcgov/nr-csp/actions/workflows/analysis.yml)
+[![Scheduled](https://github.com/bcgov/nr-csp/actions/workflows/scheduled.yml/badge.svg)](https://github.com/bcgov/nr-csp/actions/workflows/scheduled.yml)
+[![Regression](https://github.com/bcgov/nr-csp/actions/workflows/regression.yml/badge.svg)](https://github.com/bcgov/nr-csp/actions/workflows/regression.yml)
+
 **Frontend**
 ***
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=bcgov-sonarcloud_nr-csp_frontend&metric=alert_status&style=flat)](https://sonarcloud.io/summary/overall?id=bcgov-sonarcloud_nr-csp_frontend)
@@ -329,7 +337,7 @@ client.
 
 ## Testing
 
-Three layers, each run independently.
+Three layers, each run independently, plus a [weekly TEST regression](#weekly-test-regression).
 
 ### Backend — unit and integration
 
@@ -405,6 +413,17 @@ still returns 200.
 > [`coverage-guide.md`](frontend/e2e/coverage-guide.md) and
 > [`defects-guide.md`](frontend/e2e/defects-guide.md), plus per-use-case `coverage.md` and
 > `defects.md` files under `frontend/e2e/features/`.
+
+### Weekly TEST regression
+
+The `Regression` workflow runs a read-only Playwright suite against TEST on Thursdays and by manual
+dispatch, on `main` only. It signs in as a real IDIR that holds `CSP_ADMIN` (the same account as
+LEXIS, which runs on Wednesdays), opens every administrator page and runs a few searches. Writes are
+blocked in the browser. It reads the IDIR credentials from the GitHub `test` environment's secrets,
+and its reporter keeps sensitive output out of the public logs. Business BCeID is deliberately not
+covered, because repeated automated sign-ins can lock the TEST account. See
+[`frontend/e2e/README.md`](frontend/e2e/README.md#weekly-test-regression) for the checks, the
+required secrets and how to run it locally.
 
 ## Working outside containers
 
@@ -517,6 +536,8 @@ All workflows live in `.github/workflows/`.
 | `release-prod.yml` | Manual, tested tag | Deploys PROD by immutable image digest with the vanity route |
 | `pr-close.yml` | PR closed | Tears down the PR environment and promotes images |
 | `scheduled.yml` | Cron / manual | Closes stale branches and PRs, purges old PR deployments, regenerates SchemaSpy docs, runs OWASP ZAP full scans |
+| `regression.yml` | Weekly cron / manual, `main` only | Signs in to TEST as an IDIR administrator and runs the read-only [weekly regression](#weekly-test-regression) |
+| `ai-review.yml` | `/ai-review` PR comment | Posts an AI code review on the PR |
 
 Sysdig alert definitions are version-controlled in `monitoring/alerts/` (`replicas.json`,
 `crashloop.json`, `restarts.json`) and synced automatically after a prod deploy.
@@ -646,7 +667,7 @@ has the environment, rather than in the frontend deploy template.
 |---|---|
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Tech stack, system design, data access, auth flow, reporting pipeline |
 | [`docs/manual/`](docs/manual/README.md) | End-user manuals for industry (Business BCeID) and ministry (IDIR) users, updated with the code |
-| [`frontend/e2e/README.md`](frontend/e2e/README.md) | **End-to-end testing** — stack setup, seeded DB, tags, layout, pitfalls |
+| [`frontend/e2e/README.md`](frontend/e2e/README.md) | **End-to-end testing** — stack setup, seeded DB, tags, layout, pitfalls, weekly TEST regression |
 | [`frontend/e2e/coverage-guide.md`](frontend/e2e/coverage-guide.md) | How per-use-case `coverage.md` files are written |
 | [`frontend/e2e/defects-guide.md`](frontend/e2e/defects-guide.md) | How discovered defects are recorded and tracked |
 | [`docs/submission-validation-business-rules.md`](docs/submission-validation-business-rules.md) | Every business rule applied to an electronic ESF submission, ported from the legacy app |
