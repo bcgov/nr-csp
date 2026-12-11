@@ -539,6 +539,7 @@ const APPROVE_ACTIONS = new Set([
   SUBMISSION_HISTORY,
 ]);
 
+// Viewer is read-only, with no XML upload: legacy granted upload through an ESF role, never a CSP one.
 const VIEW_ACTIONS = new Set([
   INVOICE_SEARCH,
   INVOICE_SEARCH_SEARCH,
@@ -657,7 +658,6 @@ const VIEW_ACTIONS = new Set([
   SEARCH_CLEAR,
   SEARCH_DETAILS,
   SEARCH_SEARCH,
-  SUBMISSION_UPLOAD,
   SUBMISSION_HISTORY,
 ]);
 

@@ -171,11 +171,21 @@ describe('ProtectedRoute — page access', () => {
     },
   );
 
-  it.each(['ADMIN', 'APPROVE', 'VIEW'] as Role[])('lets %s open every page', (role) => {
+  it.each(['ADMIN', 'APPROVE'] as Role[])('lets %s open every page', (role) => {
     for (const route of Object.keys(ROUTE_PAGES)) {
       signedInAs([role]);
       const { unmount } = renderAt(route);
       expect(screen.getByText(`Page ${route}`), route).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('lets VIEW open every page but Upload Submission, which sends them to Search', () => {
+    for (const route of Object.keys(ROUTE_PAGES)) {
+      signedInAs(['VIEW']);
+      const { unmount } = renderAt(route);
+      const destination = route === ROUTES.UPLOAD_SUBMISSION ? ROUTES.SEARCH : route;
+      expect(screen.getByText(`Page ${destination}`), route).toBeInTheDocument();
       unmount();
     }
   });

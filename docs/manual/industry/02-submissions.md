@@ -98,6 +98,13 @@ History** and look for the submission before you upload the file again. If
 CSP refuses the submission instead, it shows the reason and nothing is saved:
 correct the problem and select **Submit** again.
 
+While a file is chosen, leaving **Upload Submission** asks **Discard
+changes?** Select **Keep editing** to stay with the file and your changes,
+or **Discard changes** to leave without submitting. Refreshing or closing the
+tab asks too. If you open another page while CSP shows **Submitting…**, CSP
+finishes the save first and then opens it; if the file isn't saved, you stay
+to see why.
+
 ### Fix a file CSP can't read
 
 If the file isn't valid XML in the CSP format, CSP shows **issue(s) found in
@@ -141,6 +148,10 @@ submission when one of its invoices names your forest client as buyer or
 seller. In that submission you see only those invoices, and not who
 submitted it: **Submitted By**, **Email Address** and **Telephone Number**
 show a dash (—).
+
+If the list can't be loaded, CSP shows **Failed to load submissions.** and
+the reason. Select **Retry** to load it again. **No submissions found**
+appears only when you have no submissions.
 
 ### Read a submission and staff comments
 

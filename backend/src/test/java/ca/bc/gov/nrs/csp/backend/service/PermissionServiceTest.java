@@ -170,11 +170,18 @@ class PermissionServiceTest {
     }
 
     @Test
-    void every_staff_role_keeps_upload_and_history() {
-        for (String role : List.of(Roles.ADMIN, Roles.APPROVE, Roles.VIEW)) {
+    void admin_and_approver_keep_upload_and_history() {
+        for (String role : List.of(Roles.ADMIN, Roles.APPROVE)) {
             assertTrue(service.hasPermission(auth(role), SUBMISSION_UPLOAD), role);
             assertTrue(service.hasPermission(auth(role), SUBMISSION_HISTORY), role);
         }
+    }
+
+    // Legacy upload came from an ESF role, never a CSP one, so Viewer only reads.
+    @Test
+    void viewer_keeps_history_without_upload() {
+        assertFalse(service.hasPermission(auth(Roles.VIEW), SUBMISSION_UPLOAD));
+        assertTrue(service.hasPermission(auth(Roles.VIEW), SUBMISSION_HISTORY));
     }
 
     @Test

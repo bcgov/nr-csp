@@ -130,10 +130,20 @@ describe('LayoutSideNav', () => {
     for (const name of ['Table maintenance', 'Submissions']) {
       fireEvent.click(group(name));
     }
-    for (const name of ['Search', 'Inbox', 'Invoice', 'Flat price conversion', 'Sort code', 'Upload Submission']) {
+    for (const name of ['Search', 'Inbox', 'Invoice', 'Flat price conversion', 'Sort code', 'Submission History']) {
       expect(screen.getByRole('link', { name })).toBeInTheDocument();
     }
     expect(group('Reports')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['ADMIN', true],
+    ['APPROVE', true],
+    ['VIEW', false],
+  ] as [Role, boolean][])('shows %s Upload Submission: %s', (role, shown) => {
+    arrange('/', [role]);
+    fireEvent.click(group('Submissions'));
+    expect(!!screen.queryByRole('link', { name: 'Upload Submission' })).toBe(shown);
   });
 
   it('shows a Business BCeID submitter only Upload Submission and Submission History', () => {

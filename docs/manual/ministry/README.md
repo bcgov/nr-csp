@@ -23,7 +23,8 @@ gets; see [../README.md](../README.md). -->
 | [4. Invoices](04-invoices.md) | Entering manual invoices, line items and groups, submitting, reviewing, statuses |
 | [5. Table maintenance](05-table-maintenance.md) | The flat price conversion and sort code tables | <!-- roles: admin, approver, viewer -->
 | [6. Reports](06-reports.md) | Reports R06 to R13 | <!-- roles: admin, approver, viewer -->
-| [7. Submissions](07-submissions.md) | Uploading an XML file for a client, Submission History | <!-- roles: admin, approver, viewer -->
+| [7. Submissions](07-submissions.md) | Uploading an XML file for a client, Submission History | <!-- roles: admin, approver -->
+| [7. Submissions](07-submissions.md) | Submission History | <!-- roles: viewer -->
 | [8. Who can do what](08-who-can-do-what.md) | The staff roles and what each one lets you do |
 
 ## How to read this manual

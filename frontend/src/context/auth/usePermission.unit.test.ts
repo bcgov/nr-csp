@@ -178,11 +178,18 @@ describe('usePermission – SUBMITTER role (Business BCeID)', () => {
     }
   });
 
-  it('staff roles keep upload and history', () => {
-    for (const role of ['ADMIN', 'APPROVE', 'VIEW'] as Role[]) {
+  it('Admin and Approver keep upload', () => {
+    for (const role of ['ADMIN', 'APPROVE'] as Role[]) {
       const { result } = renderHook(() => usePermission(SUBMISSION_UPLOAD), { wrapper: makeWrapper([role]) });
       expect(result.current, role).toBe(true);
     }
+  });
+
+  it('Viewer keeps history without upload', () => {
+    const upload = renderHook(() => usePermission(SUBMISSION_UPLOAD), { wrapper: makeWrapper(['VIEW']) });
+    const history = renderHook(() => usePermission(SUBMISSION_HISTORY), { wrapper: makeWrapper(['VIEW']) });
+    expect(upload.result.current).toBe(false);
+    expect(history.result.current).toBe(true);
   });
 });
 

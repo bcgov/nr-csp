@@ -83,9 +83,10 @@ public class SecurityConfig {
                         // and then need a staff role.
                         .requestMatchers("/api/health", "/actuator/health/readiness").permitAll()
                         // The only endpoints a submitter may call, named one by one so new ones stay
-                        // staff-only. Must precede the API_PATH rule.
+                        // staff-only. Must precede the API_PATH rule. Viewer is read-only: legacy upload
+                        // came from an ESF role, never a CSP one.
                         .requestMatchers(HttpMethod.POST, SUBMITTER_POST_PATHS)
-                        .hasAnyAuthority(Roles.ADMIN, Roles.APPROVE, Roles.VIEW, Roles.SUBMITTER)
+                        .hasAnyAuthority(Roles.ADMIN, Roles.APPROVE, Roles.SUBMITTER)
                         .requestMatchers(HttpMethod.GET, SUBMITTER_GET_PATHS)
                         .hasAnyAuthority(Roles.ADMIN, Roles.APPROVE, Roles.VIEW, Roles.SUBMITTER)
                         // Data Entry gets the manual invoice form, its print, search, and their supporting lookups.

@@ -247,9 +247,18 @@ class SecurityConfigTest {
     }
 
     @Test
+    void adminAndApprover_stillReachUploadAndHistory() throws Exception {
+        for (String role : new String[] {Roles.ADMIN, Roles.APPROVE}) {
+            var staff = user("u").authorities(new SimpleGrantedAuthority(role));
+            for (String path : SUBMITTER_POSTS) mockMvc.perform(post(path).with(staff)).andExpect(status().isOk());
+            for (String path : SUBMITTER_GETS) mockMvc.perform(get(path).with(staff)).andExpect(status().isOk());
+        }
+    }
+
+    @Test
     @WithMockUser(authorities = "VIEW")
-    void staff_stillReachUploadAndHistory() throws Exception {
-        for (String path : SUBMITTER_POSTS) mockMvc.perform(post(path)).andExpect(status().isOk());
+    void viewer_readsHistoryButCannotUpload() throws Exception {
+        for (String path : SUBMITTER_POSTS) mockMvc.perform(post(path)).andExpect(status().isForbidden());
         for (String path : SUBMITTER_GETS) mockMvc.perform(get(path)).andExpect(status().isOk());
     }
 
