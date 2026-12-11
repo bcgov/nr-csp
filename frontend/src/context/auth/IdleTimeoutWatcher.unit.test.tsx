@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { env } from '@/env';
 import * as useIdleTimeoutModule from '@/hooks/useIdleTimeout';
-import { getOidcUser } from '@/service/oidc-service';
+import { getOidcUser, hasSignOutStarted } from '@/service/oidc-service';
 
 import { IdleTimeoutWatcher, SESSION_WARNING_MS } from './IdleTimeoutWatcher';
 import { emitSessionExpired } from './sessionExpiredSignal';
@@ -26,6 +26,7 @@ vi.mock('@/env', () => ({
 
 vi.mock('@/service/oidc-service', async (importOriginal) => ({
   getOidcUser: vi.fn(),
+  hasSignOutStarted: vi.fn(() => false),
   isSessionEnded: (await importOriginal<typeof OidcService>()).isSessionEnded,
 }));
 
@@ -37,6 +38,7 @@ const mockUseAuth = useAuthModule.useAuth as ReturnType<typeof vi.fn>;
 const mockUseIdleTimeout = useIdleTimeoutModule.useIdleTimeout as ReturnType<typeof vi.fn>;
 const mockGetOidcUser = vi.mocked(getOidcUser);
 const mockEmitSessionExpired = vi.mocked(emitSessionExpired);
+const mockHasSignOutStarted = vi.mocked(hasSignOutStarted);
 const continueSession = vi.fn();
 
 const idleState = (warningExpiresAt: number | null = null) => ({ warningExpiresAt, continueSession });
@@ -167,6 +169,30 @@ describe('IdleTimeoutWatcher', () => {
     expect(mockEmitSessionExpired).not.toHaveBeenCalled();
   });
 
+  it('continues the session before the renewal answers, so the countdown cannot end first', async () => {
+    let finishRenewal: (value: never) => void = () => {};
+    mockGetOidcUser.mockReturnValue(new Promise((resolve) => (finishRenewal = resolve)));
+    renderWithWarning();
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stay logged in' })));
+    expect(continueSession).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('You’re still logged in')).not.toBeInTheDocument();
+
+    await act(async () => finishRenewal({ access_token: 'renewed' } as never));
+    expect(screen.getByText('You’re still logged in')).toBeInTheDocument();
+  });
+
+  it('ignores the renewal result once sign-out has started', async () => {
+    mockGetOidcUser.mockResolvedValue(null);
+    mockHasSignOutStarted.mockReturnValueOnce(true);
+    renderWithWarning();
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stay logged in' })));
+
+    expect(mockEmitSessionExpired).not.toHaveBeenCalled();
+    expect(screen.queryByText('You’re still logged in')).not.toBeInTheDocument();
+  });
+
   it('ends the session when staying logged in finds it has ended', async () => {
     mockGetOidcUser.mockRejectedValue(new ErrorResponse({ error: 'invalid_grant' }));
     renderWithWarning();
@@ -174,7 +200,6 @@ describe('IdleTimeoutWatcher', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stay logged in' })));
 
     expect(mockEmitSessionExpired).toHaveBeenCalledTimes(1);
-    expect(continueSession).not.toHaveBeenCalled();
     expect(screen.queryByText('You’re still logged in')).not.toBeInTheDocument();
   });
 
@@ -185,7 +210,7 @@ describe('IdleTimeoutWatcher', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stay logged in' })));
 
     expect(mockEmitSessionExpired).toHaveBeenCalledTimes(1);
-    expect(continueSession).not.toHaveBeenCalled();
+    expect(screen.queryByText('You’re still logged in')).not.toBeInTheDocument();
   });
 
   it('keeps the session when staying logged in fails temporarily', async () => {

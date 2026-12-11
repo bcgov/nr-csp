@@ -102,7 +102,13 @@ export function SessionTimeoutWarning({ expiresAt, onStayLoggedIn, onLogOut }: S
   // The theme class sits on a wrapper: on the overlay itself, Carbon's theme background hides the page.
   return createPortal(
     <div className={`cds--${theme}`}>
-      <div className="session-timeout-warning__overlay">
+      <div
+        className="session-timeout-warning__overlay"
+        // A backdrop click would move focus to the page behind; keep it in the dialog.
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget) event.preventDefault();
+        }}
+      >
         <div
           ref={dialogRef}
           className="session-timeout-warning"
@@ -151,7 +157,9 @@ export function SessionExtendedToast({ onClose }: { onClose: () => void }) {
   const { theme } = useTheme();
   const close = useStableCallback(onClose);
   const [isExiting, setIsExiting] = useState(false);
-  const [isPaused, setIsPaused] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
+  const isPaused = isHovered || isFocused;
 
   // As in LEXIS: hovering or focusing the toast pauses it, and it slides out before it unmounts.
   useEffect(() => {
@@ -171,10 +179,12 @@ export function SessionExtendedToast({ onClose }: { onClose: () => void }) {
     <div className={`cds--${theme}`}>
       <div
         className={`session-extended-toast${isExiting ? ' session-extended-toast--exiting' : ''}`}
-        onMouseEnter={() => setIsPaused(true)}
-        onMouseLeave={() => setIsPaused(false)}
-        onFocus={() => setIsPaused(true)}
-        onBlur={() => setIsPaused(false)}
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+        onFocus={() => setIsFocused(true)}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setIsFocused(false);
+        }}
       >
         <ToastNotification
           className="session-extended-toast__notification"

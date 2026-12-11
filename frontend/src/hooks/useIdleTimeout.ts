@@ -7,7 +7,8 @@ const ACTIVITY_EVENTS = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scr
 /** Local activity events are collapsed to at most one reset per this window. */
 const ACTIVITY_THROTTLE_MS = 5000;
 
-type IdleMessage = { type: 'activity' } | { type: 'logout' };
+// `at` is when the activity happened, so every tab works to the same deadline.
+type IdleMessage = { type: 'activity'; at?: number } | { type: 'logout' };
 
 interface UseIdleTimeoutOptions {
   /** Only tracks activity / schedules the timeout while true. */
@@ -52,63 +53,92 @@ export function useIdleTimeout({
     const channel = new BroadcastChannel(CHANNEL_NAME);
     let warningTimeoutId: ReturnType<typeof setTimeout>;
     let logoutTimeoutId: ReturnType<typeof setTimeout>;
+    let trailingBroadcastTimeoutId: ReturnType<typeof setTimeout> | undefined;
     let warningOpen = false;
+    let expiresAt = 0;
+    let lastLocalActivity = 0;
     let lastActivityBroadcast = 0;
+    let lastActivityHandled = 0;
 
-    function resetTimer() {
+    function resetTimer(lastActivityAt: number) {
       clearTimeout(warningTimeoutId);
       clearTimeout(logoutTimeoutId);
       if (warningOpen) {
         warningOpen = false;
         setWarningExpiresAt(null);
       }
-      const expiresAt = Date.now() + timeoutMs;
+      const deadline = lastActivityAt + timeoutMs;
+      expiresAt = deadline;
       warningTimeoutId = setTimeout(
         () => {
           warningOpen = true;
-          setWarningExpiresAt(expiresAt);
+          setWarningExpiresAt(deadline);
         },
-        Math.max(0, timeoutMs - warningMs),
+        Math.max(0, deadline - warningMs - Date.now()),
       );
-      logoutTimeoutId = setTimeout(() => {
-        channel.postMessage({ type: 'logout' } satisfies IdleMessage);
-        handleTimeout();
-      }, timeoutMs);
+      logoutTimeoutId = setTimeout(
+        () => {
+          channel.postMessage({ type: 'logout' } satisfies IdleMessage);
+          handleTimeout();
+        },
+        Math.max(0, deadline - Date.now()),
+      );
+    }
+
+    function broadcastActivity(at: number) {
+      clearTimeout(trailingBroadcastTimeoutId);
+      trailingBroadcastTimeoutId = undefined;
+      lastActivityBroadcast = Date.now();
+      channel.postMessage({ type: 'activity', at } satisfies IdleMessage);
     }
 
     function handleLocalActivity() {
       // As in LEXIS, once the warning is open only its buttons keep or end the session.
       if (warningOpen) return;
-      resetTimer();
       const now = Date.now();
-      if (now - lastActivityBroadcast < ACTIVITY_THROTTLE_MS) return;
-      lastActivityBroadcast = now;
-      handleActivity();
-      channel.postMessage({ type: 'activity' } satisfies IdleMessage);
+      lastLocalActivity = now;
+      resetTimer(now);
+      if (now - lastActivityHandled >= ACTIVITY_THROTTLE_MS) {
+        lastActivityHandled = now;
+        handleActivity();
+      }
+      const sinceBroadcast = now - lastActivityBroadcast;
+      if (sinceBroadcast >= ACTIVITY_THROTTLE_MS) {
+        broadcastActivity(now);
+      } else if (trailingBroadcastTimeoutId === undefined) {
+        // The last input in a throttle window is sent too, so no tab ends the session early.
+        trailingBroadcastTimeoutId = setTimeout(
+          () => broadcastActivity(lastLocalActivity),
+          ACTIVITY_THROTTLE_MS - sinceBroadcast,
+        );
+      }
     }
 
     function handleChannelMessage({ data }: MessageEvent<IdleMessage>) {
       if (data.type === 'activity') {
-        resetTimer();
+        // A tab still on the previous release sends no time; its message means activity now.
+        const at = typeof data.at === 'number' ? data.at : Date.now();
+        if (at + timeoutMs > expiresAt) resetTimer(at);
       } else if (data.type === 'logout') {
         handleTimeout();
       }
     }
 
     continueSessionRef.current = () => {
-      resetTimer();
-      lastActivityBroadcast = Date.now();
-      channel.postMessage({ type: 'activity' } satisfies IdleMessage);
+      const now = Date.now();
+      resetTimer(now);
+      broadcastActivity(now);
     };
     channel.addEventListener('message', handleChannelMessage);
     for (const event of ACTIVITY_EVENTS) {
       window.addEventListener(event, handleLocalActivity, { passive: true });
     }
-    resetTimer();
+    resetTimer(Date.now());
 
     return () => {
       clearTimeout(warningTimeoutId);
       clearTimeout(logoutTimeoutId);
+      clearTimeout(trailingBroadcastTimeoutId);
       continueSessionRef.current = () => undefined;
       setWarningExpiresAt(null);
       channel.removeEventListener('message', handleChannelMessage);

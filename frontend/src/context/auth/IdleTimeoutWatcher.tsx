@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { SessionExtendedToast, SessionTimeoutWarning } from '@/components/core/SessionTimeoutWarning';
 import { env } from '@/env';
 import { useIdleTimeout } from '@/hooks/useIdleTimeout';
-import { getOidcUser, isSessionEnded } from '@/service/oidc-service';
+import { getOidcUser, hasSignOutStarted, isSessionEnded } from '@/service/oidc-service';
 
 import { emitSessionExpired } from './sessionExpiredSignal';
 import { useAuth } from './useAuth';
@@ -32,21 +32,25 @@ export function IdleTimeoutWatcher() {
     },
   });
 
-  // Renewing now shows an ended SSO session at once. A temporary SSO or network failure keeps the
-  // session, as activity renewal does; the next request retries the renewal.
+  // The choice counts at once, in every tab, so a slow renewal can't let the countdown end first. Renewing
+  // then shows an ended SSO session straight away; a temporary SSO or network failure keeps the session, as
+  // activity renewal does, and the next request retries it.
   const stayLoggedIn = async () => {
+    continueSession();
     try {
-      if (!(await getOidcUser({ forceRefresh: true }))) {
+      const session = await getOidcUser({ forceRefresh: true });
+      if (hasSignOutStarted()) return;
+      if (!session) {
         emitSessionExpired();
         return;
       }
     } catch (error) {
+      if (hasSignOutStarted()) return;
       if (isSessionEnded(error)) {
         emitSessionExpired();
         return;
       }
     }
-    continueSession();
     setSessionExtended(true);
   };
 

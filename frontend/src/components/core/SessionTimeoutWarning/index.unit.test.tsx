@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -108,6 +108,19 @@ describe('SessionTimeoutWarning', () => {
     expect(onStayLoggedIn).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps focus in the dialog when the backdrop is clicked', () => {
+    renderWarning();
+    const overlay = document.querySelector('.session-timeout-warning__overlay') as HTMLElement;
+    const backdropPress = createEvent.mouseDown(overlay);
+    fireEvent(overlay, backdropPress);
+    expect(backdropPress.defaultPrevented).toBe(true);
+
+    const button = screen.getByRole('button', { name: 'Log out' });
+    const buttonPress = createEvent.mouseDown(button);
+    fireEvent(button, buttonPress);
+    expect(buttonPress.defaultPrevented).toBe(false);
+  });
+
   it('applies the active Carbon theme to the portal', () => {
     render(
       <ThemeContext.Provider value={{ theme: 'g100', toggleTheme: vi.fn() }}>
@@ -181,6 +194,24 @@ describe('SessionExtendedToast', () => {
     act(() => vi.advanceTimersByTime(5700));
     act(() => vi.advanceTimersByTime(300));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays paused while focus is inside, even after the pointer leaves', () => {
+    vi.useFakeTimers();
+    const onClose = vi.fn();
+    render(<SessionExtendedToast onClose={onClose} />);
+    const region = document.querySelector('.session-extended-toast') as HTMLElement;
+    const closeButton = screen.getByRole('button', { name: /close/i });
+
+    fireEvent.mouseEnter(region);
+    fireEvent.focus(closeButton);
+    fireEvent.mouseLeave(region);
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(region).not.toHaveClass('session-extended-toast--exiting');
+
+    fireEvent.blur(closeButton, { relatedTarget: document.body });
+    act(() => vi.advanceTimersByTime(5700));
+    expect(region).toHaveClass('session-extended-toast--exiting');
   });
 
   it('slides out from its close button', () => {

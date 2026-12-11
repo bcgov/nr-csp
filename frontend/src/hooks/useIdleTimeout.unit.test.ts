@@ -88,7 +88,7 @@ describe('useIdleTimeout', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(result.current.warningExpiresAt).toBeNull();
-    expect(received).toEqual([{ type: 'activity' }]);
+    expect(received).toEqual([{ type: 'activity', at: expect.any(Number) }]);
 
     act(() => vi.advanceTimersByTime(TIMEOUT_MS - 1));
     expect(onTimeout).not.toHaveBeenCalled();
@@ -125,6 +125,62 @@ describe('useIdleTimeout', () => {
     expect(result.current.warningExpiresAt).toBeNull();
     act(() => result.current.continueSession());
     expect(result.current.warningExpiresAt).toBeNull();
+  });
+
+  it('sends the last input in a throttle window to the other tabs, with its time', async () => {
+    renderHook(() =>
+      useIdleTimeout({ enabled: true, timeoutMs: TIMEOUT_MS, warningMs: WARNING_MS, onTimeout: vi.fn() }),
+    );
+    const received: unknown[] = [];
+    const listenerTab = new BroadcastChannel('csp-auth-idle');
+    listenerTab.onmessage = ({ data }) => received.push(data);
+    const start = Date.now();
+
+    window.dispatchEvent(new Event('mousemove'));
+    await vi.advanceTimersByTimeAsync(3000);
+    window.dispatchEvent(new Event('keydown'));
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(received).toEqual([{ type: 'activity', at: start }]);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(received).toEqual([
+      { type: 'activity', at: start },
+      { type: 'activity', at: start + 3000 },
+    ]);
+    listenerTab.close();
+  });
+
+  it('works to the activity time another tab sends', async () => {
+    const onTimeout = vi.fn();
+    renderHook(() => useIdleTimeout({ enabled: true, timeoutMs: TIMEOUT_MS, warningMs: WARNING_MS, onTimeout }));
+    const otherTab = new BroadcastChannel('csp-auth-idle');
+    const start = Date.now();
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    otherTab.postMessage({ type: 'activity', at: start + 5000 });
+    await vi.advanceTimersByTimeAsync(0);
+
+    await vi.advanceTimersByTimeAsync(TIMEOUT_MS - 5000 - 1);
+    expect(onTimeout).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onTimeout).toHaveBeenCalledTimes(1);
+    otherTab.close();
+  });
+
+  it('keeps its own later deadline when another tab reports older activity', async () => {
+    const onTimeout = vi.fn();
+    renderHook(() => useIdleTimeout({ enabled: true, timeoutMs: TIMEOUT_MS, warningMs: WARNING_MS, onTimeout }));
+    const otherTab = new BroadcastChannel('csp-auth-idle');
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    window.dispatchEvent(new Event('mousemove'));
+    otherTab.postMessage({ type: 'activity', at: Date.now() - 8000 });
+    await vi.advanceTimersByTimeAsync(TIMEOUT_MS - 1);
+    expect(onTimeout).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onTimeout).toHaveBeenCalledTimes(1);
+    otherTab.close();
   });
 
   it('calls the latest onTimeout without restarting the timer', () => {
@@ -235,7 +291,7 @@ describe('useIdleTimeout', () => {
     window.dispatchEvent(new Event('keydown'));
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(received).toEqual([{ type: 'activity' }]);
+    expect(received).toEqual([{ type: 'activity', at: expect.any(Number) }]);
     listenerTab.close();
   });
 
