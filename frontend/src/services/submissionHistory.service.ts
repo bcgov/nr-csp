@@ -157,11 +157,10 @@ export const useSubmissionDetailQuery = (submissionId: string | undefined) =>
     ...LIVE_DATA_OPTIONS,
   });
 
-// `enabled` gates the request to expanded rows so collapsed rows never fetch.
-export const useSubmissionInvoiceCommentsQuery = (id: number | null, enabled: boolean) =>
+export const useSubmissionInvoiceCommentsQuery = (id: number | null) =>
   useQuery({
     queryKey: [...SUBMISSION_HISTORY_QUERY_KEY, 'invoice-comments', id],
     queryFn: () => getSubmissionInvoiceComments(id as number),
-    enabled: enabled && id != null,
+    enabled: id != null,
     ...LIVE_DATA_OPTIONS,
   });

@@ -75,8 +75,10 @@ on the upload page to see why.
 3. Select the invoice count, or the eye icon (**View submission**), to open
    the submission and its invoices.
 
-A manual submission has no link: find its invoice with
-[Search](02-search.md).
+CSP loads the latest decisions and comments each time you open a submission
+or expand a History row. If you are offline, reconnect to load the results.
+
+For manual submissions, find the invoice with [Search](02-search.md).
 
 If the list can't be loaded, CSP shows **Failed to load submissions.** and
 the reason. Select **Retry** to load it again. **No submissions found**

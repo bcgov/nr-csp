@@ -1086,13 +1086,12 @@ describe('UploadSubmissionPage', () => {
     mockParse.mockResolvedValue(makeParse());
     mockValidate.mockResolvedValue(makeValidation());
     mockSubmit.mockResolvedValue(makeSubmit({ valid: true, submissionNumber: 9001 }));
-    let loadReceipt = () => {};
-    const ReceiptPage = lazy(
-      () =>
-        new Promise<{ default: ComponentType }>((resolve) => {
-          loadReceipt = () => resolve({ default: () => <p>Receipt page</p> });
-        }),
-    );
+    // The URL can change before React calls the lazy factory. Set up the resolver first.
+    let loadReceipt!: () => void;
+    const receipt = new Promise<{ default: ComponentType }>((resolve) => {
+      loadReceipt = () => resolve({ default: () => <p>Receipt page</p> });
+    });
+    const ReceiptPage = lazy(() => receipt);
     window.history.replaceState(null, '', UPLOAD_PATH);
     // As in App: a browser router with one catch-all route, lazy pages under Suspense and no loaders.
     const router = createBrowserRouter([
@@ -1121,7 +1120,10 @@ describe('UploadSubmissionPage', () => {
       await waitFor(() => expect(window.location.pathname).toBe('/submission-history/9001'));
       expect(screen.queryByText('Receipt page')).not.toBeInTheDocument();
 
-      act(() => loadReceipt());
+      await act(async () => {
+        loadReceipt();
+        await receipt;
+      });
       expect(await screen.findByText('Receipt page')).toBeInTheDocument();
     } finally {
       router.dispose();

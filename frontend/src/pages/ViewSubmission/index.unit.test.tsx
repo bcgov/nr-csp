@@ -1,13 +1,16 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { focusManager, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 
+import { apiClient } from '@/config/api/request';
 import { MockAuthProvider } from '@/context/auth/MockAuthProvider';
 import { MOCK_FOREST_CLIENTS_KEY, MOCK_ROLE_KEY } from '@/context/auth/mockUser';
 import PageTitleProvider from '@/context/pageTitle/PageTitleProvider';
 
 import { ViewSubmissionPage } from './index';
+
+vi.mock('@/config/api/request', () => ({ apiClient: { get: vi.fn() } }));
 
 const useSubmissionDetailQuery = vi.fn();
 
@@ -16,14 +19,20 @@ vi.mock('@/services/submissionHistory.service', () => ({
 }));
 
 afterEach(() => {
+  onlineManager.setOnline(true);
+  focusManager.setFocused(undefined);
+  vi.mocked(apiClient.get).mockReset();
   localStorage.removeItem(MOCK_ROLE_KEY);
   localStorage.removeItem(MOCK_FOREST_CLIENTS_KEY);
 });
 
 // Mounted through a real route so useParams() actually resolves — rendering the
 // page bare leaves the param undefined and hides a route/param mismatch.
-function renderPage(submissionId = '9001', state?: { from: string }) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderPage(
+  submissionId = '9001',
+  state?: { from: string },
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[{ pathname: `/submission-history/${submissionId}`, state }]}>
@@ -148,12 +157,86 @@ const sampleDetail = {
   ],
 };
 
+async function installDetailQuery() {
+  const actual = await vi.importActual<typeof import('@/services/submissionHistory.service')>(
+    '@/services/submissionHistory.service',
+  );
+  useSubmissionDetailQuery.mockImplementation(actual.useSubmissionDetailQuery);
+  return actual;
+}
+
+async function cachedDraft() {
+  const { SUBMISSION_HISTORY_QUERY_KEY } = await installDetailQuery();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData([...SUBMISSION_HISTORY_QUERY_KEY, 'detail', '9001'], {
+    ...sampleDetail,
+    invoices: [{ ...sampleDetail.invoices[1], status: 'Draft', staffComment: 'Earlier note' }],
+  });
+  return client;
+}
+
 describe('ViewSubmissionPage', () => {
   it('requests the submission named in the url, not the internal csp submission id', () => {
     useSubmissionDetailQuery.mockReturnValue({ data: sampleDetail, isLoading: false, isError: false, error: null });
     renderPage('9001');
     // sampleDetail.cspSubmissionId is 42 — the lookup must use the url's 9001.
     expect(useSubmissionDetailQuery).toHaveBeenCalledWith('9001');
+  });
+
+  it.each([false, true])('hides a cached Draft until the receipt refreshes (offline=%s)', async (offline) => {
+    const client = await cachedDraft();
+    let reply!: () => void;
+    vi.mocked(apiClient.get).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          reply = () =>
+            resolve({ data: { ...sampleDetail, invoices: [sampleDetail.invoices[1]], submissionStatus: 'Rejected' } });
+        }),
+    );
+    onlineManager.setOnline(!offline);
+    renderPage('9001', { from: '/inbox' }, client);
+
+    expect(screen.getByRole('link', { name: 'Back to Inbox' })).toBeInTheDocument();
+    expect(screen.queryByText('Draft')).not.toBeInTheDocument();
+    expect(screen.queryByText('Earlier note')).not.toBeInTheDocument();
+    expect(screen.queryByText('Inbox')).not.toBeInTheDocument();
+    expect(screen.getByText(/loading submission/i)).toBeInTheDocument();
+
+    if (offline) act(() => onlineManager.setOnline(true));
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(1));
+    act(() => reply());
+    await waitFor(() => expect(screen.getAllByText('Rejected')).toHaveLength(2));
+    expect(screen.getByText('Needs correction.')).toBeInTheDocument();
+  });
+
+  it('shows a failed lookup without falling back to a cached receipt', async () => {
+    const client = await cachedDraft();
+    vi.mocked(apiClient.get).mockRejectedValueOnce({ response: { status: 404 } });
+    renderPage('9001', undefined, client);
+    expect(await screen.findByText('Submission not found')).toBeInTheDocument();
+    expect(screen.queryByText('Draft')).not.toBeInTheDocument();
+    expect(screen.queryByText('Earlier note')).not.toBeInTheDocument();
+  });
+
+  it('keeps the receipt visible on a later focus refresh', async () => {
+    await installDetailQuery();
+    let reply!: () => void;
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce({ data: sampleDetail })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            reply = () => resolve({ data: { ...sampleDetail, submissionStatus: 'Complete' } });
+          }),
+      );
+    renderPage();
+    await screen.findByText('Inbox');
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('Inbox')).toBeInTheDocument();
+    act(() => reply());
+    expect(await screen.findByText('Complete')).toBeInTheDocument();
   });
 
   it('renders a loading indicator while fetching', () => {

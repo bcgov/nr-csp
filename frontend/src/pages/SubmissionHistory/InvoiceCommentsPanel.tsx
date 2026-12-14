@@ -1,33 +1,26 @@
-import { type FC } from 'react';
 import { Loading } from '@carbon/react';
+import { type FC } from 'react';
 
 import InvoiceStatusTag from '@/components/core/Tags/InvoiceStatusTag';
 import { useSubmissionInvoiceCommentsQuery } from '@/services/submissionHistory.service';
+import { awaitingFreshSubmission } from '@/utils/submissionRefresh';
 
 export type InvoiceCommentsPanelProps = {
   submissionId: number | null;
-  /** Gates the network request so collapsed rows never fetch. */
-  enabled: boolean;
 };
 
 const hasComment = (comment: string | null): boolean => !!comment && comment.trim().length > 0;
 
 const isRejected = (status: string | null): boolean => (status ?? '').toLowerCase().includes('reject');
 
-/**
- * Renders the expanded Submission History row's "Invoice comments" sub-table:
- * each invoice with its status pill and reviewer comment. Comment data is lazily
- * fetched the first time the row is expanded.
- *
- * @param {InvoiceCommentsPanelProps} props - The submission id and expansion flag.
- * @returns {JSX.Element} The invoice-comments panel.
- */
-const InvoiceCommentsPanel: FC<InvoiceCommentsPanelProps> = ({ submissionId, enabled }) => {
-  const { data, isLoading, isError } = useSubmissionInvoiceCommentsQuery(submissionId, enabled);
+// Mount only while expanded so each reopen waits for its own response.
+const InvoiceCommentsPanel: FC<InvoiceCommentsPanelProps> = ({ submissionId }) => {
+  const comments = useSubmissionInvoiceCommentsQuery(submissionId);
+  const { data, isLoading, isError } = comments;
 
   const testId = `invoice-comments-panel-${submissionId}`;
 
-  if (isLoading) {
+  if (isLoading || awaitingFreshSubmission(comments)) {
     return (
       <div className="invoice-comments-panel invoice-comments-panel--status" data-testid={testId}>
         <Loading withOverlay={false} small description="Loading invoice comments" />

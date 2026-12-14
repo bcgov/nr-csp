@@ -353,6 +353,38 @@ describe('SubmissionHistoryPage', () => {
     expect(screen.queryByRole('link', { name: /view submission/i })).not.toBeInTheDocument();
   });
 
+  it('waits for the current decision every time a comment row reopens', async () => {
+    const actual = await vi.importActual<typeof import('@/services/submissionHistory.service')>(
+      '@/services/submissionHistory.service',
+    );
+    mockCommentsQuery.mockImplementation(actual.useSubmissionInvoiceCommentsQuery);
+    let reply!: () => void;
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce({ data: [{ invoiceNumber: 'INV-1', status: 'Draft', comment: 'Earlier note' }] })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            reply = () =>
+              resolve({ data: [{ invoiceNumber: 'INV-1', status: 'Rejected', comment: 'Current reason' }] });
+          }),
+      );
+    setListData([sampleRow]);
+    renderPage();
+    expect(apiClient.get).not.toHaveBeenCalled();
+    const toggle = screen.getByLabelText(/expand current row/i);
+    fireEvent.click(toggle);
+    await screen.findByText('Earlier note');
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect(screen.queryByText('Earlier note')).not.toBeInTheDocument();
+    expect(screen.queryByText('Draft')).not.toBeInTheDocument();
+    expect(screen.getByText(/loading invoice comments/i)).toBeInTheDocument();
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(2));
+    act(() => reply());
+    expect(await screen.findByText('Current reason')).toBeInTheDocument();
+    expect(screen.getByText('Rejected')).toBeInTheDocument();
+  });
+
   it('loads invoice comments into the expanded sub-table when a row is expanded', () => {
     setListData([sampleRow]);
     setComments([
@@ -419,7 +451,8 @@ describe('SubmissionHistoryPage', () => {
     // Row 101 was seeded in the restored `expanded` Set; row 102 was not. Assert the
     // actual aria-expanded state of each row's expand toggle (tied to the row via
     // aria-controls="...-expanded-row-<id>") so the test genuinely exercises the
-    // restored `expandedRowIds` Set rather than the always-rendered expanded-content row.
+    // restored `expandedRowIds` Set. Only expanded rows mount the comment query.
+    expect(screen.queryByTestId('invoice-comments-panel-102')).not.toBeInTheDocument();
     const toggle101 = document.querySelector('button[aria-controls$="-101"]');
     const toggle102 = document.querySelector('button[aria-controls$="-102"]');
     expect(toggle101).toHaveAttribute('aria-expanded', 'true');

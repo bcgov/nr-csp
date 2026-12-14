@@ -143,6 +143,9 @@ access doesn't cover. See [Your access](01-getting-started.md#your-access).
 4. Select the invoice count or **View submission** to open an electronic
    submission. For manual entries, expand the row to see invoice statuses.
 
+CSP checks for the latest decisions each time you open a submission or
+expand a History row. If you are offline, reconnect to load the results.
+
 ![Submission History with a submission's comments open](images/02-submission-history.png)
 
 The list shows every submission for your forest clients, including ones made

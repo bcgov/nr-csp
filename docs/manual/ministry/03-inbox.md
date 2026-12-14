@@ -36,9 +36,9 @@ status. Draft and unapproved invoices aren't counted in those columns.
 
 ### Open a submission and its invoices
 
-1. Select the **Submission ID** of an electronic submission. The submission
-   page opens with the contact details, client and month-complete flag from
-   the file and a table of its invoices.
+1. Select the **Submission ID** of an electronic submission. CSP loads the
+   latest decisions each time you open it. The page shows the contact
+   details, client, month-complete flag and a table of invoices.
 2. **Decision** shows each invoice's status. Select the arrow beside an
    invoice to see its details, line items and **Staff Comment**.
 3. Select an **Invoice #** to open the invoice and review it. See

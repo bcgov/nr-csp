@@ -17,6 +17,7 @@ import {
   useSubmissionDetailQuery,
 } from '@/services/submissionHistory.service';
 import { formatCurrency, formatNumber, formatShortDate } from '@/utils/format';
+import { awaitingFreshSubmission } from '@/utils/submissionRefresh';
 
 import InvoiceDetailPanel from './InvoiceDetailPanel';
 import './index.scss';
@@ -43,7 +44,8 @@ export function ViewSubmissionPage() {
   // Submitters can't open the staff invoice page, so they get plain invoice numbers.
   const canOpenInvoice = usePermission(INVOICE_DETAILS);
 
-  const { data, isLoading, isError, error } = useSubmissionDetailQuery(submissionId);
+  const detail = useSubmissionDetailQuery(submissionId);
+  const { data, isLoading, isError, error } = detail;
 
   const [expandedRowIds, setExpandedRowIds] = useState<Set<string>>(new Set());
 
@@ -121,7 +123,7 @@ export function ViewSubmissionPage() {
   const collapseAll = () => setExpandedRowIds(new Set());
 
   const renderContent = () => {
-    if (isLoading) {
+    if (isLoading || awaitingFreshSubmission(detail)) {
       return (
         <Column lg={16} md={8} sm={4} className="view-submission-page__loading">
           <Loading withOverlay={false} description="Loading submission" />

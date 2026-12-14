@@ -15,6 +15,7 @@ import {
 } from '@/services/submissionHistory.service';
 import { formatShortDate } from '@/utils/format';
 import { sanitizeNotificationText } from '@/utils/notificationMessages';
+import { awaitingFreshSubmission } from '@/utils/submissionRefresh';
 
 import InvoiceCommentsPanel from './InvoiceCommentsPanel';
 import './index.scss';
@@ -84,8 +85,8 @@ export function SubmissionHistoryPage() {
     sort: sortParam,
   };
 
-  const { data, isSuccess, isFetching, isPaused, isFetchedAfterMount, isPlaceholderData, isError, error, refetch } =
-    useSubmissionHistoryListQuery(queryParams);
+  const history = useSubmissionHistoryListQuery(queryParams);
+  const { data, isSuccess, isFetching, isPaused, isPlaceholderData, isError, error, refetch } = history;
 
   // A failed lookup shows its error and Retry in place of the table. Until a reply succeeds the table
   // shows loading, also while a request waits offline, so "No submissions found" follows only a
@@ -107,9 +108,6 @@ export function SubmissionHistoryPage() {
 
   const rows: SubmissionRow[] = (data?.content ?? []).map((r, index) => toSubmissionRow(r, index));
   const totalElements = data?.totalElements ?? 0;
-  // A list cached before this visit cannot show whether an upload with a lost response was saved,
-  // so it waits for the reply. A refresh after that, such as on window focus, keeps the rows on screen.
-  const awaitingFreshList = !isFetchedAfterMount && (isFetching || isPaused);
 
   const columns: ResultsTableColumn<SubmissionRow>[] = [
     { key: 'submissionDate', header: 'Submission Date' },
@@ -200,11 +198,11 @@ export function SubmissionHistoryPage() {
               expandable
               expandedRowIds={expandedRowIds}
               onExpandedRowIdsChange={setExpandedRowIds}
-              renderExpandedContent={(row) => (
-                <InvoiceCommentsPanel submissionId={row.cspSubmissionId} enabled={expandedRowIds.has(row.id)} />
-              )}
+              renderExpandedContent={(row) =>
+                expandedRowIds.has(row.id) ? <InvoiceCommentsPanel submissionId={row.cspSubmissionId} /> : null
+              }
               isLoading={!isSuccess}
-              isFetching={isPlaceholderData || awaitingFreshList}
+              isFetching={isPlaceholderData || awaitingFreshSubmission(history)}
               page={currentPage}
               pageSize={pageSize}
               totalItems={totalElements}
