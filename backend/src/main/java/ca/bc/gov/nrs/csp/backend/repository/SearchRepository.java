@@ -140,11 +140,16 @@ public class SearchRepository {
             sql.append(" AND sub.client_number = :submitterClientNum");
             params.addValue("submitterClientNum", criteria.submitterClientNum());
         }
-        if (criteria.sellerBuyerClientNum() != null) {
+        if (criteria.sellerBuyerClientNum() != null && criteria.sellerBuyerLocNum() != null) {
+            // The selected location must belong to the same party as the client number.
+            sql.append(" AND ((inv.seller_client_number = :sellerBuyerClientNum AND inv.seller_client_locn_code = :sellerBuyerLocNum)"
+                    + " OR (inv.buyer_client_number = :sellerBuyerClientNum AND inv.buyer_client_locn_code = :sellerBuyerLocNum))");
+            params.addValue("sellerBuyerClientNum", criteria.sellerBuyerClientNum());
+            params.addValue("sellerBuyerLocNum", criteria.sellerBuyerLocNum());
+        } else if (criteria.sellerBuyerClientNum() != null) {
             sql.append(" AND (inv.seller_client_number = :sellerBuyerClientNum OR inv.buyer_client_number = :sellerBuyerClientNum)");
             params.addValue("sellerBuyerClientNum", criteria.sellerBuyerClientNum());
-        }
-        if (criteria.sellerBuyerLocNum() != null) {
+        } else if (criteria.sellerBuyerLocNum() != null) {
             sql.append(" AND (inv.seller_client_locn_code = :sellerBuyerLocNum OR inv.buyer_client_locn_code = :sellerBuyerLocNum)");
             params.addValue("sellerBuyerLocNum", criteria.sellerBuyerLocNum());
         }

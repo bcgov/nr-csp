@@ -122,7 +122,7 @@ const InvoiceDetailPanel: FC<InvoiceDetailPanelProps> = ({ invoice, lineItems })
         {hasComment(invoice.staffComment) ? (
           invoice.staffComment
         ) : (
-          <span className="invoice-detail-panel__muted">No comment provided (optional for approved invoices)</span>
+          <span className="invoice-detail-panel__muted">No comment available</span>
         )}
       </p>
 

@@ -173,6 +173,33 @@ describe('DateInput', () => {
     expect(screen.queryByText('Invalid date')).not.toBeInTheDocument();
   });
 
+  it('closes the end-date calendar on Tab without changing the typed date', async () => {
+    render(
+      <>
+        <Controlled />
+        <button type="button">Output format</button>
+      </>,
+    );
+    const input = screen.getByLabelText('Controlled date') as HTMLInputElement;
+    await userEvent.type(input, '2024-04-30');
+    expect(document.querySelector('.flatpickr-calendar.open')).not.toBeNull();
+
+    await userEvent.tab();
+
+    expect(screen.getByRole('button', { name: 'Output format' })).toHaveFocus();
+    expect(document.querySelector('.flatpickr-calendar.open')).toBeNull();
+    expect(input.value).toBe('2024-04-30');
+    await userEvent.click(input);
+    expect(document.querySelector('.flatpickr-calendar.open')).not.toBeNull();
+  });
+
+  it('still lets keyboard users tab into the calendar before typing', async () => {
+    const { input } = setup();
+    await userEvent.click(input);
+    await userEvent.tab();
+    expect(document.activeElement?.closest('.flatpickr-calendar.open')).not.toBeNull();
+  });
+
   it('flags an invalid date left in the field when focus moves away', async () => {
     const { input, onChange } = setup();
     await userEvent.type(input, '2026-02-51');

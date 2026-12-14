@@ -75,11 +75,15 @@ public class StructuralValidationService {
   }
 
   /**
-   * Cheap leading-byte sniff. Skips whitespace + UTF-8 BOM; anything
-   * that isn't an opening '<' falls through to {@link Format#UNKNOWN}.
+   * Let the XML reader decode UTF-16 from its byte order mark. Keep the original
+   * bytes intact for envelope detection, metadata and schema validation.
    */
   static Format detectFormat(byte[] bytes) {
     if (bytes == null) return Format.UNKNOWN;
+    if (bytes.length >= 2 && ((bytes[0] == (byte) 0xFE && bytes[1] == (byte) 0xFF)
+        || (bytes[0] == (byte) 0xFF && bytes[1] == (byte) 0xFE))) {
+      return Format.XML;
+    }
     int i = 0;
     // Skip UTF-8 BOM.
     if (bytes.length >= 3

@@ -141,7 +141,7 @@ const SEARCH_RESULTS = [
   }));
 
 const INBOX_ROWS = [
-  [1042, '2026-11-18', 'Inbox', 'Electronic', 3, 1, 0, 2, 0],
+  [1042, '2026-11-18', 'Inbox', 'Electronic', 3, 0, 1, 2, 0],
   [null, '2026-11-17', 'Inbox', 'Manual', 1, 0, 0, 1, 0],
   [1039, '2026-11-10', 'Inbox', 'Electronic', 4, 3, 0, 1, 0],
   [1036, '2026-11-03', 'Complete', 'Electronic', 12, 11, 0, 0, 1],
@@ -397,7 +397,7 @@ const HISTORY_COMMENTS = [
 const SUBMISSION_DECISIONS: Record<string, string> = {
   'EX-24107': 'Processing',
   'EX-24108': 'Processing',
-  'EX-24109': 'Approved',
+  'EX-24109': 'Rejected',
 };
 
 const detailInvoiceId = (invoiceNumber: string) =>
@@ -446,7 +446,7 @@ const SUBMISSION_DETAIL = {
     timberMarks: invoice.timberMarks,
     weighSlips: null,
     submitterNotes: null,
-    staffComment: invoice.invoiceNumber === 'EX-24109' ? 'Approved. Prices confirmed against the contract.' : null,
+    staffComment: invoice.invoiceNumber === 'EX-24109' ? 'Please correct the volume and resubmit this invoice.' : null,
   })),
   lineItems: UPLOAD_LINES.map((l) => ({
     coastalLogSaleId: detailInvoiceId(l.invoiceNumber),

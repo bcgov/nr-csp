@@ -231,7 +231,7 @@ describe('ViewSubmissionPage', () => {
     expect(screen.getByText('Line items for INV-100 (2)')).toBeInTheDocument();
     expect(screen.getByText('Line items for INV-101 (1)')).toBeInTheDocument();
     // Staff comment falls back to the placeholder when none is present (INV-100).
-    expect(screen.getByText(/no comment provided/i)).toBeInTheDocument();
+    expect(screen.getByText(/no comment available/i)).toBeInTheDocument();
     // ...and shows the real comment when present (INV-101).
     expect(screen.getByText('Needs correction.')).toBeInTheDocument();
     // The "Expand all" control is available and clickable.

@@ -13,6 +13,7 @@ import org.springframework.core.io.ClassPathResource;
 
 import java.io.IOException;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -61,6 +62,16 @@ class StructuralValidationServiceTest {
         .as("structurally valid submission %s should pass schema validation", fixture)
         .isEmpty();
     assertThat(result.valid()).isTrue();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"valid-bare.xml", "valid-esf-wrapped.xml", "schema-invalid.xml"})
+  void utf16UsesTheSameSchemaValidationAsUtf8(String fixture) throws IOException {
+    byte[] utf8 = read(fixture);
+    String xml = new String(utf8, StandardCharsets.UTF_8).replace("UTF-8", "UTF-16");
+    boolean valid = !fixture.equals("schema-invalid.xml");
+    assertThat(service.validate(xml.getBytes(StandardCharsets.UTF_16)).valid()).isEqualTo(valid);
+    assertThat(service.validate(("\uFEFF" + xml).getBytes(StandardCharsets.UTF_16LE)).valid()).isEqualTo(valid);
   }
 
   @Test

@@ -328,6 +328,7 @@ describe('UploadSubmissionPage', () => {
     const { container } = renderPage();
     expect(screen.getByText('No XML file uploaded.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Upload XML File' })).toBeInTheDocument();
+    expect(container.querySelector('input[type="file"]')).toHaveAttribute('accept', '.xml,.zip');
 
     const closeBtn = container.querySelector('.cds--inline-notification__close-button') as HTMLElement;
     expect(closeBtn).toBeTruthy();

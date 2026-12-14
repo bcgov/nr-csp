@@ -38,12 +38,15 @@ import org.springframework.web.multipart.MultipartFile;
 
 import javax.xml.datatype.DatatypeConstants;
 import javax.xml.datatype.DatatypeFactory;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.Month;
 import java.util.List;
 import java.util.Locale;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
@@ -113,6 +116,54 @@ class CspSubmissionControllerTest {
      */
     private static CspSubmissionPersistenceService.PersistedSubmission persisted(long cspSubmissionId) {
         return new CspSubmissionPersistenceService.PersistedSubmission(cspSubmissionId, cspSubmissionId + 900000L);
+    }
+
+    private static MockMultipartFile zipped(byte[] content, String... names) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            for (String name : names) {
+                zip.putNextEntry(new ZipEntry(name));
+                if (!name.endsWith("/")) zip.write(content);
+                zip.closeEntry();
+            }
+        }
+        return new MockMultipartFile("file", "upload.ZIP", "application/zip", bytes.toByteArray());
+    }
+
+    @Test
+    void zipUsesTheSameXmlAndEnvelopeMetadataThroughoutIntake() throws Exception {
+        byte[] xml = esfWithTelephone("2505550100");
+        MockMultipartFile upload = zipped(xml, "folder/", "folder/.DS_Store", "__MACOSX/._test.xml", "folder/test.XML");
+        given(validationService.validateStructural(xml)).willReturn(SubmissionValidationResult.ok());
+        given(validationService.parse(xml)).willReturn(new StructuralValidationService.ValidationOutcome(
+                SubmissionValidationResult.ok(), sampleSubmission()));
+        given(validationService.validateBusiness(any(CSPSubmissionType.class))).willReturn(SubmissionValidationResult.ok());
+        given(persistenceService.persist(any(), any(), any())).willReturn(persisted(11L));
+
+        mockMvc.perform(multipart("/api/submissions/validate/structural").file(upload)).andExpect(status().isOk());
+        mockMvc.perform(multipart("/api/submissions/parse").file(upload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.submission.telephone").value("2505550100"));
+        mockMvc.perform(multipart("/api/submissions/validate/business").file(upload)).andExpect(status().isOk());
+        mockMvc.perform(multipart("/api/submissions/submit").file(upload)
+                        .param("email", "edited@example.com").param("telephone", "2505550101"))
+                .andExpect(status().isOk());
+        verify(persistenceService).persist(any(), eq("edited@example.com"), eq("2505550101"));
+    }
+
+    @Test
+    void rejectsInvalidArchivesBeforeValidationOrPersistence() throws Exception {
+        byte[] bytes = "<xml/>".getBytes();
+        for (MockMultipartFile upload : List.of(
+                file("damaged.zip", bytes), zipped(bytes, "empty/"), zipped(new byte[0], "empty.xml"),
+                zipped(bytes, "one.xml", "two.xml"), zipped(bytes, "extra.txt", "one.xml"),
+                zipped(bytes, "nested.zip"), zipped(bytes, "dir/../one.xml"), zipped(bytes, "/one.xml"),
+                zipped(new byte[1024 * 1024 + 1], "compressed.xml"),
+                zipped(new byte[600000], "__MACOSX/metadata", "one.xml"))) {
+            mockMvc.perform(multipart("/api/submissions/submit").file(upload)).andExpect(status().isBadRequest());
+        }
+        verify(validationService, never()).parse(any());
+        verify(persistenceService, never()).persist(any(), any(), any());
     }
 
     // ---------- structural endpoint ----------

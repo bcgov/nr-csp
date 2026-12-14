@@ -35,6 +35,6 @@ public record SubmissionHistoryRowResponse(
         @Schema(description = "Total number of invoices (coastal_log_sale rows) in the submission.")
         Integer invoiceCount,
 
-        @Schema(description = "Number of invoices in the submission that carry a reviewer comment (reviewer_notes not null).")
+        @Schema(description = "Number of invoices with a reviewer comment visible to the caller.")
         Integer commentedInvoiceCount
 ) {}

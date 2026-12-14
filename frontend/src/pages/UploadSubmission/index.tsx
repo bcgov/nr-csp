@@ -768,7 +768,7 @@ export function UploadSubmissionPage() {
       kind="info"
       lowContrast
       title="No XML file uploaded."
-      subtitle="Please upload a valid XML file to populate the submission form."
+      subtitle="Choose an XML file or a ZIP containing one XML file. The 11 MB limit also applies after extraction."
       onClose={() => setNotificationVisible(false)}
       className="upload-submission-page__notification"
     />
@@ -792,14 +792,14 @@ export function UploadSubmissionPage() {
   return (
     <div className="upload-submission-page">
       <Grid fullWidth>
-        <PageTitle title="CSP Submission" subtitle="Submit your monthly CSP report in XML format." />
+        <PageTitle title="CSP Submission" subtitle="Submit one CSP XML file, either directly or in a ZIP file." />
 
         {/* Upload card */}
         <Column lg={16} md={8} sm={4} className="upload-submission-page__section">
           <section className="upload-submission-page__card">
             <h2 className="upload-submission-page__card-title">Upload XML File</h2>
             <div className="upload-submission-page__card-body">
-              <FileDropZone accept=".xml" onFileSelected={handleFileSelected} disabled={isBusy} />
+              <FileDropZone accept=".xml,.zip" onFileSelected={handleFileSelected} disabled={isBusy} />
               {(isBusy || fileName) && (
                 <div className="upload-submission-page__upload-status">
                   {isBusy ? (

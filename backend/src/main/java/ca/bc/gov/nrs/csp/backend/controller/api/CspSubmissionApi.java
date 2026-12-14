@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.multipart.MultipartFile;
 
 @Tag(name = "CSP Submissions",
-        description = "CSP XML submission intake — structural and business validation as separate endpoints")
+        description = "Upload one CSP XML document, either directly or inside a ZIP file.")
 @RequestMapping("/api/submissions")
 public interface CspSubmissionApi {
 

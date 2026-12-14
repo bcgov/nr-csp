@@ -118,7 +118,7 @@ public class CspSubmissionController implements CspSubmissionApi {
 
         byte[] xml;
         try {
-            xml = file.getBytes();
+            xml = SubmissionUpload.readXml(file);
         } catch (IOException e) {
             log.warn(LOG_UPLOAD_UNREADABLE, e.getMessage());
             return ResponseEntity.badRequest().body(error(CODE_UPLOAD_UNREADABLE, MSG_UPLOAD_UNREADABLE));
@@ -165,7 +165,7 @@ public class CspSubmissionController implements CspSubmissionApi {
 
         byte[] xml;
         try {
-            xml = file.getBytes();
+            xml = SubmissionUpload.readXml(file);
         } catch (IOException e) {
             log.warn(LOG_UPLOAD_UNREADABLE, e.getMessage());
             return ResponseEntity.badRequest().body(
@@ -209,7 +209,7 @@ public class CspSubmissionController implements CspSubmissionApi {
 
         byte[] xml;
         try {
-            xml = file.getBytes();
+            xml = SubmissionUpload.readXml(file);
         } catch (IOException e) {
             log.warn(LOG_UPLOAD_UNREADABLE, e.getMessage());
             return ResponseEntity.badRequest().body(
@@ -477,7 +477,7 @@ public class CspSubmissionController implements CspSubmissionApi {
 
         byte[] xml;
         try {
-            xml = file.getBytes();
+            xml = SubmissionUpload.readXml(file);
         } catch (IOException e) {
             log.warn(LOG_UPLOAD_UNREADABLE, e.getMessage());
             return ResponseEntity.badRequest().body(

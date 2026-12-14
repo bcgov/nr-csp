@@ -79,7 +79,9 @@ Search pages share these controls.
   characters. Each suggestion shows the client's name and number, then its
   location code, location name, city and province. Choose one from the list.
 - Dates are written as year, month, day (`2026-11-04`). Type them, or pick
-  one from the calendar. A month field takes year and month (`2026-11`).
+  one from the calendar. After typing a date, press **Tab** to close the
+  calendar and move on. To use the calendar by keyboard, press **Tab** in
+  the field before typing. A month field takes year and month (`2026-11`).
 - After a search, **Search by keyword** narrows the results on the page.
 - Select a column heading to sort by it. Select it again to reverse the
   order, and a third time to remove the sort.

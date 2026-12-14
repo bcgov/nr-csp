@@ -208,6 +208,22 @@ class SearchRepositoryTest {
     }
 
     @Test
+    void search_matchesClientAndLocationOnTheSamePartyForResultsAndCount() {
+        stubJdbc();
+        repo.search(new SearchCriteria(null, null, null, null, "00099999", "01",
+                null, null, null, null, null, null), DEFAULT_PAGE);
+
+        String pairedFilter = "((inv.seller_client_number = :sellerBuyerClientNum AND inv.seller_client_locn_code = :sellerBuyerLocNum)"
+                + " OR (inv.buyer_client_number = :sellerBuyerClientNum AND inv.buyer_client_locn_code = :sellerBuyerLocNum))";
+        assertThat(captureDataSql()).contains(pairedFilter);
+        ArgumentCaptor<String> count = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).queryForObject(count.capture(), any(MapSqlParameterSource.class), eq(Long.class));
+        assertThat(count.getValue()).contains(pairedFilter);
+        assertThat(captureParams().getValues()).containsEntry("sellerBuyerClientNum", "00099999")
+                .containsEntry("sellerBuyerLocNum", "01");
+    }
+
+    @Test
     void search_sellerBuyerClientNum_appendsSellerOrBuyerCondition() {
         stubJdbc();
         SearchCriteria criteria = new SearchCriteria(

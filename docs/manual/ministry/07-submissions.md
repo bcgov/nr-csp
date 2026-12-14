@@ -24,9 +24,11 @@ every submission. Your role can follow submissions but can't upload a file.
 ### Upload a file for a client
 
 1. **Submissions › Upload Submission**.
-2. Select **Browse files** and choose the `.xml` file, or drag it onto the
-   box. The file can be up to 11 MB; a larger one shows **Upload failed.**
-   and isn't read.
+2. Select **Browse files** or drag a file onto the box. Choose a single
+   `.xml` file or a `.zip` containing just that XML file. Use UTF-8 XML, or
+   UTF-16 XML with a byte order mark. The upload and its expanded
+   contents must each fit within 11 MB. If CSP cannot read the ZIP, extract
+   the XML and upload it directly.
 3. CSP checks the file's structure, then its content against CSP's rules,
    and shows the result: no issues, warnings (you can submit) or errors
    (**Submit** stays off).
@@ -66,7 +68,9 @@ to see why.
 
 1. **Submissions › Submission History**. The newest submission is at the top.
 2. Select the arrow at the start of a row to see each invoice's status and
-   reviewer comment.
+   reviewer comment. Staff can see all reviewer comments. Industry users
+   can see only the reasons on rejected electronic invoices submitted for
+   their own clients, even when the entire submission is rejected.
 3. Select the invoice count, or the eye icon (**View submission**), to open
    the submission and its invoices.
 

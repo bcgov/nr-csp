@@ -1851,6 +1851,11 @@ export function InvoicePage() {
                       <TextArea
                         id="reviewer-comment"
                         labelText="Reviewer comment"
+                        helperText={
+                          isManual
+                            ? undefined
+                            : 'If you reject this invoice, the submitting client can read this comment.'
+                        }
                         value={reviewerComment}
                         onChange={(e) => setReviewerComment(e.target.value)}
                         rows={6}

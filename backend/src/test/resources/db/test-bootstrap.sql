@@ -83,6 +83,8 @@ CREATE TABLE the.csp_submission_status_code (
 /
 INSERT INTO the.csp_submission_status_code VALUES ('COM', 'Complete', DATE '2000-01-01', DATE '9999-12-31')
 /
+INSERT INTO the.csp_submission_status_code VALUES ('REJ', 'Rejected', DATE '2000-01-01', DATE '9999-12-31')
+/
 INSERT INTO the.csp_submission_status_code VALUES ('INB', 'In Batch', DATE '2000-01-01', DATE '9999-12-31')
 /
 

@@ -38,8 +38,9 @@ The rules that most often stop a file:
   city and province, not both.
 - Each invoice needs at least one boom number, timber mark or weigh slip
   number, up to 10 of each.
-- An invoice number has only uppercase letters, digits and hyphens, up to 15
-  characters. An invoice can replace or adjust up to 5 others, but not both.
+- An invoice number can have up to 15 characters. Spaces, slashes, hyphens
+  and underscores are allowed. An invoice can replace up to 5 others or
+  adjust up to 5 others. Choose only one of these actions.
 - An invoice date can't be in the future.
 - Pieces must be more than zero, and volume and price can't be negative,
   except on an adjustment.
@@ -53,9 +54,11 @@ Totals that don't match the line items are warnings, not errors.
 ### Upload and submit a file
 
 1. **Submissions › Upload Submission**.
-2. Select **Browse files** and choose your `.xml` file, or drag it onto the
-   box. The file can be up to 11 MB; a larger one shows **Upload failed.**
-   and isn't read.
+2. Select **Browse files** or drag a file onto the box. Choose a single
+   `.xml` file or a `.zip` containing just that XML file. Use UTF-8 XML, or
+   UTF-16 XML with a byte order mark. The upload and its expanded
+   contents must each fit within 11 MB. If CSP cannot read the ZIP, extract
+   the XML and upload it directly.
 3. CSP checks the file's structure, then its content against CSP's rules.
    This takes a few seconds.
 4. Read the result at the top of the page:
@@ -134,11 +137,11 @@ access doesn't cover. See [Your access](01-getting-started.md#your-access).
 
 1. **Submissions › Submission History**. The newest submission is at the top.
 2. **Status** shows where the submission is. A speech bubble beside the
-   invoice count means staff commented on some of its invoices.
+   invoice count means a staff comment is available to you.
 3. Select the arrow at the start of a row to see each invoice's status and
    comment.
-4. Select the invoice count, or the eye icon (**View submission**), to open
-   the submission.
+4. Select the invoice count or **View submission** to open an electronic
+   submission. For manual entries, expand the row to see invoice statuses.
 
 ![Submission History with a submission's comments open](images/02-submission-history.png)
 
@@ -198,6 +201,9 @@ Each invoice has its own status, shown as its **Decision**.
 | **Cancelled** | Withdrawn, or replaced by another invoice. |
 | **Unapproved** | An approval was reversed; staff review it again. |
 
-Ministry staff review each invoice. When staff reject, cancel or unapprove an
-invoice, they add a staff comment. An invoice cancelled because another one
-replaced it has no comment.
+If your organization submitted the electronic file, you can read each
+rejection reason as soon as staff reject the invoice. A reason appears
+only while the invoice is **Rejected**. For example, if a correction
+replaces it, the original becomes **Cancelled** and its reason disappears.
+You will see no staff comments on manual entries or another organization's
+submissions.
