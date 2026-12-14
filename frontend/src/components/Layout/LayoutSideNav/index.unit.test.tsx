@@ -161,17 +161,16 @@ describe('LayoutSideNav', () => {
     expect(menu.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Submissions']);
   });
 
-  it('offers the manual for each role under Support, outside the navigation, as a download', () => {
-    arrange(ROUTES.SEARCH, ['APPROVE', 'VIEW']);
+  it('offers only the profile role manual under Support when an Admin has all staff roles', () => {
+    arrange(ROUTES.SEARCH, ['VIEW', 'ENTRY', 'APPROVE', 'ADMIN']);
     const support = screen.getByRole('group', { name: 'Support' });
     expect(screen.getByRole('navigation', { name: 'Side navigation' })).not.toContainElement(support);
 
     const manuals = within(support).getAllByRole('link', { name: /^User manual/ });
-    expect(manuals.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-      ['User manual (Approver)', '/manuals/CSP-Approver-User-Manual.pdf'],
-      ['User manual (Viewer)', '/manuals/CSP-Viewer-User-Manual.pdf'],
-    ]);
-    manuals.forEach((link) => expect(link).toHaveAttribute('download'));
+    expect(manuals).toHaveLength(1);
+    expect(manuals[0]).toHaveTextContent(/^User manual$/);
+    expect(manuals[0]).toHaveAttribute('href', '/manuals/CSP-Admin-User-Manual.pdf');
+    expect(manuals[0]).toHaveAttribute('download');
   });
 
   it('ends Support with Report an issue, an email to the support team', () => {
@@ -185,7 +184,7 @@ describe('LayoutSideNav', () => {
   });
 
   it('collapses to an icon rail that still names every link, and remembers it', () => {
-    arrange(ROUTES.SEARCH);
+    arrange(ROUTES.SEARCH, ['VIEW', 'APPROVE']);
     const sideNav = document.getElementById('side-navigation');
 
     fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));

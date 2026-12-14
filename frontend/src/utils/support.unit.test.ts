@@ -2,20 +2,18 @@ import { describe, expect, it } from 'vitest';
 
 import { userManualsForRoles } from './support';
 
-describe('userManualsForRoles', () => {
-  it('offers one manual, labelled plainly, for a single role', () => {
-    expect(userManualsForRoles(['APPROVE'])).toEqual([
-      { label: 'User manual', href: '/manuals/CSP-Approver-User-Manual.pdf' },
-    ]);
-    expect(userManualsForRoles(['SUBMITTER'])).toEqual([
-      { label: 'User manual', href: '/manuals/CSP-Industry-User-Manual.pdf' },
-    ]);
-  });
+import type { Role } from '@/context/auth/permissions';
 
-  it('names each manual when the roles map to several', () => {
-    expect(userManualsForRoles(['VIEW', 'ENTRY'])).toEqual([
-      { label: 'User manual (Data Entry)', href: '/manuals/CSP-Data-Entry-User-Manual.pdf' },
-      { label: 'User manual (Viewer)', href: '/manuals/CSP-Viewer-User-Manual.pdf' },
+describe('userManualsForRoles', () => {
+  it.each<[Role[], string]>([
+    [['VIEW', 'ENTRY', 'APPROVE', 'ADMIN'], 'Admin'],
+    [['ENTRY', 'APPROVE', 'VIEW'], 'Approver'],
+    [['VIEW', 'ENTRY'], 'Data-Entry'],
+    [['VIEW'], 'Viewer'],
+    [['SUBMITTER'], 'Industry'],
+  ])('offers one plain link for the highest role in %j', (roles, edition) => {
+    expect(userManualsForRoles(roles)).toEqual([
+      { label: 'User manual', href: `/manuals/CSP-${edition}-User-Manual.pdf` },
     ]);
   });
 
