@@ -478,8 +478,21 @@ export const resolveManualApi = (
   body: string | null,
 ): ManualResponse | undefined => {
   void scenario;
-  void body;
-  if (method === 'POST' && apiPath === '/submissions/parse') return { body: PARSED_UPLOAD };
+  if (method === 'POST' && apiPath === '/submissions/parse') {
+    if (body?.includes('missing-invoice.xml')) {
+      return {
+        status: 422,
+        body: {
+          valid: false,
+          code: 'XSD',
+          message: 'Submission failed structural validation',
+          submission: null,
+          errors: [{ messageKey: 'XSD', type: 'ERROR', message: 'An invoice is required.', args: [] }],
+        },
+      };
+    }
+    return { body: PARSED_UPLOAD };
+  }
   if (method === 'POST' && apiPath === '/submissions/validate/business') return { body: UPLOAD_CHECK };
   if (method !== 'GET') return undefined;
   if (LOOKUPS[apiPath]) return { body: LOOKUPS[apiPath] };

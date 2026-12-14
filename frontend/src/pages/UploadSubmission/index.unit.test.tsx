@@ -1,4 +1,5 @@
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { TextReader, Uint8ArrayWriter, ZipWriter } from '@zip.js/zip.js/lib/zip-core-native.js';
 import { lazy, Suspense, type ComponentType } from 'react';
 import { createBrowserRouter, createMemoryRouter, Route, RouterProvider, Routes } from 'react-router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -329,7 +330,7 @@ describe('UploadSubmissionPage', () => {
   it('renders idle info notification and upload card; close hides notification', () => {
     const { container } = renderPage();
     expect(screen.getByText('No file uploaded.')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Upload File' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Upload files' })).toBeInTheDocument();
     expect(container.querySelector('input[type="file"]')).toHaveAttribute('accept', '.xml,.zip');
 
     const closeBtn = container.querySelector('.cds--inline-notification__close-button') as HTMLElement;
@@ -434,7 +435,8 @@ describe('UploadSubmissionPage', () => {
     expect(screen.getByText('Could not reach the server. Please try again.')).toBeInTheDocument();
   });
 
-  it.each(['batch.xml', 'batch.zip'])('allows %s at the 20 MB limit', async (name) => {
+  it('allows an XML at the 20 MB limit', async () => {
+    const name = 'batch.xml';
     mockParse.mockResolvedValue(makeParse());
     mockValidate.mockResolvedValue(makeValidation());
     const { container } = renderPage();
@@ -905,20 +907,18 @@ describe('UploadSubmissionPage', () => {
 
   it('titles the local list "Warnings" when an invoice has only warnings', async () => {
     mockParse.mockResolvedValue(makeParse());
-    mockValidate.mockRejectedValue(
-      envelopeError(
-        makeValidation({
-          valid: true,
-          code: 'OK',
-          acceptedInvoices: ['INV-001'],
-          rejectedInvoices: [],
-          errors: [
-            // Warnings only — no ERROR entries for this invoice.
-            msg('invoice.month.completed.warning', 'invoice #1 (INV-001): Month may be incomplete.', 'WARNING'),
-            msg('invoice.grade.z.warning', 'invoice #1 (INV-001), line 1: Grade Z used.', 'WARNING'),
-          ],
-        }),
-      ),
+    mockValidate.mockResolvedValue(
+      makeValidation({
+        valid: true,
+        code: 'OK',
+        acceptedInvoices: ['INV-001'],
+        rejectedInvoices: [],
+        errors: [
+          // Warnings only — no ERROR entries for this invoice.
+          msg('invoice.month.completed.warning', 'invoice #1 (INV-001): Month may be incomplete.', 'WARNING'),
+          msg('invoice.grade.z.warning', 'invoice #1 (INV-001), line 1: Grade Z used.', 'WARNING'),
+        ],
+      }),
     );
 
     await uploadAndSettle();
@@ -999,14 +999,14 @@ describe('UploadSubmissionPage', () => {
   });
 
   it('editing a field updates its value and clears a prior client-side error', async () => {
-    // Seed invalid client number so client-side validation fails on submit.
+    // Client-side validation must exclude invalid files before review.
     mockParse.mockResolvedValue(makeParse({ submission: makeSubmission({ submissionClientNumber: '123' }) }));
     mockValidate.mockResolvedValue(makeValidation());
 
     await uploadAndSettle();
-    await screen.findByText(VALID_PREVIEW);
+    await screen.findByText('This file is not ready to submit.');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
 
     // submitSubmission not called; inline error surfaces.
     expect(mockSubmit).not.toHaveBeenCalled();
@@ -1035,9 +1035,9 @@ describe('UploadSubmissionPage', () => {
     mockValidate.mockResolvedValue(makeValidation());
 
     await uploadAndSettle();
-    await screen.findByText(VALID_PREVIEW);
+    await screen.findByText('This file is not ready to submit.');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
 
     expect(mockSubmit).not.toHaveBeenCalled();
     expect(await screen.findByText('Submission client number is required.')).toBeInTheDocument();
@@ -1382,5 +1382,169 @@ describe('UploadSubmissionPage', () => {
       await waitFor(() => expect(mockValidate).toHaveBeenCalledTimes(2), { timeout: TIMEOUT });
       expect(screen.queryByText(/must be one of your forest clients/)).not.toBeInTheDocument();
     });
+  });
+});
+
+describe('multiple XML submissions', () => {
+  const xml = (name: string) => new File(['<CSPSubmission/>'], name + '.xml');
+  const button = (name: string) => screen.getByRole('button', { name });
+  const choose = (container: HTMLElement, ...files: File[]) =>
+    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files } });
+  const rejected = makeValidation({
+    valid: false,
+    rejectedInvoices: ['INV-001'],
+    errors: [msg('invoice.date.in.future.error', 'invoice #1 (INV-001): Future date.')],
+  });
+
+  it('checks a five-file drop in order and submits only the three valid XMLs, including warnings', async () => {
+    const files = ['good', 'schema', 'warning', 'business', 'last'].map(xml);
+    mockParse.mockImplementation(async (file) =>
+      file === files[1]
+        ? makeParse({ valid: false, submission: null, errors: [msg('XSD', 'Missing invoice.')] })
+        : makeParse(),
+    );
+    mockValidate.mockImplementation(async (file) => {
+      if (file === files[2])
+        return makeValidation({
+          errors: [msg('invoice.month.completed.warning', 'Month may be incomplete.', 'WARNING')],
+        });
+      if (file === files[3]) throw envelopeError(rejected);
+      return makeValidation();
+    });
+    mockSubmit.mockImplementation(async (file) => makeSubmit({ submissionNumber: 101 + files.indexOf(file) }));
+    const { container } = renderPage();
+    fireEvent.drop(container.querySelector('.file-drop-zone')!, { dataTransfer: { files } });
+    await screen.findByText('3 of 5 ready to submit');
+    await waitFor(() => expect(button('Review 3 files')).toBeEnabled());
+    expect(mockParse.mock.calls.map(([file]) => file)).toEqual(files);
+    expect(mockValidate.mock.calls.map(([file]) => file)).toEqual([files[0], files[2], files[3], files[4]]);
+    fireEvent.click(button('schema.xml'));
+    expect(screen.getByText('Missing invoice.')).toBeInTheDocument();
+    fireEvent.click(button('Review 3 files'));
+    expect(screen.getByText(/2 files are excluded/)).toBeInTheDocument();
+    expect(screen.queryByText('business.xml')).toBeNull();
+    expect(screen.getByLabelText('Email Address')).toBeDisabled();
+    expect(mockSubmit).not.toHaveBeenCalled();
+    fireEvent.click(button('Submit 3 files'));
+    await screen.findByText('3 of 5 saved');
+    expect(mockSubmit.mock.calls.map(([file]) => file)).toEqual([files[0], files[2], files[4]]);
+    for (const number of [101, 103, 105])
+      expect(screen.getByRole('link', { name: 'Submission ' + number })).toHaveAttribute(
+        'href',
+        '/submission-history/' + number,
+      );
+    expect(screen.queryByRole('button', { name: /^Submit/ })).toBeNull();
+  });
+
+  it('checks each XML in a ZIP alongside a loose file and keeps good siblings when another XML fails', async () => {
+    const writer = new ZipWriter(new Uint8ArrayWriter(), { useWebWorkers: false });
+    for (const name of ['a.xml', 'bad.xml', 'folder/b.xml']) await writer.add(name, new TextReader(name));
+    const zip = new File([await writer.close()], 'invoices.zip');
+    mockParse.mockResolvedValue(makeParse());
+    mockValidate.mockImplementation(async (file) => (file.name === 'bad.xml' ? rejected : makeValidation()));
+    mockSubmit.mockImplementation(async (file) => makeSubmit({ submissionNumber: file.name.charCodeAt(0) }));
+    const { container } = renderPage();
+    choose(container, zip, xml('loose'));
+    await screen.findByText('3 of 4 ready to submit');
+    expect(button('invoices.zip / folder/b.xml')).toBeEnabled();
+    fireEvent.click(button('Review 3 files'));
+    fireEvent.click(button('Submit 3 files'));
+    await screen.findByText('3 of 4 saved');
+    expect(mockSubmit.mock.calls.map(([file]) => file.name)).toEqual(['a.xml', 'b.xml', 'loose.xml']);
+    expect(await mockSubmit.mock.calls[1][0].text()).toBe('folder/b.xml');
+  });
+
+  it('keeps metadata and delayed rechecks with the edited XML, and excludes a different unauthorized client', async () => {
+    signInAs(['SUBMITTER'], ['12345678']);
+    mockParse.mockImplementation(async (file) =>
+      makeParse({
+        submission: makeSubmission({
+          submissionClientNumber: file.name === 'other.xml' ? '87654321' : '12345678',
+        }),
+      }),
+    );
+    mockValidate.mockResolvedValue(makeValidation());
+    mockSubmit.mockResolvedValue(makeSubmit());
+    const { container } = renderPage();
+    choose(container, xml('first'), xml('next'), xml('other'));
+    await screen.findByText('2 of 3 ready to submit');
+    await waitFor(() => expect(button('Review 2 files')).toBeEnabled());
+    fireEvent.change(screen.getByLabelText('Telephone Number'), { target: { value: '5557770000' } });
+    fireEvent.click(button('next.xml'));
+    expect(button('Review 1 file')).toBeDisabled();
+    expect(screen.getByLabelText('Telephone Number')).toHaveValue('5551234567');
+    await waitFor(() => expect(button('Review 2 files')).toBeEnabled(), { timeout: TIMEOUT });
+    fireEvent.click(button('Review 2 files'));
+    fireEvent.click(button('Back'));
+    fireEvent.click(button('first.xml'));
+    expect(screen.getByLabelText('Telephone Number')).toHaveValue('5557770000');
+    fireEvent.click(button('Review 2 files'));
+    fireEvent.click(button('Submit 2 files'));
+    await screen.findByText('2 of 3 saved');
+    expect(mockSubmit.mock.calls.map(([file, edits]) => [file.name, edits.telephone])).toEqual([
+      ['first.xml', '5557770000'],
+      ['next.xml', '5551234567'],
+    ]);
+  });
+
+  it('holds each save for its predecessor, preserves individual refusals and never retries a lost reply', async () => {
+    mockParse.mockResolvedValue(makeParse());
+    mockValidate.mockResolvedValue(makeValidation());
+    let finish: (result: SubmissionSubmitResponse) => void = () => {};
+    mockSubmit
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      )
+      .mockRejectedValueOnce({ response: { status: 503, data: { errors: [] } } })
+      .mockRejectedValueOnce(envelopeError(makeSubmit(rejected)))
+      .mockResolvedValueOnce(makeSubmit({ submissionNumber: 9004 }));
+    const { container } = renderPage();
+    choose(container, ...['first', 'unknown', 'refused', 'last'].map(xml));
+    await screen.findByText('4 of 4 ready to submit');
+    fireEvent.click(button('Review 4 files'));
+    fireEvent.click(button('Submit 4 files'));
+    expect(mockSubmit).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Submit 4 files' })).toBeNull();
+    act(() => finish(makeSubmit()));
+    await screen.findByText('2 of 4 saved');
+    expect(screen.getByText('Submission 9004')).toBeInTheDocument();
+    fireEvent.click(button('unknown.xml'));
+    expect(screen.getByText('We could not confirm your submission.')).toBeInTheDocument();
+    fireEvent.click(button('refused.xml'));
+    expect(screen.getByText('1 error found.')).toBeInTheDocument();
+    fireEvent.click(button('Start new upload'));
+    expect(screen.getByText('No file uploaded.')).toBeInTheDocument();
+    expect(mockSubmit).toHaveBeenCalledTimes(4);
+  });
+
+  it('adds more files, replaces a corrected source and removes unwanted files before review', async () => {
+    mockParse.mockResolvedValue(makeParse());
+    mockValidate.mockResolvedValue(makeValidation());
+    const { container } = renderPage();
+    choose(container, xml('a'), xml('b'));
+    await screen.findByText('2 of 2 ready to submit');
+    choose(container, xml('A'), xml('c'));
+    await screen.findByText('3 of 3 ready to submit');
+    expect(screen.queryByText('a.xml')).toBeNull();
+    fireEvent.click(button('Remove b.xml'));
+    fireEvent.click(button('Review 2 files'));
+    expect(button('A.xml')).toBeInTheDocument();
+    expect(screen.queryByText('b.xml')).toBeNull();
+    expect(mockSubmit).not.toHaveBeenCalled();
+  });
+
+  it('never treats a failed check as a pass, even with a parsed submission', async () => {
+    mockParse.mockResolvedValue(makeParse());
+    mockValidate.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(makeValidation());
+    const { container } = renderPage();
+    choose(container, xml('offline'), xml('good'), new File(['bad'], 'broken.zip'));
+    await screen.findByText('1 of 3 ready to submit');
+    fireEvent.click(button('Review 1 file'));
+    expect(button('good.xml')).toBeInTheDocument();
+    expect(screen.queryByText('offline.xml')).toBeNull();
+    expect(screen.queryByText('broken.zip')).toBeNull();
   });
 });

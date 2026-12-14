@@ -117,6 +117,17 @@ const uploadSampleFile = async (page: Page) => {
   await expect(page.getByText(/1 warning found/).first()).toBeVisible();
 };
 
+const uploadSampleFiles = async (page: Page) => {
+  await page.locator('input[type="file"]').setInputFiles(
+    ['october.xml', 'november.xml', 'missing-invoice.xml'].map((name) => ({
+      name,
+      mimeType: 'text/xml',
+      buffer: Buffer.from('<sample/>'),
+    })),
+  );
+  await expect(button(page, 'Review 2 files')).toBeEnabled();
+};
+
 // The sign-in column only; the photo beside it adds megabytes and nothing to read.
 const welcomeShot = (edition: Edition): Shot => ({
   edition,
@@ -145,6 +156,14 @@ const SHOTS: Shot[] = [
     route: '/upload-submission',
     ready: (page) => heading(page, 'CSP Submission'),
     steps: openProfilePanel,
+  },
+  {
+    edition: 'industry',
+    file: '02-upload-files',
+    scenario: 'industry',
+    route: '/upload-submission',
+    ready: (page) => heading(page, 'CSP Submission'),
+    steps: uploadSampleFiles,
   },
   {
     edition: 'industry',
@@ -309,6 +328,14 @@ const SHOTS: Shot[] = [
     route: '/reports/r07-reconciliation',
     ready: (page) => heading(page, 'R07 - Reconciliation report'),
     maxHeight: 820,
+  },
+  {
+    edition: 'ministry',
+    file: '07-upload-files',
+    scenario: 'ministry',
+    route: '/upload-submission',
+    ready: (page) => heading(page, 'CSP Submission'),
+    steps: uploadSampleFiles,
   },
   {
     edition: 'ministry',

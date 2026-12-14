@@ -426,3 +426,40 @@
   .cds--text-input:not(.cds--text-input--invalid, .cds--text-input--warning) {
   border: 1px solid var(--cds-border-strong-01) !important;
 }
+
+.upload-submission-page__file-list {
+  overflow-x: auto;
+
+  table {
+    width: 100%;
+    text-align: left;
+    @include type.type-style('body-compact-01');
+  }
+
+  th,
+  td {
+    padding: $spacing-03 $spacing-05;
+    vertical-align: middle;
+    border-bottom: 1px solid theme.$border-subtle-02;
+    white-space: nowrap;
+  }
+
+  thead th {
+    background: theme.$layer-accent-01;
+    @include type.type-style('heading-compact-01');
+  }
+
+  tbody th,
+  .cds--btn {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
+    min-width: 9rem;
+    max-width: 30rem;
+  }
+
+  tr.is-selected {
+    background: theme.$layer-selected-01;
+    box-shadow: inset 3px 0 theme.$border-interactive;
+  }
+}

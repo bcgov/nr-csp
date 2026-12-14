@@ -9,7 +9,7 @@ Keep the original XML or ZIP file because CSP does not retain it. Check
 
 | Menu item | Use it to |
 |---|---|
-| **Submissions › Upload Submission** | Choose an XML file, review what CSP read from it and submit it. |
+| **Submissions › Upload Submission** | Check one or more XML files and submit the ones that pass. |
 | **Submissions › Submission History** | Follow your submissions and read staff comments. |
 
 ## Your XML file
@@ -54,11 +54,11 @@ Totals that don't match the line items are warnings, not errors.
 ### Upload and submit a file
 
 1. **Submissions › Upload Submission**.
-2. Select **Browse files** or drag a file onto the box. Choose a single
-   `.xml` file or a `.zip` containing just that XML file. Use UTF-8 XML, or
-   UTF-16 XML with a byte order mark. The upload and its expanded
-   contents must each fit within 20 MB. If CSP cannot read the ZIP, extract
-   the XML and upload it directly.
+2. Select **Browse files** or drag a file onto the box. Choose an
+   `.xml` file or a `.zip` containing XML files. Use UTF-8 XML or UTF-16
+   XML with a byte order mark. Each upload must fit within 20 MB. The
+   contents of each ZIP must also fit within 20 MB after extraction.
+   If CSP cannot read the ZIP, extract the XML files and upload them directly.
 3. CSP checks the file's structure, then its content against CSP's rules.
    This takes a few seconds.
 4. Read the result at the top of the page:
@@ -91,8 +91,8 @@ can't be changed on screen: correct them in your file.
 
 Select **Clear** to start again with another file.
 
-> **Tip** If any invoice has an error, CSP saves none of the invoices.
-> Correct the error and upload the entire batch again.
+> **Tip** If an invoice has an error, CSP saves no invoices from that XML.
+> Correct the error and upload that XML again.
 
 If CSP doesn't answer when you select **Submit**, for example because the
 connection drops, you see **We could not confirm your submission.** Your
@@ -107,6 +107,27 @@ or **Discard changes** to leave without submitting. Refreshing or closing the
 tab asks too. If you open another page while CSP shows **Submitting…**, CSP
 opens the other page once the invoices are saved. If saving fails, you stay
 on the upload page to see why.
+
+### Submit several XML files together
+
+1. Select or drop several XML files, ZIP files or both. A ZIP can contain
+   multiple XML files. CSP checks each XML separately. Nothing is saved yet.
+2. Select a filename to see its invoices, warnings and errors. Changes to the
+   fields apply only to that XML. **Remove** leaves a file out. Choosing a
+   file with the same name again replaces it, including all XML files in a
+   replacement ZIP.
+3. Select **Review** when the checks finish. The number on the button
+   counts only the files ready to submit. Check the list and the number
+   excluded. Select **Back** to make changes.
+4. Select **Submit** to save the listed files. Under **Submission results**,
+   select a submission number to open that XML's receipt. Each saved XML
+   has its own number. A failure in one file does not undo other saves.
+5. Check **Submission History** for any **Unconfirmed** files before trying
+   again. Select **Start new upload** to send only the files that still
+   need to be saved. Leave previously saved XML files out of any new ZIP.
+
+![Files ready for review and a file that needs correction](images/02-upload-files.png)
+
 
 ### Fix a file CSP can't read
 

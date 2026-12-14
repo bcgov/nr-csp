@@ -7,14 +7,14 @@ import './index.scss';
 /**
  * Props for the FileDropZone component.
  *
- * @property {(file: File) => void} onFileSelected - Called with the chosen file when the user browses or drops one.
+ * @property {(files: File[]) => void} onFilesSelected - Called with all files from one browse or drop.
  * @property {string} [accept] - Comma-separated list of accepted file extensions / MIME types (e.g. ".xml").
  * @property {string} [description] - Instructional text shown beside the upload icon.
  * @property {string} [buttonLabel] - Label for the browse button.
  * @property {boolean} [disabled] - Disables browsing and drop handling.
  */
 interface FileDropZoneProps {
-  onFileSelected: (file: File) => void;
+  onFilesSelected: (files: File[]) => void;
   accept?: string;
   description?: string;
   buttonLabel?: string;
@@ -25,15 +25,15 @@ interface FileDropZoneProps {
  * FileDropZone renders a bordered drag-and-drop area with an upload icon,
  * instructional text, and a browse button — the standard file intake control.
  * It owns only the picking interaction: the parent decides what to do with the
- * selected file via {@link FileDropZoneProps.onFileSelected}.
+ * selected files via {@link FileDropZoneProps.onFilesSelected}.
  *
  * @param {FileDropZoneProps} props - The component props.
  * @returns {JSX.Element} The rendered drop zone.
  */
 const FileDropZone: FC<FileDropZoneProps> = ({
-  onFileSelected,
+  onFilesSelected,
   accept = '.xml',
-  description = 'Select or drag and drop your file to upload.',
+  description = 'Select or drag and drop files to upload.',
   buttonLabel = 'Browse files',
   disabled = false,
 }) => {
@@ -45,8 +45,7 @@ const FileDropZone: FC<FileDropZoneProps> = ({
   };
 
   const handleFile = (fileList: FileList | null) => {
-    const file = fileList?.[0];
-    if (file) onFileSelected(file);
+    if (fileList?.length) onFilesSelected(Array.from(fileList));
   };
 
   const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
@@ -86,6 +85,7 @@ const FileDropZone: FC<FileDropZoneProps> = ({
       <input
         ref={inputRef}
         type="file"
+        multiple
         accept={accept}
         className="file-drop-zone__input"
         disabled={disabled}
