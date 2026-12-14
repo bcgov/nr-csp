@@ -84,7 +84,7 @@ export function SubmissionHistoryPage() {
     sort: sortParam,
   };
 
-  const { data, isSuccess, isFetching, isPaused, isPlaceholderData, isError, error, refetch } =
+  const { data, isSuccess, isFetching, isPaused, isFetchedAfterMount, isPlaceholderData, isError, error, refetch } =
     useSubmissionHistoryListQuery(queryParams);
 
   // A failed lookup shows its error and Retry in place of the table. Until a reply succeeds the table
@@ -107,8 +107,9 @@ export function SubmissionHistoryPage() {
 
   const rows: SubmissionRow[] = (data?.content ?? []).map((r, index) => toSubmissionRow(r, index));
   const totalElements = data?.totalElements ?? 0;
-  // A cached empty page cannot confirm that an upload with a lost response failed.
-  const checkingEmptyPage = rows.length === 0 && (isFetching || isPaused);
+  // A list cached before this visit cannot show whether an upload with a lost response was saved,
+  // so it waits for the reply. A refresh after that, such as on window focus, keeps the rows on screen.
+  const awaitingFreshList = !isFetchedAfterMount && (isFetching || isPaused);
 
   const columns: ResultsTableColumn<SubmissionRow>[] = [
     { key: 'submissionDate', header: 'Submission Date' },
@@ -202,8 +203,8 @@ export function SubmissionHistoryPage() {
               renderExpandedContent={(row) => (
                 <InvoiceCommentsPanel submissionId={row.cspSubmissionId} enabled={expandedRowIds.has(row.id)} />
               )}
-              isLoading={!isSuccess || checkingEmptyPage}
-              isFetching={isPlaceholderData}
+              isLoading={!isSuccess}
+              isFetching={isPlaceholderData || awaitingFreshList}
               page={currentPage}
               pageSize={pageSize}
               totalItems={totalElements}

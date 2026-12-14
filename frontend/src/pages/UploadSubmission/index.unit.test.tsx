@@ -328,14 +328,14 @@ describe('UploadSubmissionPage', () => {
 
   it('renders idle info notification and upload card; close hides notification', () => {
     const { container } = renderPage();
-    expect(screen.getByText('No XML file uploaded.')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Upload XML File' })).toBeInTheDocument();
+    expect(screen.getByText('No file uploaded.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Upload File' })).toBeInTheDocument();
     expect(container.querySelector('input[type="file"]')).toHaveAttribute('accept', '.xml,.zip');
 
     const closeBtn = container.querySelector('.cds--inline-notification__close-button') as HTMLElement;
     expect(closeBtn).toBeTruthy();
     fireEvent.click(closeBtn);
-    expect(screen.queryByText('No XML file uploaded.')).not.toBeInTheDocument();
+    expect(screen.queryByText('No file uploaded.')).not.toBeInTheDocument();
   });
 
   it('parse success + business valid renders metadata, tables, and passed notification', async () => {
@@ -1317,7 +1317,7 @@ describe('UploadSubmissionPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
 
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Submission Details' })).not.toBeInTheDocument());
-    expect(screen.getByText('No XML file uploaded.')).toBeInTheDocument();
+    expect(screen.getByText('No file uploaded.')).toBeInTheDocument();
   });
 
   describe('as a Business BCeID submitter', () => {

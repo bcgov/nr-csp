@@ -112,7 +112,7 @@ const fieldsFromSubmission = (s: ParsedSubmission): EditableFields => ({
 const MAX_UPLOAD_MEGABYTES = 20;
 const MAX_UPLOAD_BYTES = MAX_UPLOAD_MEGABYTES * 1024 * 1024;
 
-const EMPTY_TABLE_MESSAGE = 'No data available — upload an XML file to populate this table.';
+const EMPTY_TABLE_MESSAGE = 'No data available — upload a file to populate this table.';
 
 /**
  * How long an editable field must sit unchanged before business validation is
@@ -761,7 +761,7 @@ export function UploadSubmissionPage() {
     <InlineNotification
       kind="info"
       lowContrast
-      title="No XML file uploaded."
+      title="No file uploaded."
       subtitle={`Choose an XML file or a ZIP containing one XML file. The ${MAX_UPLOAD_MEGABYTES} MB limit also applies after extraction.`}
       onClose={() => setNotificationVisible(false)}
       className="upload-submission-page__notification"
@@ -794,7 +794,7 @@ export function UploadSubmissionPage() {
         {/* Upload card */}
         <Column lg={16} md={8} sm={4} className="upload-submission-page__section">
           <section className="upload-submission-page__card">
-            <h2 className="upload-submission-page__card-title">Upload XML File</h2>
+            <h2 className="upload-submission-page__card-title">Upload File</h2>
             <div className="upload-submission-page__card-body">
               <FileDropZone accept=".xml,.zip" onFileSelected={handleFileSelected} disabled={isBusy} />
               {(isBusy || fileName) && (

@@ -1,4 +1,4 @@
-import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -168,7 +168,10 @@ describe('SubmissionHistoryPage', () => {
     };
     const showsLoading = () => document.querySelector('.cds--data-table.cds--skeleton') !== null;
 
-    afterEach(() => onlineManager.setOnline(true));
+    afterEach(() => {
+      onlineManager.setOnline(true);
+      focusManager.setFocused(undefined);
+    });
 
     it('repeats only the list GET on Retry, and shows the rows once it succeeds', async () => {
       await useRealListQuery();
@@ -216,26 +219,35 @@ describe('SubmissionHistoryPage', () => {
       await waitFor(() => expect(nextRetry).toHaveFocus());
     });
 
-    it.each([false, true])(
-      'waits for fresh History before showing a cached empty list (offline=%s)',
-      async (offline) => {
+    const earlierRow = { ...sampleRow, cspSubmissionId: 1200, submissionId: '8990', clientName: 'EARLIER SUBMITTER' };
+
+    it.each([
+      { cached: [], offline: false },
+      { cached: [], offline: true },
+      { cached: [earlierRow], offline: false },
+      { cached: [earlierRow], offline: true },
+    ])(
+      'waits for fresh History before showing a cached list (rows=$cached.length, offline=$offline)',
+      async ({ cached, offline }) => {
         await useRealListQuery();
         let finishRefresh = () => {};
         vi.mocked(apiClient.get)
-          .mockResolvedValueOnce({ data: { content: [], totalElements: 0 } })
+          .mockResolvedValueOnce({ data: { content: cached, totalElements: cached.length } })
           .mockImplementationOnce(
             () =>
               new Promise((resolve) => {
-                finishRefresh = () => resolve({ data: { content: [sampleRow], totalElements: 1 } });
+                finishRefresh = () =>
+                  resolve({ data: { content: [sampleRow, ...cached], totalElements: cached.length + 1 } });
               }),
           );
+        const cachedText = cached.length ? 'EARLIER SUBMITTER (00001234)' : /no submissions found/i;
         const router = renderPage();
-        await screen.findByText(/no submissions found/i);
+        await screen.findByText(cachedText);
         await act(() => router.navigate('/submission-history/9001'));
         onlineManager.setOnline(!offline);
         await act(() => router.navigate('/submission-history'));
 
-        expect(screen.queryByText(/no submissions found/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(cachedText)).not.toBeInTheDocument();
         expect(showsLoading()).toBe(true);
         if (offline) act(() => onlineManager.setOnline(true));
         await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(2));
@@ -244,6 +256,30 @@ describe('SubmissionHistoryPage', () => {
         expect(apiClient.post).not.toHaveBeenCalled();
       },
     );
+
+    it('keeps the list on screen while a window-focus refresh runs', async () => {
+      await useRealListQuery();
+      let finishRefresh = () => {};
+      vi.mocked(apiClient.get)
+        .mockResolvedValueOnce({ data: { content: [], totalElements: 0 } })
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              finishRefresh = () => resolve({ data: { content: [sampleRow], totalElements: 1 } });
+            }),
+        );
+      renderPage();
+      await screen.findByText(/no submissions found/i);
+
+      act(() => focusManager.setFocused(false));
+      act(() => focusManager.setFocused(true));
+      await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(2));
+
+      expect(screen.getByText(/no submissions found/i)).toBeInTheDocument();
+      expect(showsLoading()).toBe(false);
+      act(() => finishRefresh());
+      expect(await screen.findByText('CANFOR CORPORATION (00001234)')).toBeInTheDocument();
+    });
 
     it('shows loading, not the empty state, while a first load waits offline', async () => {
       await useRealListQuery();

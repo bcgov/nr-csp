@@ -737,6 +737,8 @@ Things that are genuinely worth fixing or confirming:
 - **Invoice status rules live only in the UI.** The API accepts Approve, Reject, Cancel and
   Unapprove from any status, and Delete from any status but APP. Only the Invoice page limits
   them to the transitions in [Invoice and submission status](#invoice-and-submission-status).
+- **Uploaded XML invoices start in DFT.** Legacy ESF intake started them in PRO, ready for
+  review. Which one the business wants is still open.
 - **`/api/health` doesn't check anything.** It returns a hardcoded `UP` and is wired as the
   liveness probe, so a pod with an unreachable database still reports healthy.
 - **Stale comments and template leftovers:**
