@@ -216,7 +216,35 @@ describe('SubmissionHistoryPage', () => {
       await waitFor(() => expect(nextRetry).toHaveFocus());
     });
 
-    // Offline, the query waits for the network instead of failing, so nothing has loaded yet.
+    it.each([false, true])(
+      'waits for fresh History before showing a cached empty list (offline=%s)',
+      async (offline) => {
+        await useRealListQuery();
+        let finishRefresh = () => {};
+        vi.mocked(apiClient.get)
+          .mockResolvedValueOnce({ data: { content: [], totalElements: 0 } })
+          .mockImplementationOnce(
+            () =>
+              new Promise((resolve) => {
+                finishRefresh = () => resolve({ data: { content: [sampleRow], totalElements: 1 } });
+              }),
+          );
+        const router = renderPage();
+        await screen.findByText(/no submissions found/i);
+        await act(() => router.navigate('/submission-history/9001'));
+        onlineManager.setOnline(!offline);
+        await act(() => router.navigate('/submission-history'));
+
+        expect(screen.queryByText(/no submissions found/i)).not.toBeInTheDocument();
+        expect(showsLoading()).toBe(true);
+        if (offline) act(() => onlineManager.setOnline(true));
+        await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(2));
+        act(() => finishRefresh());
+        expect(await screen.findByText('CANFOR CORPORATION (00001234)')).toBeInTheDocument();
+        expect(apiClient.post).not.toHaveBeenCalled();
+      },
+    );
+
     it('shows loading, not the empty state, while a first load waits offline', async () => {
       await useRealListQuery();
       vi.mocked(apiClient.get).mockResolvedValueOnce({ data: { content: [sampleRow], totalElements: 1 } });

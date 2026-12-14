@@ -170,6 +170,8 @@ function renderPage() {
 
 const discardDialog = () => screen.queryByRole('dialog', { name: 'Discard changes?' });
 
+const VALID_PREVIEW = 'sub.xml passed validation.';
+
 function selectFile(container: HTMLElement) {
   const input = container.querySelector('input[type="file"]') as HTMLInputElement;
   fireEvent.change(input, {
@@ -177,11 +179,11 @@ function selectFile(container: HTMLElement) {
   });
 }
 
-function selectOversizedFile(container: HTMLElement, name: string) {
+function selectSizedFile(container: HTMLElement, name: string, size: number) {
   const input = container.querySelector('input[type="file"]') as HTMLInputElement;
-  const oversized = new File(['<xml/>'], name, { type: 'text/xml' });
-  Object.defineProperty(oversized, 'size', { value: 11 * 1024 * 1024 + 1 });
-  fireEvent.change(input, { target: { files: [oversized] } });
+  const file = new File([], name);
+  Object.defineProperty(file, 'size', { value: size });
+  fireEvent.change(input, { target: { files: [file] } });
 }
 
 /** Renders, uploads a file, and waits for the pipeline to settle (submission tables rendered). */
@@ -239,7 +241,7 @@ describe('UploadSubmissionPage', () => {
 
     const submitAndLeave = async () => {
       const utils = await uploadAndSettle();
-      await screen.findByText('sub.xml was uploaded with no issues found.');
+      await screen.findByText(VALID_PREVIEW);
       fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
       await screen.findByText('Submitting…');
       act(() => void utils.router.navigate('/submission-history'));
@@ -342,7 +344,10 @@ describe('UploadSubmissionPage', () => {
 
     const { container } = await uploadAndSettle();
 
-    expect(await screen.findByText('sub.xml was uploaded with no issues found.')).toBeInTheDocument();
+    expect(await screen.findByText(VALID_PREVIEW)).toBeInTheDocument();
+
+    expect(screen.getByText('Select Submit to save your invoices and get a submission number.')).toBeInTheDocument();
+    expect(mockSubmit).not.toHaveBeenCalled();
 
     // Cards / headings.
     expect(screen.getByRole('heading', { name: 'Submission Metadata' })).toBeInTheDocument();
@@ -429,26 +434,34 @@ describe('UploadSubmissionPage', () => {
     expect(screen.getByText('Could not reach the server. Please try again.')).toBeInTheDocument();
   });
 
-  it('a file over 11 MB is refused without calling the server', async () => {
+  it.each(['batch.xml', 'batch.zip'])('allows %s at the 20 MB limit', async (name) => {
+    mockParse.mockResolvedValue(makeParse());
+    mockValidate.mockResolvedValue(makeValidation());
     const { container } = renderPage();
-    selectOversizedFile(container, 'big.xml');
+    selectSizedFile(container, name, 20 * 1024 * 1024);
+    expect(await screen.findByText(`${name} passed validation.`)).toBeInTheDocument();
+  });
+
+  it('a file over 20 MB is refused without calling the server', async () => {
+    const { container } = renderPage();
+    selectSizedFile(container, 'big.xml', 20 * 1024 * 1024 + 1);
 
     expect(await screen.findByText('Upload failed.')).toBeInTheDocument();
-    expect(screen.getByText('File too large (max 11 MB).')).toBeInTheDocument();
+    expect(screen.getByText('File too large (max 20 MB).')).toBeInTheDocument();
     expect(mockParse).not.toHaveBeenCalled();
   });
 
   // Carbon keeps a closed banner closed, so each new refusal must mount a fresh one.
   it('shows the refusal again for a second oversized file after the first banner was closed', async () => {
     const { container } = renderPage();
-    selectOversizedFile(container, 'big.xml');
-    expect(await screen.findByText('File too large (max 11 MB).')).toBeInTheDocument();
+    selectSizedFile(container, 'big.xml', 20 * 1024 * 1024 + 1);
+    expect(await screen.findByText('File too large (max 20 MB).')).toBeInTheDocument();
     fireEvent.click(container.querySelector('.cds--inline-notification__close-button') as HTMLElement);
-    expect(screen.queryByText('File too large (max 11 MB).')).not.toBeInTheDocument();
+    expect(screen.queryByText('File too large (max 20 MB).')).not.toBeInTheDocument();
 
-    selectOversizedFile(container, 'bigger.xml');
+    selectSizedFile(container, 'bigger.xml', 20 * 1024 * 1024 + 1);
 
-    expect(await screen.findByText('File too large (max 11 MB).')).toBeInTheDocument();
+    expect(await screen.findByText('File too large (max 20 MB).')).toBeInTheDocument();
     expect(screen.getByText('Selected file: bigger.xml')).toBeInTheDocument();
   });
 
@@ -459,21 +472,21 @@ describe('UploadSubmissionPage', () => {
     expect(await screen.findByText('Could not reach the server. Please try again.')).toBeInTheDocument();
     fireEvent.click(container.querySelector('.cds--inline-notification__close-button') as HTMLElement);
 
-    selectOversizedFile(container, 'big.xml');
+    selectSizedFile(container, 'big.xml', 20 * 1024 * 1024 + 1);
 
-    expect(await screen.findByText('File too large (max 11 MB).')).toBeInTheDocument();
+    expect(await screen.findByText('File too large (max 20 MB).')).toBeInTheDocument();
   });
 
   it('a 413 from parse shows the server message', async () => {
     mockParse.mockRejectedValue({
-      response: { status: 413, data: { code: 'FILE_TOO_LARGE', message: 'File too large (max 11 MB).' } },
+      response: { status: 413, data: { code: 'FILE_TOO_LARGE', message: 'File too large (max 20 MB).' } },
     });
 
     const { container } = renderPage();
     selectFile(container);
 
     expect(await screen.findByText('Upload failed.')).toBeInTheDocument();
-    expect(screen.getByText('File too large (max 11 MB).')).toBeInTheDocument();
+    expect(screen.getByText('File too large (max 20 MB).')).toBeInTheDocument();
     expect(screen.queryByText('Could not reach the server. Please try again.')).not.toBeInTheDocument();
     expect(mockValidate).not.toHaveBeenCalled();
   });
@@ -560,6 +573,8 @@ describe('UploadSubmissionPage', () => {
 
     await uploadAndSettle();
     await screen.findByText('1 warning found.');
+    expect(screen.getByText('Review the warnings, then select Submit to save your invoices.')).toBeInTheDocument();
+    expect(mockSubmit).not.toHaveBeenCalled();
 
     expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled();
   });
@@ -601,7 +616,7 @@ describe('UploadSubmissionPage', () => {
     );
 
     // The fresh verdict replaces the stale one: banner clean, Submit allowed.
-    expect(await screen.findByText('sub.xml was uploaded with no issues found.')).toBeInTheDocument();
+    expect(await screen.findByText(VALID_PREVIEW)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled(), { timeout: TIMEOUT });
   });
 
@@ -632,7 +647,7 @@ describe('UploadSubmissionPage', () => {
     );
 
     await uploadAndSettle();
-    await screen.findByText('sub.xml was uploaded with no issues found.');
+    await screen.findByText(VALID_PREVIEW);
 
     const clientInput = screen.getByLabelText('Submission Client Number');
     fireEvent.change(clientInput, { target: { value: '99998888' } });
@@ -645,7 +660,7 @@ describe('UploadSubmissionPage', () => {
     await new Promise((resolve) => setTimeout(resolve, DEBOUNCE_SETTLE_MS));
 
     expect(screen.queryByText('Submitter client/location invalid.')).not.toBeInTheDocument();
-    expect(await screen.findByText('sub.xml was uploaded with no issues found.')).toBeInTheDocument();
+    expect(await screen.findByText(VALID_PREVIEW)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled();
     // Reverting matches the last validated values, so nothing is re-requested.
     expect(mockValidate).toHaveBeenCalledTimes(2);
@@ -686,7 +701,7 @@ describe('UploadSubmissionPage', () => {
     mockValidate.mockResolvedValue(makeValidation());
 
     await uploadAndSettle();
-    await screen.findByText('sub.xml was uploaded with no issues found.');
+    await screen.findByText(VALID_PREVIEW);
     expect(mockValidate).toHaveBeenCalledTimes(1);
 
     // Email is persisted but no rule reads it; nor is the submission-level Month
@@ -709,7 +724,7 @@ describe('UploadSubmissionPage', () => {
     mockValidate.mockResolvedValue(makeValidation());
 
     await uploadAndSettle();
-    await screen.findByText('sub.xml was uploaded with no issues found.');
+    await screen.findByText(VALID_PREVIEW);
 
     // Half a client number: the client-side check owns this, so no round trip.
     fireEvent.change(screen.getByLabelText('Submission Client Number'), { target: { value: '123' } });
@@ -752,7 +767,7 @@ describe('UploadSubmissionPage', () => {
         expect.any(File),
         expect.objectContaining({ telephone: '2505551234' }),
       );
-      expect(await screen.findByText('sub.xml was uploaded with no issues found.')).toBeInTheDocument();
+      expect(await screen.findByText(VALID_PREVIEW)).toBeInTheDocument();
       expect(screen.queryByText(TELEPHONE_MESSAGE)).not.toBeInTheDocument();
       await waitFor(() => expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled(), { timeout: TIMEOUT });
     });
@@ -762,7 +777,7 @@ describe('UploadSubmissionPage', () => {
       mockValidate.mockResolvedValue(makeValidation());
 
       await uploadAndSettle();
-      await screen.findByText('sub.xml was uploaded with no issues found.');
+      await screen.findByText(VALID_PREVIEW);
 
       const telephoneInput = screen.getByLabelText('Telephone Number');
       fireEvent.change(telephoneInput, { target: { value: '250-555-1234' } });
@@ -816,7 +831,7 @@ describe('UploadSubmissionPage', () => {
     mockValidate.mockResolvedValue(makeValidation({ acceptedInvoices: ['INV-001', 'INV-002'] }));
 
     const { container } = await uploadAndSettle();
-    await screen.findByText('sub.xml was uploaded with no issues found.');
+    await screen.findByText(VALID_PREVIEW);
 
     // Carbon keeps the expanded content mounted and toggles visibility via the
     // parent row's expanded state, so assert on aria-expanded (not DOM presence).
@@ -850,7 +865,7 @@ describe('UploadSubmissionPage', () => {
     mockValidate.mockResolvedValue(makeValidation());
 
     await uploadAndSettle();
-    await screen.findByText('sub.xml was uploaded with no issues found.');
+    await screen.findByText(VALID_PREVIEW);
 
     // The expanded invoice shows a zero count and the empty-state message.
     expect(screen.getByText('Line items for INV-001 (0)')).toBeInTheDocument();
@@ -989,7 +1004,7 @@ describe('UploadSubmissionPage', () => {
     mockValidate.mockResolvedValue(makeValidation());
 
     await uploadAndSettle();
-    await screen.findByText('sub.xml was uploaded with no issues found.');
+    await screen.findByText(VALID_PREVIEW);
 
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
@@ -1020,7 +1035,7 @@ describe('UploadSubmissionPage', () => {
     mockValidate.mockResolvedValue(makeValidation());
 
     await uploadAndSettle();
-    await screen.findByText('sub.xml was uploaded with no issues found.');
+    await screen.findByText(VALID_PREVIEW);
 
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
@@ -1035,7 +1050,7 @@ describe('UploadSubmissionPage', () => {
     mockSubmit.mockResolvedValue(makeSubmit({ valid: true, submissionId: 42, submissionNumber: 9001 }));
 
     const { router } = await uploadAndSettle();
-    await screen.findByText('sub.xml was uploaded with no issues found.');
+    await screen.findByText(VALID_PREVIEW);
 
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
@@ -1059,7 +1074,7 @@ describe('UploadSubmissionPage', () => {
     mockSubmit.mockResolvedValue(makeSubmit({ valid: true, submissionId: 42, submissionNumber: 9001 }));
 
     await uploadAndSettle();
-    await screen.findByText('sub.xml was uploaded with no issues found.');
+    await screen.findByText(VALID_PREVIEW);
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
     await waitFor(() => expect(mockSubmit).toHaveBeenCalledTimes(1));
@@ -1100,7 +1115,7 @@ describe('UploadSubmissionPage', () => {
         </PageTitleProvider>,
       );
       selectFile(container);
-      await screen.findByText('sub.xml was uploaded with no issues found.');
+      await screen.findByText(VALID_PREVIEW);
       fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
       await waitFor(() => expect(window.location.pathname).toBe('/submission-history/9001'));
@@ -1122,7 +1137,7 @@ describe('UploadSubmissionPage', () => {
     mockSubmit.mockResolvedValue(makeSubmit({ valid: true, submissionId: 42, submissionNumber: null }));
 
     await uploadAndSettle();
-    await screen.findByText('sub.xml was uploaded with no issues found.');
+    await screen.findByText(VALID_PREVIEW);
 
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
@@ -1146,7 +1161,7 @@ describe('UploadSubmissionPage', () => {
     );
 
     const { router } = await uploadAndSettle();
-    await screen.findByText('sub.xml was uploaded with no issues found.');
+    await screen.findByText(VALID_PREVIEW);
 
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
@@ -1174,7 +1189,7 @@ describe('UploadSubmissionPage', () => {
     );
 
     const { router } = await uploadAndSettle();
-    await screen.findByText('sub.xml was uploaded with no issues found.');
+    await screen.findByText(VALID_PREVIEW);
 
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
@@ -1188,13 +1203,13 @@ describe('UploadSubmissionPage', () => {
     mockSubmit.mockRejectedValue(new Error('network'));
 
     await uploadAndSettle();
-    await screen.findByText('sub.xml was uploaded with no issues found.');
+    await screen.findByText(VALID_PREVIEW);
 
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
     expect(await screen.findByText('We could not confirm your submission.')).toBeInTheDocument();
     expect(
-      screen.getByText(/so it may have been saved\. Check Submission History before you upload/),
+      screen.getByText(/Your invoices may have been saved\. Check Submission History before you upload/),
     ).toBeInTheDocument();
     expect(screen.queryByText('Upload failed.')).not.toBeInTheDocument();
 
@@ -1215,7 +1230,7 @@ describe('UploadSubmissionPage', () => {
     });
 
     await uploadAndSettle();
-    await screen.findByText('sub.xml was uploaded with no issues found.');
+    await screen.findByText(VALID_PREVIEW);
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
     expect(await screen.findByText('We could not confirm your submission.')).toBeInTheDocument();
@@ -1234,7 +1249,7 @@ describe('UploadSubmissionPage', () => {
     });
 
     await uploadAndSettle();
-    await screen.findByText('sub.xml was uploaded with no issues found.');
+    await screen.findByText(VALID_PREVIEW);
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
     expect(await screen.findByText('Submission was not saved.')).toBeInTheDocument();
@@ -1257,7 +1272,7 @@ describe('UploadSubmissionPage', () => {
     mockSubmit.mockRejectedValue(new Error('network'));
 
     await uploadAndSettle();
-    await screen.findByText('sub.xml was uploaded with no issues found.');
+    await screen.findByText(VALID_PREVIEW);
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
     await screen.findByText('We could not confirm your submission.');
     const validateCalls = mockValidate.mock.calls.length;
@@ -1297,7 +1312,7 @@ describe('UploadSubmissionPage', () => {
     mockValidate.mockResolvedValue(makeValidation());
 
     await uploadAndSettle();
-    await screen.findByText('sub.xml was uploaded with no issues found.');
+    await screen.findByText(VALID_PREVIEW);
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
 
@@ -1340,7 +1355,7 @@ describe('UploadSubmissionPage', () => {
       mockValidate.mockResolvedValue(makeValidation());
 
       await uploadAndSettle();
-      await screen.findByText('sub.xml was uploaded with no issues found.');
+      await screen.findByText(VALID_PREVIEW);
 
       fireEvent.change(screen.getByLabelText('Submission Client Number'), { target: { value: '00099999' } });
 
@@ -1358,7 +1373,7 @@ describe('UploadSubmissionPage', () => {
       mockValidate.mockResolvedValue(makeValidation());
 
       await uploadAndSettle();
-      await screen.findByText('sub.xml was uploaded with no issues found.');
+      await screen.findByText(VALID_PREVIEW);
 
       fireEvent.change(screen.getByLabelText('Submission Client Number'), { target: { value: '00000001' } });
 

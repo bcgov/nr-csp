@@ -152,6 +152,22 @@ class CspSubmissionControllerTest {
     }
 
     @Test
+    void expandedZipAcceptsTwentyMegabytesAndRejectsOneExtraByte() throws Exception {
+        // Keep the ratio below 100:1 so this exercises the absolute expanded size limit.
+        byte[] prefix = new byte[512 * 1024];
+        new java.util.Random(1234).nextBytes(prefix);
+        int limit = 20 * 1024 * 1024;
+        MockMultipartFile atLimit = zipped(java.util.Arrays.copyOf(prefix, limit), "invoice.xml");
+        assertThat(SubmissionUpload.readXml(atLimit)).hasSize(limit);
+
+        MockMultipartFile overLimit = zipped(java.util.Arrays.copyOf(prefix, limit + 1), "invoice.xml");
+        mockMvc.perform(multipart("/api/submissions/parse").file(overLimit))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("The ZIP expands too far. Upload the XML directly (maximum 20 MB)."));
+        verify(validationService, never()).parse(any());
+    }
+
+    @Test
     void rejectsInvalidArchivesBeforeValidationOrPersistence() throws Exception {
         byte[] bytes = "<xml/>".getBytes();
         for (MockMultipartFile upload : List.of(

@@ -12,7 +12,7 @@ import java.util.zip.ZipInputStream;
 /** Read the same XML for preview, metadata, validation and submission. Never extract files to disk. */
 final class SubmissionUpload {
 
-    // LEXIS provincial intake bounds, using CSP's existing 11 MB upload limit.
+    // Same archive limits as LEXIS provincial intake.
     private static final int MAX_ENTRIES = 64;
     private static final int MAX_NAME_LENGTH = 255;
     private static final long MAX_RATIO = 100;
@@ -51,7 +51,8 @@ final class SubmissionUpload {
                 }
                 byte[] content = zip.readNBytes(remaining + 1);
                 if (content.length > remaining) {
-                    throw new BadRequestException("The ZIP expands too far. Upload the XML directly (maximum 11 MB).");
+                    throw new BadRequestException("The ZIP expands too far. Upload the XML directly (maximum "
+                            + UploadSizeConfig.MAX_UPLOAD_SIZE.toMegabytes() + " MB).");
                 }
                 remaining -= content.length;
                 if (!metadata) {

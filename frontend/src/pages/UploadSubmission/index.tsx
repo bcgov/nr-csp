@@ -109,7 +109,7 @@ const fieldsFromSubmission = (s: ParsedSubmission): EditableFields => ({
 });
 
 // Matches the backend's UploadSizeConfig, so an oversized file is refused before it is sent.
-const MAX_UPLOAD_MEGABYTES = 11;
+const MAX_UPLOAD_MEGABYTES = 20;
 const MAX_UPLOAD_BYTES = MAX_UPLOAD_MEGABYTES * 1024 * 1024;
 
 const EMPTY_TABLE_MESSAGE = 'No data available — upload an XML file to populate this table.';
@@ -159,12 +159,11 @@ const revalidationKeyOf = (e: SubmissionMetadataEdits): string =>
 const STATUS_BANNER: Record<InvoiceSeverity, { kind: 'success' | 'warning' | 'error'; subtitle: string }> = {
   none: {
     kind: 'success',
-    // The clean banner's title is self-contained, so it shows no subtitle.
-    subtitle: '',
+    subtitle: 'Select Submit to save your invoices and get a submission number.',
   },
   warning: {
     kind: 'warning',
-    subtitle: 'Submission is permitted. Review is recommended.',
+    subtitle: 'Review the warnings, then select Submit to save your invoices.',
   },
   error: {
     kind: 'error',
@@ -654,7 +653,7 @@ export function UploadSubmissionPage() {
       lowContrast
       hideCloseButton
       title="We could not confirm your submission."
-      subtitle="The server did not confirm the save, so it may have been saved. Check Submission History before you upload this file again."
+      subtitle="Your invoices may have been saved. Check Submission History before you upload this file again."
       actionButtonLabel="Open Submission History"
       onActionButtonClick={() => setPageNavigationTarget(ROUTES.SUBMISSION_HISTORY)}
       className="upload-submission-page__notification"
@@ -733,18 +732,13 @@ export function UploadSubmissionPage() {
     // invoice (a severity badge on the row and a list in its expanded panel).
     const severity = submissionSeverity(issues);
     const banner = STATUS_BANNER[severity];
-    // Each banner leads with a live, severity-specific title: the clean banner
-    // names the uploaded file ("sub.xml was uploaded with no issues found."),
-    // the warning / error banners lead with the live count ("3 warnings found." /
-    // "2 errors found."). The clean title is self-contained, so it drops the
-    // supporting subtitle the warning / error banners carry.
     const warnings = countWarnings(issues);
     const errors = countErrors(issues);
     let title: string;
     if (severity === 'warning') title = `${warnings} warning${warnings === 1 ? '' : 's'} found.`;
     else if (severity === 'error') title = `${errors} error${errors === 1 ? '' : 's'} found.`;
-    else title = `${fileName ?? 'The file'} was uploaded with no issues found.`;
-    let subtitle: string | undefined = severity === 'none' ? undefined : banner.subtitle;
+    else title = `${fileName ?? 'The file'} passed validation.`;
+    let subtitle = banner.subtitle;
     if (severity === 'error' && businessResult?.code === INVOICES_REJECTED) subtitle = businessResult.message;
     return (
       <div className="upload-submission-page__notification">
@@ -768,7 +762,7 @@ export function UploadSubmissionPage() {
       kind="info"
       lowContrast
       title="No XML file uploaded."
-      subtitle="Choose an XML file or a ZIP containing one XML file. The 11 MB limit also applies after extraction."
+      subtitle={`Choose an XML file or a ZIP containing one XML file. The ${MAX_UPLOAD_MEGABYTES} MB limit also applies after extraction.`}
       onClose={() => setNotificationVisible(false)}
       className="upload-submission-page__notification"
     />
@@ -792,7 +786,10 @@ export function UploadSubmissionPage() {
   return (
     <div className="upload-submission-page">
       <Grid fullWidth>
-        <PageTitle title="CSP Submission" subtitle="Submit one CSP XML file, either directly or in a ZIP file." />
+        <PageTitle
+          title="CSP Submission"
+          subtitle="CSP checks your invoices as soon as you upload. Keep your original file. CSP does not retain it."
+        />
 
         {/* Upload card */}
         <Column lg={16} md={8} sm={4} className="upload-submission-page__section">

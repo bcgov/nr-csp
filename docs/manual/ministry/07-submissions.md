@@ -27,11 +27,11 @@ every submission. Your role can follow submissions but can't upload a file.
 2. Select **Browse files** or drag a file onto the box. Choose a single
    `.xml` file or a `.zip` containing just that XML file. Use UTF-8 XML, or
    UTF-16 XML with a byte order mark. The upload and its expanded
-   contents must each fit within 11 MB. If CSP cannot read the ZIP, extract
+   contents must each fit within 20 MB. If CSP cannot read the ZIP, extract
    the XML and upload it directly.
-3. CSP checks the file's structure, then its content against CSP's rules,
-   and shows the result: no issues, warnings (you can submit) or errors
-   (**Submit** stays off).
+3. CSP immediately checks the file and displays the result. Review warnings
+   before submitting. Errors keep **Submit** disabled. Uploading alone saves
+   no invoices.
 4. Check the fields CSP read from the file. You can correct **Email
    Address**, **Telephone Number**, **Month Complete**, **Seller Submission**,
    **Submission Client Number** and **Submission Client Location Code**.
@@ -40,19 +40,20 @@ every submission. Your role can follow submissions but can't upload a file.
    `6045542233`.
 5. Under **Invoice Details**, select the arrow beside an invoice to see its
    issues, details and line items.
-6. Select **Submit**. CSP opens the new submission. Its status is **Inbox**
-   and its invoices are Draft.
+6. Select **Submit**. CSP checks the invoices again and opens the saved
+   submission. Its number confirms receipt. The status is **Inbox** and
+   the invoices are Draft. Follow decisions in **Submission History**.
 
 ![A file checked with one warning](images/07-upload-submission.png)
 
-CSP saves the whole file or none of it: one invoice with an error stops the
-file. If the file isn't valid XML in the CSP format, CSP lists the problems
-with their line and column; **Download issues (.csv)** saves the list. The
-invoices can't be changed on screen, so ask the client for a corrected file.
+Keep the original file. CSP saves the submitted data and does not retain
+the XML or ZIP. If one invoice has an error, CSP saves none of the invoices.
+For invalid XML, use **Download issues (.csv)** to save the list of problems.
+Ask the client for a corrected file if invoice details need to change.
 
 If CSP doesn't answer when you select **Submit**, you see **We could not
-confirm your submission.** The file may have been saved, so **Submit** stays
-off. Select **Open Submission History** and look for the submission before
+confirm your submission.** The invoices may have been saved, so **Submit** stays
+off. Select **Open Submission History**, wait for the list and check it before
 you upload the file again. If CSP refuses the submission instead, it shows
 the reason and nothing is saved.
 
@@ -60,8 +61,8 @@ While a file is chosen, leaving **Upload Submission** asks **Discard
 changes?** Select **Keep editing** to stay with the file and your changes,
 or **Discard changes** to leave without submitting. Refreshing or closing the
 tab asks too. If you open another page while CSP shows **Submitting…**, CSP
-finishes the save first and then opens it; if the file isn't saved, you stay
-to see why.
+opens the other page once the invoices are saved. If saving fails, you stay
+on the upload page to see why.
 <!-- /roles -->
 
 ### Follow a submission

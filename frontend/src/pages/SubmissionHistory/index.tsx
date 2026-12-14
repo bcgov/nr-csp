@@ -107,6 +107,8 @@ export function SubmissionHistoryPage() {
 
   const rows: SubmissionRow[] = (data?.content ?? []).map((r, index) => toSubmissionRow(r, index));
   const totalElements = data?.totalElements ?? 0;
+  // A cached empty page cannot confirm that an upload with a lost response failed.
+  const checkingEmptyPage = rows.length === 0 && (isFetching || isPaused);
 
   const columns: ResultsTableColumn<SubmissionRow>[] = [
     { key: 'submissionDate', header: 'Submission Date' },
@@ -200,7 +202,7 @@ export function SubmissionHistoryPage() {
               renderExpandedContent={(row) => (
                 <InvoiceCommentsPanel submissionId={row.cspSubmissionId} enabled={expandedRowIds.has(row.id)} />
               )}
-              isLoading={!isSuccess}
+              isLoading={!isSuccess || checkingEmptyPage}
               isFetching={isPlaceholderData}
               page={currentPage}
               pageSize={pageSize}

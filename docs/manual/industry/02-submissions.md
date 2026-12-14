@@ -1,9 +1,9 @@
 # 2. Submissions
 
-A submission is one XML file of log sale invoices for one of your forest
-clients. CSP checks the file as soon as you choose it, shows you what it
-found, and saves it only when nothing in it is an error. Ministry staff then
-review each invoice and approve or reject it.
+Upload your invoices directly to CSP. You see the validation result on the
+page. Select **Submit** to save the invoice data and get a submission number.
+Keep the original XML or ZIP file because CSP does not retain it. Check
+**Submission History** for ministry decisions after submission.
 
 ## Screens
 
@@ -57,7 +57,7 @@ Totals that don't match the line items are warnings, not errors.
 2. Select **Browse files** or drag a file onto the box. Choose a single
    `.xml` file or a `.zip` containing just that XML file. Use UTF-8 XML, or
    UTF-16 XML with a byte order mark. The upload and its expanded
-   contents must each fit within 11 MB. If CSP cannot read the ZIP, extract
+   contents must each fit within 20 MB. If CSP cannot read the ZIP, extract
    the XML and upload it directly.
 3. CSP checks the file's structure, then its content against CSP's rules.
    This takes a few seconds.
@@ -65,7 +65,7 @@ Totals that don't match the line items are warnings, not errors.
 
    | Result | What it means |
    |---|---|
-   | **… was uploaded with no issues found.** | Everything passed. |
+   | **… passed validation.** | Review the invoices and select **Submit** to save them. |
    | **… warning(s) found.** | You can submit. Check the warnings first. |
    | **… error(s) found.** | **Submit** stays off. Correct the file and choose it again. |
 
@@ -77,9 +77,9 @@ Totals that don't match the line items are warnings, not errors.
 6. Under **Invoice Details**, each invoice shows **No issues** or the number of
    errors and warnings. Select the arrow beside an invoice to see its issues,
    its details and its line items.
-7. Select **Submit**. CSP checks the file once more, saves it and opens the
-   new submission. Its number is in the title, for example
-   **Submission 1042**.
+7. Select **Submit**. CSP checks the invoices again. On success, it opens
+   the saved submission. Record the number in the title, such as
+   **Submission 1042**. This confirms receipt. Staff review the invoices later.
 
 **Month Complete** must be `Y` or `N` before you submit; enter `Y` when this
 file completes your reporting for the month. The invoices and line items
@@ -91,22 +91,22 @@ can't be changed on screen: correct them in your file.
 
 Select **Clear** to start again with another file.
 
-> **Tip:** CSP saves the whole file or none of it. If one invoice has an
-> error, nothing is saved, so correct that invoice and upload the file again.
+> **Tip** If any invoice has an error, CSP saves none of the invoices.
+> Correct the error and upload the entire batch again.
 
 If CSP doesn't answer when you select **Submit**, for example because the
-connection drops, you see **We could not confirm your submission.** The file
-may have been saved, so **Submit** stays off. Select **Open Submission
-History** and look for the submission before you upload the file again. If
-CSP refuses the submission instead, it shows the reason and nothing is saved:
-correct the problem and select **Submit** again.
+connection drops, you see **We could not confirm your submission.** Your
+invoices may have been saved, so **Submit** stays off. Select **Open Submission
+History**, wait for the list to load and check for your submission before
+uploading again. If CSP refuses the submission, it shows the reason and
+saves nothing. Correct the problem and select **Submit** again.
 
 While a file is chosen, leaving **Upload Submission** asks **Discard
 changes?** Select **Keep editing** to stay with the file and your changes,
 or **Discard changes** to leave without submitting. Refreshing or closing the
 tab asks too. If you open another page while CSP shows **Submitting…**, CSP
-finishes the save first and then opens it; if the file isn't saved, you stay
-to see why.
+opens the other page once the invoices are saved. If saving fails, you stay
+on the upload page to see why.
 
 ### Fix a file CSP can't read
 

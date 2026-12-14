@@ -271,17 +271,22 @@ JAXB context path, envelope and body namespaces and root elements) and defaulted
 
 ### XML upload pipeline
 
-The Upload Submission page walks a file through the `/api/submissions` endpoints. `parse`
-runs the structural checks itself, so the page never calls the standalone `validate/structural`.
-`submit` re-parses the file rather than trusting earlier steps, so what was validated is what
-gets saved.
+CSP accepts one XML document directly or in a ZIP. The LEXIS provincial limits apply
+to the uploaded file and total expanded contents (20 MB each), with 21 MB for the multipart
+request. CSP stores the parsed records. Reading, expanding and parsing the file still use memory.
+
+CSP is the system of record for direct submissions. The upload page displays structural
+and business validation results immediately. Neither preview step creates a submission.
+On Submit, CSP checks the XML and edits again, saves the records in one transaction
+and returns the receipt. CSP does not archive the source XML or ZIP. Submission History
+shows the saved records and subsequent staff decisions. This path has no ESF dependency.
 
 ```mermaid
 sequenceDiagram
     participant U as Upload page
     participant B as CSP API
     participant O as Oracle
-    U->>B: POST parse (XML file)
+    U->>B: POST parse (XML or ZIP)
     B->>B: Strip the ESF envelope, check the XSD, parse
     B-->>U: Submission preview, or structural errors
     U->>B: POST validate/business (again after each edit)
@@ -296,7 +301,13 @@ sequenceDiagram
 
 ### Legacy and modern XML intake
 
-Legacy CSP pulls industry XML from ESF through an Oracle queue and reports status back to ESF.
+ESF queues a validated file as Submitted. Legacy CSP reads the file from the queue,
+validates its invoices and sends an intake result to ESF. An import into the CSP Inbox
+reports In Progress. A validation failure can report Rejected. Legacy staff decisions
+can send further messages, including individual rejection reasons and a final Accepted
+or Rejected outcome. ESF displays the status sent back to it. Check invoice decisions
+in CSP when reconciling a receipt, since the ESF status alone cannot establish approval.
+
 Modern CSP has no queue reader: submitters upload the same ESF-format XML in the app and
 follow it in Submission History. Both apps write the same tables, so legacy keeps importing
 ESF submissions for as long as it runs.
@@ -726,8 +737,6 @@ Things that are genuinely worth fixing or confirming:
 - **Invoice status rules live only in the UI.** The API accepts Approve, Reject, Cancel and
   Unapprove from any status, and Delete from any status but APP. Only the Invoice page limits
   them to the transitions in [Invoice and submission status](#invoice-and-submission-status).
-- **Uploaded XML invoices start in DFT.** Legacy ESF intake started them in PRO, ready for
-  review. Which one the business wants is still open.
 - **`/api/health` doesn't check anything.** It returns a hardcoded `UP` and is wired as the
   liveness probe, so a pod with an unreachable database still reports healthy.
 - **Stale comments and template leftovers:**

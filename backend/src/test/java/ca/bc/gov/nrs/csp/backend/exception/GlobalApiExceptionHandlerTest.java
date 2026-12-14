@@ -104,7 +104,7 @@ class GlobalApiExceptionHandlerTest {
         mockMvc.perform(get("/api/health"))
                 .andExpect(status().isContentTooLarge())
                 .andExpect(jsonPath("$.code").value("FILE_TOO_LARGE"))
-                .andExpect(jsonPath("$.message").value("File too large (max 11 MB)."));
+                .andExpect(jsonPath("$.message").value("File too large (max 20 MB)."));
     }
 
     @Test
