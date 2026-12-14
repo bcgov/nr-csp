@@ -1,5 +1,6 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { lazy, Suspense, type ComponentType } from 'react';
+import { createBrowserRouter, createMemoryRouter, Route, RouterProvider, Routes } from 'react-router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { isSafeToReload } from '@/config/releaseUpdate';
@@ -22,12 +23,6 @@ import { UploadSubmissionPage } from './index';
 import type { Role } from '@/context/auth/permissions';
 
 // ── Mocks ─────────────────────────────────────────────────────────────────────
-
-const mockNavigate = vi.fn();
-vi.mock('react-router', async (orig) => ({
-  ...(await orig<typeof import('react-router')>()),
-  useNavigate: () => mockNavigate,
-}));
 
 vi.mock('@/services/cspSubmission.service', async (orig) => ({
   ...(await orig<typeof import('@/services/cspSubmission.service')>()),
@@ -153,15 +148,27 @@ const TIMEOUT = 3000;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+const UPLOAD_PATH = '/upload-submission';
+
+// A data router, as in the app, so the page can hold a navigation away from a staged file.
 function renderPage() {
-  return render(
-    <MemoryRouter>
-      <PageTitleProvider>
-        <UploadSubmissionPage />
-      </PageTitleProvider>
-    </MemoryRouter>,
+  const router = createMemoryRouter(
+    [
+      { path: UPLOAD_PATH, element: <UploadSubmissionPage /> },
+      { path: '/submission-history', element: <p>History page</p> },
+      { path: '/submission-history/:submissionNumber', element: <p>Receipt page</p> },
+    ],
+    { initialEntries: [UPLOAD_PATH] },
   );
+  const result = render(
+    <PageTitleProvider>
+      <RouterProvider router={router} />
+    </PageTitleProvider>,
+  );
+  return { ...result, router };
 }
+
+const discardDialog = () => screen.queryByRole('dialog', { name: 'Discard changes?' });
 
 function selectFile(container: HTMLElement) {
   const input = container.querySelector('input[type="file"]') as HTMLInputElement;
@@ -209,6 +216,112 @@ describe('UploadSubmissionPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(isSafeToReload('/upload')).toBe(true);
+  });
+
+  describe('leaving with a staged file', () => {
+    const asksBeforeUnload = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    // A Submit whose reply the test sends.
+    const holdSubmit = () => {
+      let settle: { resolve: (r: SubmissionSubmitResponse) => void; reject: (e: unknown) => void } | undefined;
+      mockSubmit.mockImplementation(
+        () =>
+          new Promise((resolve, reject) => {
+            settle = { resolve, reject };
+          }),
+      );
+      return () => settle!;
+    };
+
+    const submitAndLeave = async () => {
+      const utils = await uploadAndSettle();
+      await screen.findByText('sub.xml was uploaded with no issues found.');
+      fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+      await screen.findByText('Submitting…');
+      act(() => void utils.router.navigate('/submission-history'));
+      return utils;
+    };
+
+    beforeEach(() => {
+      mockParse.mockResolvedValue(makeParse());
+      mockValidate.mockResolvedValue(makeValidation());
+    });
+
+    it('leaves without asking when nothing is staged', async () => {
+      const { router } = renderPage();
+      expect(asksBeforeUnload()).toBe(false);
+      act(() => void router.navigate('/submission-history'));
+      expect(await screen.findByText('History page')).toBeInTheDocument();
+    });
+
+    it('asks before leaving, and Keep editing keeps the file and the edited email', async () => {
+      const { router } = await uploadAndSettle();
+      fireEvent.change(screen.getByLabelText('Email Address'), { target: { value: 'changed@example.com' } });
+
+      act(() => void router.navigate('/submission-history'));
+      const dialog = await screen.findByRole('dialog', { name: 'Discard changes?' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+
+      await waitFor(() => expect(discardDialog()).not.toBeInTheDocument());
+      expect(router.state.location.pathname).toBe(UPLOAD_PATH);
+      expect(screen.getByText('Selected file: sub.xml')).toBeInTheDocument();
+      expect(screen.getByLabelText('Email Address')).toHaveValue('changed@example.com');
+    });
+
+    it('leaves once the user chooses Discard changes', async () => {
+      const { router } = await uploadAndSettle();
+      act(() => void router.navigate('/submission-history'));
+      const dialog = await screen.findByRole('dialog', { name: 'Discard changes?' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Discard changes' }));
+      expect(await screen.findByText('History page')).toBeInTheDocument();
+    });
+
+    it('has the browser ask before a refresh while a file is staged, until it is cleared', async () => {
+      await uploadAndSettle();
+      expect(asksBeforeUnload()).toBe(true);
+      fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+      expect(asksBeforeUnload()).toBe(false);
+    });
+
+    it('has the browser ask before a refresh during Submit', async () => {
+      holdSubmit();
+      await uploadAndSettle();
+      fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+      await screen.findByText('Submitting…');
+      expect(asksBeforeUnload()).toBe(true);
+    });
+
+    it('holds a page change made during Submit without asking, then goes where the user asked once saved', async () => {
+      const reply = holdSubmit();
+      const { router } = await submitAndLeave();
+      await waitFor(() => expect([...router.state.blockers.values()][0]?.state).toBe('blocked'));
+      expect(discardDialog()).not.toBeInTheDocument();
+      expect(router.state.location.pathname).toBe(UPLOAD_PATH);
+
+      act(() => reply().resolve(makeSubmit({ submissionNumber: 9001 })));
+
+      expect(await screen.findByText('History page')).toBeInTheDocument();
+      // The receipt redirect doesn't follow on.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(router.state.location.pathname).toBe('/submission-history');
+    });
+
+    it('stays when the held Submit is unconfirmed, so its warning is seen', async () => {
+      const reply = holdSubmit();
+      const { router } = await submitAndLeave();
+      await waitFor(() => expect([...router.state.blockers.values()][0]?.state).toBe('blocked'));
+
+      act(() => reply().reject(new Error('network')));
+
+      expect(await screen.findByText('We could not confirm your submission.')).toBeInTheDocument();
+      await waitFor(() => expect([...router.state.blockers.values()][0]?.state).toBe('unblocked'));
+      expect(router.state.location.pathname).toBe(UPLOAD_PATH);
+      expect(discardDialog()).not.toBeInTheDocument();
+    });
   });
 
   it('renders idle info notification and upload card; close hides notification', () => {
@@ -920,7 +1033,7 @@ describe('UploadSubmissionPage', () => {
     mockValidate.mockResolvedValue(makeValidation());
     mockSubmit.mockResolvedValue(makeSubmit({ valid: true, submissionId: 42, submissionNumber: 9001 }));
 
-    await uploadAndSettle();
+    const { router } = await uploadAndSettle();
     await screen.findByText('sub.xml was uploaded with no issues found.');
 
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
@@ -933,7 +1046,9 @@ describe('UploadSubmissionPage', () => {
       expect.objectContaining({ email: 'seller@example.com', telephone: '5551234567' }),
     );
     // Navigates by the submission number, not the internal csp submission id (42).
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/submission-history/9001'));
+    expect(await screen.findByText('Receipt page')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/submission-history/9001');
+    expect(discardDialog()).not.toBeInTheDocument();
   });
 
   it('submits the trimmed telephone the preview validated', async () => {
@@ -950,6 +1065,54 @@ describe('UploadSubmissionPage', () => {
     expect(mockSubmit).toHaveBeenCalledWith(expect.any(File), expect.objectContaining({ telephone: '5551234567' }));
   });
 
+  // The unload guard is off once the save lands, so a refresh before the receipt has loaded must open the receipt.
+  it('moves the URL to the receipt before its page has loaded, so a refresh opens the receipt', async () => {
+    mockParse.mockResolvedValue(makeParse());
+    mockValidate.mockResolvedValue(makeValidation());
+    mockSubmit.mockResolvedValue(makeSubmit({ valid: true, submissionNumber: 9001 }));
+    let loadReceipt = () => {};
+    const ReceiptPage = lazy(
+      () =>
+        new Promise<{ default: ComponentType }>((resolve) => {
+          loadReceipt = () => resolve({ default: () => <p>Receipt page</p> });
+        }),
+    );
+    window.history.replaceState(null, '', UPLOAD_PATH);
+    // As in App: a browser router with one catch-all route, lazy pages under Suspense and no loaders.
+    const router = createBrowserRouter([
+      {
+        path: '*',
+        element: (
+          <Suspense fallback={<p>Loading page</p>}>
+            <Routes>
+              <Route path={UPLOAD_PATH} element={<UploadSubmissionPage />} />
+              <Route path="/submission-history/:submissionNumber" element={<ReceiptPage />} />
+            </Routes>
+          </Suspense>
+        ),
+      },
+    ]);
+    try {
+      const { container } = render(
+        <PageTitleProvider>
+          <RouterProvider router={router} />
+        </PageTitleProvider>,
+      );
+      selectFile(container);
+      await screen.findByText('sub.xml was uploaded with no issues found.');
+      fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+
+      await waitFor(() => expect(window.location.pathname).toBe('/submission-history/9001'));
+      expect(screen.queryByText('Receipt page')).not.toBeInTheDocument();
+
+      act(() => loadReceipt());
+      expect(await screen.findByText('Receipt page')).toBeInTheDocument();
+    } finally {
+      router.dispose();
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
   it('still leaves the form when a saved submission comes back without a submission number', async () => {
     mockParse.mockResolvedValue(makeParse());
     mockValidate.mockResolvedValue(makeValidation());
@@ -962,7 +1125,7 @@ describe('UploadSubmissionPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/submission-history'));
+    expect(await screen.findByText('History page')).toBeInTheDocument();
   });
 
   it('submit rejected (resolved valid:false) surfaces issues without navigating', async () => {
@@ -981,7 +1144,7 @@ describe('UploadSubmissionPage', () => {
       }),
     );
 
-    await uploadAndSettle();
+    const { router } = await uploadAndSettle();
     await screen.findByText('sub.xml was uploaded with no issues found.');
 
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
@@ -989,7 +1152,7 @@ describe('UploadSubmissionPage', () => {
     expect(await screen.findByText('1 error found.')).toBeInTheDocument();
     expect(screen.getByText(MIXED_FILE_MESSAGE)).toBeInTheDocument();
     expect(screen.getByText('Rejected at submit.')).toBeInTheDocument();
-    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(router.state.location.pathname).toBe(UPLOAD_PATH);
   });
 
   it('submit rejected via thrown 422 envelope surfaces issues', async () => {
@@ -1009,13 +1172,13 @@ describe('UploadSubmissionPage', () => {
       ),
     );
 
-    await uploadAndSettle();
+    const { router } = await uploadAndSettle();
     await screen.findByText('sub.xml was uploaded with no issues found.');
 
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
     expect(await screen.findByText('Thrown submit failure.')).toBeInTheDocument();
-    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(router.state.location.pathname).toBe(UPLOAD_PATH);
   });
 
   it('submit network error (plain Error) says to check Submission History before uploading again', async () => {
@@ -1037,8 +1200,10 @@ describe('UploadSubmissionPage', () => {
     // The save may have committed, so Submit stays off until Clear or a new upload.
     expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
 
+    // The page's own move to History goes without asking, though the file is still staged.
     fireEvent.click(screen.getByRole('button', { name: 'Open Submission History' }));
-    expect(mockNavigate).toHaveBeenCalledWith('/submission-history');
+    expect(await screen.findByText('History page')).toBeInTheDocument();
+    expect(discardDialog()).not.toBeInTheDocument();
   });
 
   it('a server error on submit is unconfirmed too, so Submit stays off and History is offered', async () => {

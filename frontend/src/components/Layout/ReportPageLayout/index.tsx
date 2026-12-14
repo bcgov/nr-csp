@@ -8,7 +8,7 @@ import type { ReactNode } from 'react';
 
 import './index.scss';
 
-const OUTPUT_FORMATS: ReportFormat[] = ['PDF', 'CSV'];
+const OUTPUT_FORMATS: ReportFormat[] = ['PDF', 'CSV', 'XLS'];
 
 const PendingIcon = () => <Loading small withOverlay={false} description="" />;
 

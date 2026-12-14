@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { apiClient } from '@/config/api/request';
-import { parseContentDispositionFilename } from '@/utils/report';
+import { exportFileExtension, parseContentDispositionFilename, type TableExportFormat } from '@/utils/report';
 
 export interface FlatPriceConversionResponse {
   id: number;
@@ -138,7 +138,7 @@ export interface ExportResult {
 }
 
 export const exportFlatPriceConversions = (
-  format: 'pdf' | 'csv',
+  format: TableExportFormat,
   params: SearchFlatPriceConversionParams,
 ): Promise<ExportResult> => {
   const filteredParams = Object.fromEntries(Object.entries(params).filter(([, v]) => v != null && v !== ''));
@@ -146,14 +146,15 @@ export const exportFlatPriceConversions = (
     .get<Blob>(`/flat-price-conversions/export/${format}`, { params: filteredParams, responseType: 'blob' })
     .then((response) => {
       const disposition: string = response.headers['content-disposition'] ?? '';
-      const filename = parseContentDispositionFilename(disposition) ?? `FlatPriceConversions.${format}`;
+      const filename =
+        parseContentDispositionFilename(disposition) ?? `FlatPriceConversions.${exportFileExtension(format)}`;
       return { blob: response.data, filename };
     });
 };
 
 export const useExportFlatPriceConversionsMutation = () =>
   useMutation({
-    mutationFn: ({ format, params }: { format: 'pdf' | 'csv'; params: SearchFlatPriceConversionParams }) =>
+    mutationFn: ({ format, params }: { format: TableExportFormat; params: SearchFlatPriceConversionParams }) =>
       exportFlatPriceConversions(format, params),
   });
 

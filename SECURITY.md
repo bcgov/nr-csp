@@ -56,10 +56,12 @@ you add one.
   seven upload and submission-history endpoints, which also admit `SUBMITTER`. Those check the
   `submissionUpload`/`submissionHistory` action and the caller's `ClientScope`: a submitter can
   validate, submit and read only their own clients' submissions, and a scope is never empty.
-  Write endpoints also use `@PreAuthorize` through `PermissionService` for action-level checks.
+  Write endpoints and the invoice print also use `@PreAuthorize` through `PermissionService` for
+  action-level checks.
   The frontend's route, navigation and Access not granted gates match these checks for usability;
   the API enforces authorization.
-- `ENTRY` grants invoice search, detail reads and reference lookups. Its write permissions cover
+- `ENTRY` grants invoice search, detail reads, the print of an open invoice and reference lookups,
+  but no report endpoint. Its write permissions cover
   manual invoice creation, draft or unapproved invoice and line-item changes, and submission for
   review. A replacement it saves may cancel only a manual draft. Approval decisions, cancellations
   and reviewer-note changes require the corresponding staff role.
@@ -69,7 +71,9 @@ you add one.
   deliberately, which is correct for bearer-token auth with no browser-automatable credential.
 - Signing out clears local OIDC credentials and redirects through SiteMinder and the configured
   CSS realm back to `/`, using `id_token_hint` when available. There is no legacy broker popup.
-- Idle sessions sign out after `idleTimeoutMinutes` (default 30), independently of token expiry.
+- Idle sessions sign out after `idleTimeoutMinutes` (default 30), independently of token expiry,
+  with a warning five minutes before. Once it shows, only its **Stay logged in** button or
+  activity in another tab extends the session.
   Requests and user activity share token renewal. Expired/revoked refresh tokens end the session;
   temporary SSO/network failures preserve the credentials for recovery.
 

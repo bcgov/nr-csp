@@ -163,7 +163,7 @@
 /* --------------- Notification ------------------------------
 - Border-radius: 4px all corners
 - Update border color for inline notification
-- CSP shows no toasts: as in LEXIS, a result shows inline where it has a place, and every CSP result does
+- As in LEXIS, a result shows inline where it has a place; the only toast is "You're still logged in"
 --------------------------------------------- */
 // Notifications fill their column and wrap, rather than keeping Carbon's 18rem minimum (LEXIS, WCAG 1.4.10).
 .#{variables.$bcgov-prefix}--inline-notification {

@@ -14,7 +14,8 @@ screen.
 | **Invoice** | Opens a blank invoice, which you can't save. Open invoices from **Search** instead. | <!-- roles: viewer -->
 | **Table maintenance** | The flat price conversion and sort code tables. See [Table maintenance](05-table-maintenance.md). | <!-- roles: admin, approver, viewer -->
 | **Reports** | Run reports R06 to R13. See [Reports](06-reports.md). | <!-- roles: admin, approver, viewer -->
-| **Submissions** | Upload an XML file and see Submission History. See [Submissions](07-submissions.md). | <!-- roles: admin, approver, viewer -->
+| **Submissions** | Upload an XML file and see Submission History. See [Submissions](07-submissions.md). | <!-- roles: admin, approver -->
+| **Submissions** | See Submission History. See [Submissions](07-submissions.md). | <!-- roles: viewer -->
 
 ## Common tasks
 
@@ -94,7 +95,14 @@ change. A red asterisk (\*) marks a required field.
 
 ## Session time-out
 
-After 30 minutes with no activity, CSP logs you out. Activity in any open
-CSP tab counts, and when one tab times out they all do. The welcome page then
-shows **You've been logged out** until you close it. Changes you hadn't saved
-are lost, and CSP doesn't warn you first, so save as you go.
+After 25 minutes with no activity, CSP shows
+**You’re about to be logged out** with a five-minute countdown. Select
+**Stay logged in** to keep working: CSP confirms with
+**You’re still logged in** at the top right of the page. Select **Log out**
+to log out now. Moving the mouse or typing doesn't
+close the message; only its buttons do, or activity in another CSP tab.
+
+If the countdown ends, CSP logs you out. Activity in any open CSP tab counts,
+and when one tab times out they all do. The welcome page then shows
+**You've been logged out** until you close it. Changes you hadn't
+saved are lost, so save as you go.

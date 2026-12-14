@@ -1,10 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
 
 import { apiClient } from '@/config/api/request';
-import { parseContentDispositionFilename } from '@/utils/report';
+import { exportFileExtension, parseContentDispositionFilename } from '@/utils/report';
 
 export interface R06ReportRequest {
-  reportFormat: 'PDF' | 'CSV';
+  reportFormat: 'PDF' | 'CSV' | 'XLS';
   dateFrom?: string;
   dateTo?: string;
   sellerClientNumber?: string;
@@ -29,7 +29,7 @@ export interface R06ReportResult {
 const generateR06Report = (request: R06ReportRequest): Promise<R06ReportResult> =>
   apiClient.post<Blob>('/R06', request, { responseType: 'blob' }).then((response) => {
     const disposition: string = response.headers['content-disposition'] ?? '';
-    const ext = request.reportFormat === 'CSV' ? 'csv' : 'pdf';
+    const ext = exportFileExtension(request.reportFormat);
     const filename = parseContentDispositionFilename(disposition) ?? `R06_${Date.now()}.${ext}`;
     return { blob: response.data, filename };
   });

@@ -54,6 +54,7 @@ const h = vi.hoisted(() => {
       updateGroup: makeMutation(),
       deleteGroup: makeMutation(),
       exp: makeMutation(),
+      print: makeMutation(),
     },
   };
 });
@@ -137,6 +138,7 @@ vi.mock('@/services/invoice.service', () => ({
   useUpdateInvoiceLineItemGroupMutation: () => h.mutations.updateGroup,
   useDeleteInvoiceLineItemGroupMutation: () => h.mutations.deleteGroup,
   useExportInvoiceGroupSummaryMutation: () => h.mutations.exp,
+  usePrintInvoiceMutation: () => h.mutations.print,
   extractApiErrorMessage: () => 'An error occurred.',
   extractValidationErrors: (err: unknown) => h.extractValidationErrors(err),
 }));

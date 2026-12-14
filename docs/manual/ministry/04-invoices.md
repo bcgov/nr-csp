@@ -9,11 +9,11 @@ Each one is reviewed and approved or rejected.
 <!-- roles: data-entry -->
 You enter manual invoices for industry invoices that arrive outside CSP, and
 submit them for review. You can change a manual invoice while it is Draft or
-Unapproved.
+Unapproved. You can print any invoice you open.
 <!-- /roles -->
 <!-- roles: viewer -->
-You can open and read any invoice and export its group summary. You can't
-change one.
+You can open, read and print any invoice and export its group summary. You
+can't change one.
 <!-- /roles -->
 
 ## Screens
@@ -175,8 +175,8 @@ afterwards.
 
 <!-- roles: data-entry -->
 You can change a manual invoice only while it is Draft or Unapproved. Once it
-is submitted, its fields show as text and its buttons are greyed out for you
-until a reviewer unapproves it.
+is submitted, its fields show as text and its buttons, except **Print this
+invoice**, are greyed out for you until a reviewer unapproves it.
 <!-- /roles -->
 
 <!-- roles: admin, approver -->
@@ -248,6 +248,19 @@ invoice that came in an XML file can't be deleted: reject or cancel it
 instead.
 <!-- /roles -->
 
+### Print an invoice
+
+1. Open a saved invoice. It can have any status.
+2. Select **Print this invoice**, then **PDF**, **CSV** or **XLS**.
+
+The printout is the **R06 - Invoice print out** of this invoice only, with
+its summary, its groups and its line items, as last saved. Another invoice
+with the same number isn't included. A PDF opens in a new browser tab, where
+you can read, save or print it. If your browser blocks the new tab, CSP
+downloads the PDF instead and says so. A CSV file or an XLS workbook (.xlsx)
+downloads; the workbook is laid out like the PDF. While CSP prepares it, the
+button reads **Printing…**.
+
 <!-- roles: admin, approver, viewer -->
 ### Export the group summary
 
@@ -289,6 +302,7 @@ The line item buttons are hidden instead.
 | **Edit**, **Delete** on a group | Saved | <!-- roles: admin, approver -->
 | **Edit**, **Delete** on a line or group | A manual invoice that is Draft or Unapproved | <!-- roles: data-entry -->
 | **Export table** | Saved | <!-- roles: admin, approver, viewer -->
+| **Print this invoice** | Saved, in any status |
 
 ## Invoice statuses
 

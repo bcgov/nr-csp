@@ -33,7 +33,7 @@ export const INVOICE_DETAILS_DELETE_LINE_ITEM = 'invoiceDetails/Delete Line Item
 export const INVOICE_DETAILS_DUPLICATE = 'invoiceDetails/Duplicate';
 export const INVOICE_DETAILS_NEW_LINE_ITEM = 'invoiceDetails/New Line Item';
 export const INVOICE_DETAILS_PDF = 'invoiceDetails/PDF';
-const INVOICE_DETAILS_PRINTS = 'invoiceDetails/Prints';
+export const INVOICE_DETAILS_PRINTS = 'invoiceDetails/Prints';
 export const INVOICE_DETAILS_REJECT = 'invoiceDetails/Reject';
 export const INVOICE_DETAILS_SAVE = 'invoiceDetails/Save';
 const INVOICE_DETAILS_SAVE_INVOICE = 'invoiceDetails/Save Invoice';
@@ -539,6 +539,7 @@ const APPROVE_ACTIONS = new Set([
   SUBMISSION_HISTORY,
 ]);
 
+// Viewer is read-only, with no XML upload: legacy granted upload through an ESF role, never a CSP one.
 const VIEW_ACTIONS = new Set([
   INVOICE_SEARCH,
   INVOICE_SEARCH_SEARCH,
@@ -657,7 +658,6 @@ const VIEW_ACTIONS = new Set([
   SEARCH_CLEAR,
   SEARCH_DETAILS,
   SEARCH_SEARCH,
-  SUBMISSION_UPLOAD,
   SUBMISSION_HISTORY,
 ]);
 
@@ -676,6 +676,7 @@ const ENTRY_ACTIONS = new Set([
   INVOICE_DETAILS_NEW_LINE_ITEM,
   INVOICE_DETAILS_UPDATE_GROUP,
   INVOICE_DETAILS_DELETE_LINE_ITEM,
+  INVOICE_DETAILS_PRINTS,
 ]);
 
 /** SUBMITTER (Business BCeID) may only upload XML and see submission history, for its own clients. */

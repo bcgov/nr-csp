@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClie
 
 import { apiClient } from '@/config/api/request';
 import { SORT_CODE_LOOKUP_QUERY_KEY } from '@/services/lookup.service';
-import { parseContentDispositionFilename } from '@/utils/report';
+import { exportFileExtension, parseContentDispositionFilename, type TableExportFormat } from '@/utils/report';
 
 export interface SortCodeResponse {
   sortCode: string;
@@ -103,15 +103,15 @@ export interface ExportResult {
   filename: string;
 }
 
-export const exportSortCodes = (format: 'pdf' | 'csv'): Promise<ExportResult> =>
+export const exportSortCodes = (format: TableExportFormat): Promise<ExportResult> =>
   apiClient.get<Blob>(`/sort-codes/export/${format}`, { responseType: 'blob' }).then((response) => {
     const disposition: string = response.headers['content-disposition'] ?? '';
-    const filename = parseContentDispositionFilename(disposition) ?? `Sortcodes.${format}`;
+    const filename = parseContentDispositionFilename(disposition) ?? `Sortcodes.${exportFileExtension(format)}`;
     return { blob: response.data, filename };
   });
 
 export const useExportSortCodesMutation = () =>
-  useMutation({ mutationFn: (format: 'pdf' | 'csv') => exportSortCodes(format) });
+  useMutation({ mutationFn: (format: TableExportFormat) => exportSortCodes(format) });
 
 export const extractApiErrorMessage = (error: unknown): string =>
   (error as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'An unexpected error occurred.';

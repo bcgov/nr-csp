@@ -15,6 +15,17 @@ class ReportFormatTest {
         assertThat(ReportFormat.PDF.getExtension()).isEqualTo("pdf");
         assertThat(ReportFormat.CSV.getValue()).isEqualTo("CSV");
         assertThat(ReportFormat.CSV.getExtension()).isEqualTo("csv");
+        assertThat(ReportFormat.XLS.getValue()).isEqualTo("XLS");
+        assertThat(ReportFormat.XLS.getExtension()).isEqualTo("xlsx");
+    }
+
+    @Test
+    @DisplayName("each format names its media type; XLS is an xlsx workbook")
+    void mediaType() {
+        assertThat(ReportFormat.PDF.getMediaType()).isEqualTo("application/pdf");
+        assertThat(ReportFormat.CSV.getMediaType()).isEqualTo("text/csv");
+        assertThat(ReportFormat.XLS.getMediaType())
+                .isEqualTo("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     }
 
     @Test
@@ -23,6 +34,7 @@ class ReportFormatTest {
         assertThat(ReportFormat.fromValue("pdf")).isEqualTo(ReportFormat.PDF);
         assertThat(ReportFormat.fromValue("PDF")).isEqualTo(ReportFormat.PDF);
         assertThat(ReportFormat.fromValue("csv")).isEqualTo(ReportFormat.CSV);
+        assertThat(ReportFormat.fromValue("xls")).isEqualTo(ReportFormat.XLS);
     }
 
     @Test

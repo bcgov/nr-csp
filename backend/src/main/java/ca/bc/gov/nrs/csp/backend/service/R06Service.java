@@ -1,6 +1,7 @@
 package ca.bc.gov.nrs.csp.backend.service;
 
 import ca.bc.gov.nrs.csp.backend.controller.dto.report.R06ReportRequest;
+import ca.bc.gov.nrs.csp.backend.controller.dto.report.ReportFormat;
 import ca.bc.gov.nrs.csp.backend.exception.ReportGenerationException;
 import ca.bc.gov.nrs.csp.backend.exception.ResourceNotFoundException;
 import ca.bc.gov.nrs.csp.backend.exception.ValidationException;
@@ -57,12 +58,20 @@ public class R06Service {
         this.clock = clock;
     }
 
+    // Legacy also passed the invoice number, but the procedure ANDs the ID, so the number only adds a rename race.
+    public ReportResult printInvoice(long invoiceId, ReportFormat format) {
+        R06ReportRequest request = new R06ReportRequest();
+        request.setReportFormat(format);
+        request.setCoastalLogSaleId(invoiceId);
+        return generateReport(request);
+    }
+
     public ReportResult generateReport(R06ReportRequest request) {
         validate(request);
         String format = request.getReportFormat().getValue();
         log.info("Generating R06 report format={}", format);
         boolean csv = "CSV".equalsIgnoreCase(format);
-        String ext = csv ? "csv" : "pdf";
+        String ext = request.getReportFormat().getExtension();
         String mainPath = csv ? r06CsvTemplatePath : r06TemplatePath;
         String sub1Path = csv ? r06Subreport1CsvPath : r06Subreport1Path;
         String sub2Path = csv ? r06Subreport2CsvPath : r06Subreport2Path;
@@ -139,6 +148,7 @@ public class R06Service {
         if (r.getBuyerLocCode() != null)           p.put("BUYER_CLIENT_LOC_CODE", r.getBuyerLocCode());
         if (r.getSubmissionId() != null)           p.put("SUBMISSION_ID", r.getSubmissionId());
         if (r.getInvoiceNumbers() != null)         p.put("CLIENT_INVOICE_NO", r.getInvoiceNumbers().toUpperCase());
+        if (r.getCoastalLogSaleId() != null)       p.put("COASTAL_LOG_SALE_ID", r.getCoastalLogSaleId().toString());
         if (r.getMaturityCodes() != null)          p.put("LOG_SALE_TYPE_CODE_MATURITY", r.getMaturityCodes());
         if (r.getLogSaleEntryStatusCode() != null) p.put("LOG_SALE_ENTRY_STATUS_CODE", r.getLogSaleEntryStatusCode());
         if (r.getCspInvoiceTypeCode() != null)     p.put("CSP_INVOICE_TYPE_CODE", r.getCspInvoiceTypeCode());

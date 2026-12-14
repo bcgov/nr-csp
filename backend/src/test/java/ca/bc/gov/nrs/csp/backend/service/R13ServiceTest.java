@@ -7,8 +7,7 @@ import ca.bc.gov.nrs.csp.backend.exception.ReportGenerationException;
 import ca.bc.gov.nrs.csp.backend.exception.ResourceNotFoundException;
 import ca.bc.gov.nrs.csp.backend.exception.ValidationException;
 import ca.bc.gov.nrs.csp.backend.service.model.ClientLocation;
-import net.sf.jasperreports.engine.JasperPrint;
-import net.sf.jasperreports.engine.base.JRBasePrintPage;
+import ca.bc.gov.nrs.csp.backend.service.reporting.JasperReportRenderer;
 import org.dom4j.Document;
 import org.dom4j.DocumentHelper;
 import org.dom4j.Element;
@@ -58,7 +57,7 @@ class R13ServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new R13Service(dataSource, lookupService, searchService, Clock.systemUTC());
+        service = new R13Service(dataSource, new JasperReportRenderer(dataSource), lookupService, searchService, Clock.systemUTC());
         ReflectionTestUtils.setField(service, "r13TemplatePath", "/reports/R13.jrxml");
         ReflectionTestUtils.setField(service, "r13CsvTemplatePath", "/reports/R13_CSV.jrxml");
     }
@@ -369,7 +368,7 @@ class R13ServiceTest {
 
         @Test
         void shouldThrowReportGenerationException_whenNoDataSourceConfigured() {
-            R13Service noDbService = new R13Service(null, lookupService, searchService, Clock.systemUTC());
+            R13Service noDbService = new R13Service(null, new JasperReportRenderer(null), lookupService, searchService, Clock.systemUTC());
             ReflectionTestUtils.setField(noDbService, "r13TemplatePath", "/reports/R13.jrxml");
             ReflectionTestUtils.setField(noDbService, "r13CsvTemplatePath", "/reports/R13_CSV.jrxml");
             R13ReportRequest req = baseRequest();
@@ -409,44 +408,6 @@ class R13ServiceTest {
             assertThatThrownBy(() -> service.generateReport(r))
                     .isInstanceOf(ResourceNotFoundException.class)
                     .hasMessageContaining("no data");
-        }
-    }
-
-    @Nested
-    @DisplayName("exportReport() — output formats")
-    class ExportReport {
-
-        private JasperPrint printWithOnePage() {
-            JasperPrint print = new JasperPrint();
-            print.setName("R13Test");
-            print.setPageWidth(842);
-            print.setPageHeight(595);
-            print.addPage(new JRBasePrintPage());
-            return print;
-        }
-
-        @Test
-        void shouldExportPdf() {
-            byte[] data = ReflectionTestUtils.invokeMethod(service, "exportReport", printWithOnePage(), "PDF");
-
-            assertThat(data).isNotEmpty();
-            assertThat(new String(data, 0, 4, StandardCharsets.US_ASCII)).isEqualTo("%PDF");
-        }
-
-        @Test
-        void shouldExportCsv() {
-            byte[] data = ReflectionTestUtils.invokeMethod(service, "exportReport", printWithOnePage(), "CSV");
-
-            assertThat(data).isNotNull();
-        }
-
-        @Test
-        void shouldThrowReportGenerationException_whenFormatUnsupported() {
-            JasperPrint print = printWithOnePage();
-
-            assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(service, "exportReport", print, "XLSX"))
-                    .isInstanceOf(ReportGenerationException.class)
-                    .hasMessageContaining("Unsupported report format: XLSX");
         }
     }
 
@@ -641,7 +602,7 @@ class R13ServiceTest {
             showParams.put("SHOW_PRICE", true);
             showParams.put("SHOW_BOGUS", false); // no matching node -> warn branch
 
-            String result = ReflectionTestUtils.invokeMethod(service, "modifyTemplateContent", jrxml, showParams);
+            String result = ReflectionTestUtils.invokeMethod(service, "modifyTemplateContent", jrxml, showParams, false);
 
             assertThat(result)
                     .doesNotContain("key=\"VOLUME\"")
@@ -678,7 +639,7 @@ class R13ServiceTest {
                     """;
             Document doc = DocumentHelper.parseText(jrxml);
 
-            Document result = ReflectionTestUtils.invokeMethod(service, "relocateFields", doc, 800);
+            Document result = ReflectionTestUtils.invokeMethod(service, "relocateFields", doc, 800, false);
 
             assertThat(result).isNotNull();
             // 5 columns remain (CONVERSION_FACTOR is its own column, matching legacy; BAD/NOX skipped) -> width 160 each
@@ -727,6 +688,29 @@ class R13ServiceTest {
             assertThat(totalLabel.attributeValue("x")).isEqualTo("-60");
         }
 
+        // Excel keeps one of two overlapping cells, so a workbook column never shares space with the next.
+        @Test
+        void relocateFields_forWorkbook_givesEachColumnItsOwnWidth_andWidensThePage() throws Exception {
+            StringBuilder header = new StringBuilder();
+            StringBuilder detail = new StringBuilder();
+            for (int i = 0; i < 10; i++) {
+                header.append("<element kind=\"staticText\" key=\"C").append(i).append("\" x=\"").append(i * 23).append("\" width=\"55\"/>");
+                detail.append("<element kind=\"textField\" key=\"C").append(i).append("\" x=\"").append(i * 23).append("\" width=\"23\"/>");
+            }
+            Document doc = DocumentHelper.parseText("<jasperReport pageWidth=\"842\" columnWidth=\"802\" leftMargin=\"20\" rightMargin=\"20\">"
+                    + "<columnHeader><band>" + header + "</band></columnHeader><detail><band>" + detail + "</band></detail></jasperReport>");
+
+            Document result = ReflectionTestUtils.invokeMethod(service, "relocateFields", doc, 800, true);
+
+            for (int i = 0; i < 10; i++) {
+                assertThat(find(result, "columnHeader", "staticText", "C" + i).attributeValue("x")).isEqualTo(String.valueOf(i * 100));
+                assertThat(find(result, "columnHeader", "staticText", "C" + i).attributeValue("width")).isEqualTo("100");
+                assertThat(find(result, "detail", "textField", "C" + i).attributeValue("width")).isEqualTo("100");
+            }
+            assertThat(result.getRootElement().attributeValue("columnWidth")).isEqualTo("1000");
+            assertThat(result.getRootElement().attributeValue("pageWidth")).isEqualTo("1040");
+        }
+
         @Test
         void relocateFields_shouldIgnoreTotalLabelWithUnparseableWidth() throws Exception {
             String jrxml = """
@@ -743,7 +727,7 @@ class R13ServiceTest {
                     """;
             Document doc = DocumentHelper.parseText(jrxml);
 
-            Document result = ReflectionTestUtils.invokeMethod(service, "relocateFields", doc, 800);
+            Document result = ReflectionTestUtils.invokeMethod(service, "relocateFields", doc, 800, false);
 
             assertThat(result).isNotNull();
             Element a = find(result, "columnHeader", "staticText", "A");

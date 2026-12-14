@@ -72,6 +72,19 @@ class R10ControllerTest {
         }
 
         @Test
+        void shouldReturnXlsxWorkbook_whenXlsRequested() throws Exception {
+            given(r10Service.generateReport(any()))
+                    .willReturn(new ReportResult(new byte[]{1}, "R10_test.xlsx"));
+
+            mockMvc.perform(post("/api/R10")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"reportFormat\":\"XLS\",\"dateFrom\":\"20200101\",\"dateTo\":\"20201231\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(content().contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                    .andExpect(header().string("Content-Disposition", "attachment; filename=\"R10_test.xlsx\""));
+        }
+
+        @Test
         void shouldReturn400_whenDateFromMissing() throws Exception {
             mockMvc.perform(post("/api/R10")
                             .contentType(MediaType.APPLICATION_JSON)

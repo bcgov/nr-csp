@@ -77,6 +77,18 @@ describe('useReportGeneration', () => {
     expect(result.current.notice).toEqual({ kind: 'success', title: 'Report downloaded.', message: 'R07.csv' });
   });
 
+  it('downloads an XLS workbook instead of opening a tab', () => {
+    const { result, mutate } = setup(({ onSuccess }) => onSuccess({ blob, filename: 'R07.xlsx' }));
+
+    act(() => result.current.setOutputFormat('XLS'));
+    act(() => result.current.generate(passed, (format) => ({ reportFormat: format })));
+
+    expect(mutate).toHaveBeenCalledWith({ reportFormat: 'XLS' }, expect.any(Object));
+    expect(window.open).not.toHaveBeenCalled();
+    expect(downloadBlob).toHaveBeenCalledWith(blob, 'R07.xlsx');
+    expect(result.current.notice).toEqual({ kind: 'success', title: 'Report downloaded.', message: 'R07.xlsx' });
+  });
+
   it('does not run the report when the form has errors', () => {
     const { result, mutate } = setup(() => undefined);
     const failed = new ValidationResult([

@@ -24,7 +24,7 @@
     "manual:check": "node manual/build-manual-pdf.mjs --check"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.0",
     "dotenv": "^18.0.0",
     "marked": "18.4.0",
     "playwright-bdd": "^9.2.1"

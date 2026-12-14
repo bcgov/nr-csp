@@ -1,6 +1,7 @@
 package ca.bc.gov.nrs.csp.backend.controller.api;
 
 import ca.bc.gov.nrs.csp.backend.controller.dto.error.ApiError;
+import ca.bc.gov.nrs.csp.backend.controller.dto.report.ReportFormat;
 import ca.bc.gov.nrs.csp.backend.controller.dto.sortcode.CreateSortCodeRequest;
 import ca.bc.gov.nrs.csp.backend.controller.dto.sortcode.SortCodeResponse;
 import ca.bc.gov.nrs.csp.backend.controller.dto.sortcode.UpdateSortCodeRequest;
@@ -97,4 +98,13 @@ public interface SortCodeApi {
     })
     @GetMapping(value = "/export/csv", produces = "text/csv")
     ResponseEntity<Resource> exportCsv();
+
+    @Operation(summary = "Export all sort codes as XLS (.xlsx)")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "XLSX file"),
+            @ApiResponse(responseCode = "500", description = "Export failed",
+                    content = @Content(schema = @Schema(implementation = ApiError.class)))
+    })
+    @GetMapping(value = "/export/xls", produces = ReportFormat.XLSX_MEDIA_TYPE)
+    ResponseEntity<Resource> exportXls();
 }

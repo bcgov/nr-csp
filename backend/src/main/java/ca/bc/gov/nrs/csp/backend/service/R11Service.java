@@ -62,7 +62,7 @@ public class R11Service {
         String format = request.getReportFormat().getValue();
         log.info("Generating R11 report format={}", format);
         boolean csv = "CSV".equalsIgnoreCase(format);
-        String ext = csv ? "csv" : "pdf";
+        String ext = request.getReportFormat().getExtension();
         String mainPath = csv ? r11CsvTemplatePath : r11TemplatePath;
         String subPath = csv ? r11SubreportCsvPath : r11SubreportPath;
         String xtabPath = csv ? r11XtabSubreportCsvPath : r11XtabSubreportPath;

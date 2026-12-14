@@ -17,7 +17,7 @@ import FileDropZone from '@/components/core/FileDropZone';
 import PageTitle from '@/components/core/PageTitle';
 import { useAuth } from '@/context/auth/useAuth';
 import useDebounce from '@/hooks/useDebounce';
-import { useHoldReleaseReload } from '@/hooks/useHoldReleaseReload';
+import { useDiscardChangesPrompt } from '@/hooks/useDiscardChangesPrompt';
 import { ROUTES } from '@/routes/routePaths';
 import {
   parseSubmission,
@@ -208,8 +208,25 @@ export function UploadSubmissionPage() {
   // longer current has been superseded (a later edit, a new file, a submit) and
   // is dropped, so results can't land out of order.
   const revalidateSeq = useRef(0);
-  // A reload would drop the staged file and the edits made to its metadata.
-  useHoldReleaseReload(selectedFile !== null);
+  // Where the page itself goes: the receipt after a save, or History from the unconfirmed banner.
+  // Set before navigating, so the discard prompt lets it through.
+  const [pageNavigationTarget, setPageNavigationTarget] = useState<string | null>(null);
+
+  // A staged file is the work to lose, with any edits to its fields. Submit is the save, and the
+  // prompt also holds a reload onto a new release.
+  const { discardPrompt, isHoldingNavigation } = useDiscardChangesPrompt({
+    hasChanges: selectedFile !== null && pageNavigationTarget === null,
+    isSaving: status === 'submitting' && pageNavigationTarget === null,
+    // A Submit that ends on this page (rejected, refused or unconfirmed) keeps its result on screen.
+    saveFailed: pageNavigationTarget === null,
+    // Leaving unmounts the page.
+    discard: () => {},
+  });
+  // Declared after the prompt's hook, so its blocker already lets this move through. A page change
+  // held for the save goes where the user asked instead.
+  useEffect(() => {
+    if (pageNavigationTarget && !isHoldingNavigation) void navigate(pageNavigationTarget);
+  }, [pageNavigationTarget, isHoldingNavigation, navigate]);
 
   const resetResults = () => {
     setSubmission(null);
@@ -276,9 +293,7 @@ export function UploadSubmissionPage() {
       // still enabled, inviting a duplicate save. Without a submission number
       // there is no detail page to open, so fall back to the list.
       if (result.valid) {
-        // `void`: react-router's `navigate` returns a Promise and nothing here waits on
-        // it — starting the transition is the whole job.
-        void navigate(
+        setPageNavigationTarget(
           result.submissionNumber != null
             ? `${ROUTES.SUBMISSION_HISTORY}/${result.submissionNumber}`
             : ROUTES.SUBMISSION_HISTORY,
@@ -641,7 +656,7 @@ export function UploadSubmissionPage() {
       title="We could not confirm your submission."
       subtitle="The server did not confirm the save, so it may have been saved. Check Submission History before you upload this file again."
       actionButtonLabel="Open Submission History"
-      onActionButtonClick={() => void navigate(ROUTES.SUBMISSION_HISTORY)}
+      onActionButtonClick={() => setPageNavigationTarget(ROUTES.SUBMISSION_HISTORY)}
       className="upload-submission-page__notification"
     />
   );
@@ -934,6 +949,7 @@ export function UploadSubmissionPage() {
           </>
         )}
       </Grid>
+      {discardPrompt}
     </div>
   );
 }

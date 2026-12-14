@@ -227,7 +227,7 @@
 			<property name="com.jaspersoft.studio.unit.y" value="px"/>
 			<property name="com.jaspersoft.studio.unit.x" value="px"/>
 		</element>
-		<element kind="staticText" uuid="a64ba577-6631-446e-bc24-f6a1c87bc456" x="526" y="144" width="32" height="28" fontSize="8.0" bold="true" underline="true">
+		<element kind="staticText" uuid="a64ba577-6631-446e-bc24-f6a1c87bc456" x="526" y="145" width="32" height="28" fontSize="8.0" bold="true" underline="true">
 			<text><![CDATA[Invoice Status]]></text>
 		</element>
 		<element kind="staticText" uuid="024e6910-6633-4c4e-b955-528de493384e" x="355" y="145" width="40" height="28" fontSize="8.0" bold="true" underline="true" hTextAlign="Right">
@@ -236,16 +236,16 @@
 		<element kind="staticText" uuid="a7dcc797-d4db-4ff2-97ff-cb533a324991" x="82" y="145" width="50" height="28" fontSize="8.0" bold="true" underline="true" hTextAlign="Right">
 			<text><![CDATA[Invoice Date]]></text>
 		</element>
-		<element kind="staticText" uuid="120d17e2-689e-4c8e-9c22-c32072823977" x="560" y="144" width="59" height="28" fontSize="8.0" bold="true" underline="true" hTextAlign="Right">
+		<element kind="staticText" uuid="120d17e2-689e-4c8e-9c22-c32072823977" x="560" y="145" width="59" height="28" fontSize="8.0" bold="true" underline="true" hTextAlign="Right">
 			<text><![CDATA[Original Volume]]></text>
 		</element>
-		<element kind="staticText" uuid="96ec83a5-95a1-4ffa-a362-3ebfbe4456b1" x="621" y="144" width="59" height="28" fontSize="8.0" bold="true" underline="true" hTextAlign="Right">
+		<element kind="staticText" uuid="96ec83a5-95a1-4ffa-a362-3ebfbe4456b1" x="621" y="145" width="59" height="28" fontSize="8.0" bold="true" underline="true" hTextAlign="Right">
 			<text><![CDATA[New Volume]]></text>
 		</element>
-		<element kind="staticText" uuid="fd5be781-3d8f-4e05-a239-8752fc721fe8" x="682" y="144" width="59" height="28" fontSize="8.0" bold="true" underline="true" hTextAlign="Right">
+		<element kind="staticText" uuid="fd5be781-3d8f-4e05-a239-8752fc721fe8" x="682" y="145" width="59" height="28" fontSize="8.0" bold="true" underline="true" hTextAlign="Right">
 			<text><![CDATA[Original Amount]]></text>
 		</element>
-		<element kind="staticText" uuid="c50ca9df-7e64-4b6a-8e09-937ff8c5a5ee" x="743" y="144" width="59" height="28" fontSize="8.0" bold="true" underline="true" hTextAlign="Right">
+		<element kind="staticText" uuid="c50ca9df-7e64-4b6a-8e09-937ff8c5a5ee" x="743" y="145" width="59" height="28" fontSize="8.0" bold="true" underline="true" hTextAlign="Right">
 			<text><![CDATA[New Amount]]></text>
 		</element>
 		<element kind="line" uuid="9c6c6711-82bd-48b0-b7a0-01687eb84a3e" mode="Transparent" x="0" y="91" width="802" height="1">

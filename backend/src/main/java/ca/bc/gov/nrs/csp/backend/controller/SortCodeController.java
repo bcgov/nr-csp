@@ -1,6 +1,7 @@
 package ca.bc.gov.nrs.csp.backend.controller;
 
 import ca.bc.gov.nrs.csp.backend.controller.api.SortCodeApi;
+import ca.bc.gov.nrs.csp.backend.controller.dto.report.ReportFormat;
 import ca.bc.gov.nrs.csp.backend.controller.dto.sortcode.CreateSortCodeRequest;
 import ca.bc.gov.nrs.csp.backend.controller.dto.sortcode.SortCodeResponse;
 import ca.bc.gov.nrs.csp.backend.controller.dto.sortcode.UpdateSortCodeRequest;
@@ -85,6 +86,17 @@ public class SortCodeController implements SortCodeApi {
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + result.filename() + "\"")
                 .contentType(MediaType.parseMediaType("text/csv"))
+                .contentLength(result.data().length)
+                .body(new ByteArrayResource(result.data()));
+    }
+
+    @Override
+    public ResponseEntity<Resource> exportXls() {
+        log.info("GET /api/sort-codes/export/xls");
+        ReportResult result = sortCodeExportService.exportXls();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + result.filename() + "\"")
+                .contentType(MediaType.parseMediaType(ReportFormat.XLSX_MEDIA_TYPE))
                 .contentLength(result.data().length)
                 .body(new ByteArrayResource(result.data()));
     }

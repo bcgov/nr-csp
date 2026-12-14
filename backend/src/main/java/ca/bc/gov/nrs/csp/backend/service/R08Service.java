@@ -52,7 +52,7 @@ public class R08Service {
         validate(request);
         String format = request.getReportFormat().getValue();
         log.info("Generating R08 report format={}", format);
-        String ext = "CSV".equalsIgnoreCase(format) ? "csv" : "pdf";
+        String ext = request.getReportFormat().getExtension();
         String templatePath = "CSV".equalsIgnoreCase(format) ? r08CsvTemplatePath : r08TemplatePath;
 
         JasperReport jasperReport = compiledReportCache.computeIfAbsent(templatePath, path -> {

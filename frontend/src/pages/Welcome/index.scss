@@ -90,6 +90,11 @@ $logo-slot-inset: math.div(2.875rem - $logo-mark-block-size, 2);
     }
   }
 
+  // LEXIS bolds this notice's title; other notices keep the semibold set in styles/_overrides.scss.
+  &__session-expired .#{vars.$bcgov-prefix}--inline-notification__title {
+    font-weight: 700;
+  }
+
   &__actions {
     display: flex;
     flex-wrap: wrap;

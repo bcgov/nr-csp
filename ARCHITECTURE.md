@@ -65,7 +65,7 @@ static responses and proxied API responses.
 | Auth | jjwt + `jwks-rsa` | CSS access-token validation against the configured realm's JWKS |
 | Caching | Caffeine | 10 reference-data caches, 12-hour TTL |
 | Mapping | MapStruct | DTO ↔ domain mapping |
-| Reporting | JasperReports | `.jrxml` designs; OpenPDF for PDF, Apache POI for XLS |
+| Reporting | JasperReports | `.jrxml` designs; OpenPDF for PDF, Jasper's XLSX exporter for report XLS, Apache POI for table-export XLS |
 | XML | JAXB + XSD | ESF submission parsing and schema validation |
 | Boilerplate | Lombok | |
 
@@ -122,16 +122,16 @@ Deployed environments don't serve either. `/api/health` and the readiness probe
 | Health | `GET /api/health` | Returns a hardcoded `UP`. **It does not check the database** — and it is the liveness probe, so a pod with a dead DB still reports healthy |
 | Search / clients | `GET /api/search`, `/api/clients` | Paged invoice search and client lookup |
 | Inbox | `GET /api/inbox` | The current user's review queue |
-| Invoices | `/api/invoices` | CRUD, submit, duplicate, status changes, line items, CSV/PDF export |
+| Invoices | `/api/invoices` | CRUD, submit, duplicate, status changes, line items, CSV/PDF export, and `GET /{id}/print` (R06 for that one invoice) |
 | Electronic submissions | `/api/submissions` | Multipart XML: `validate/structural`, `parse`, `validate/business`, `submit` |
 | Submission history | `/api/submission-history[/{id}]` | Past submissions and their invoices |
-| Sort codes | `/api/sort-codes` | CRUD plus PDF/CSV export |
-| Flat price conversions | `/api/flat-price-conversions` | CRUD, copy, clear (all audited), plus PDF/CSV export |
+| Sort codes | `/api/sort-codes` | CRUD plus PDF/CSV/XLS export |
+| Flat price conversions | `/api/flat-price-conversions` | CRUD, copy, clear (all audited), plus PDF/CSV/XLS export |
 | Lookups | `/api/lookup/*` | Reference code tables |
-| Reports | `POST /api/R06` … `/api/R13` | PDF or CSV per request |
+| Reports | `POST /api/R06` … `/api/R13` | PDF, CSV or XLS per request |
 
-Only **write** endpoints carry `@PreAuthorize`. Read, report, search, lookup, and submission
-endpoints require authentication but no specific role.
+Only **write** endpoints and the invoice print carry `@PreAuthorize`. Read, report, search,
+lookup, and submission endpoints require authentication but no specific role.
 
 ## Data access: why there is no JPA
 
@@ -394,7 +394,7 @@ has a controller (`R06Api`…`R13Api`), a service, and a frontend page.
 
 A report request flows: controller → service → PL/SQL call returning a REF CURSOR → Jasper
 fills the design → export as **PDF** (OpenPDF), **CSV** (the `_CSV` design variant), or **XLS**
-(Apache POI).
+(an .xlsx workbook from Jasper's XLSX exporter, filled from the PDF design).
 
 Font handling is explicit: `fonts.xml` and `jasperreports_extension.properties` register the
 font extensions Jasper needs, and ICU4J backs text layout. Without these, PDF output falls back
@@ -565,6 +565,22 @@ realm back to `/`. When `VITE_OIDC_SITEMINDER_LOGOUT_URL` is set it logs off Sit
 because ending the Keycloak session doesn't end the SiteMinder session behind Business BCeID. There is no legacy broker popup. The app retains its
 30-minute inactivity limit and cross-tab activity/logout messages; temporary SSO/network
 renewal failures preserve the session, while expired/revoked refresh tokens end it.
+
+**Idle warning.** As in LEXIS, `IdleTimeoutWatcher` opens a "You're about to be logged out"
+dialog five minutes before the idle sign-out, with a countdown. While it is open, activity in
+that tab no longer counts: only **Stay logged in** (a forced token renewal, then a "You're still
+logged in" toast, the app's only toast) or activity in another tab keeps the session. A
+renewal that SSO rejects ends the session; a temporary failure keeps it.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Active: Sign in
+    Active --> Active: Activity in any tab
+    Active --> Warning: idleTimeoutMinutes − 5 min idle
+    Warning --> Active: Stay logged in, or activity in another tab
+    Warning --> SignedOut: Countdown ends, or Log out
+    SignedOut --> [*]: Welcome page (banner after a timeout)
+```
 
 ## Runtime configuration
 

@@ -191,6 +191,19 @@ describe('SortCodePage', () => {
       expect(downloadBlob).toHaveBeenCalledWith(csv.blob, 'sort-codes.csv');
       expect(openOrDownloadPdf).not.toHaveBeenCalled();
     });
+
+    it('downloads an XLS export as a workbook', () => {
+      const xlsx = { blob: new Blob(['x']), filename: 'Sortcodes.xlsx' };
+      exportReturns(xlsx);
+      renderPage();
+      exportAs(/xls/i);
+      expect(vi.mocked(service.useExportSortCodesMutation).mock.results[0].value.mutate).toHaveBeenCalledWith(
+        'xls',
+        expect.any(Object),
+      );
+      expect(downloadBlob).toHaveBeenCalledWith(xlsx.blob, 'Sortcodes.xlsx');
+      expect(openOrDownloadPdf).not.toHaveBeenCalled();
+    });
   });
 
   it('renders rows from the query', () => {

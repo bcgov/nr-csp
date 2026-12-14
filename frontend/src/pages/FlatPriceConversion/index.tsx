@@ -20,7 +20,7 @@ import {
   type FlatPriceConversionResponse,
   type SearchFlatPriceConversionParams,
 } from '@/services/flatPriceConversion.service';
-import { downloadBlob } from '@/utils/report';
+import { downloadBlob, type TableExportFormat } from '@/utils/report';
 import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
 import { formatDisplayDate } from '@/utils/format';
 import {
@@ -252,13 +252,13 @@ export function FlatPriceConversionPage() {
   const exportMutation = useExportFlatPriceConversionsMutation();
 
   const handleExport = useCallback(
-    (format: 'pdf' | 'csv') => {
+    (format: TableExportFormat) => {
       setActionResult(null);
       exportMutation.mutate(
         { format, params: searchParams },
         {
           onSuccess: (file) => {
-            if (format === 'csv') downloadBlob(file.blob, file.filename);
+            if (format !== 'pdf') downloadBlob(file.blob, file.filename);
             else if (!openOrDownloadPdf(file)) setActionResult(PDF_TAB_BLOCKED_NOTICE);
           },
           onError: () =>
@@ -548,6 +548,7 @@ export function FlatPriceConversionPage() {
             >
               <MenuItem label="Export as CSV" onClick={() => handleExport('csv')} />
               <MenuItem label="Export as PDF" onClick={() => handleExport('pdf')} />
+              <MenuItem label="Export as XLS" onClick={() => handleExport('xls')} />
             </MenuButton>
             {canAdd && (
               <Button

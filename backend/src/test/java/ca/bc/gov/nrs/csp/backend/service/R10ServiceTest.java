@@ -329,6 +329,28 @@ class R10ServiceTest {
                     .containsEntry("INVOICE_DATE_TO", "20240131")
                     .containsEntry("TIME_FRAME", "2");
         }
+
+        // Legacy built XLS from the PDF layout; only CSV has its own template.
+        @Test
+        void shouldUsePdfTemplate_andXlsxFilename_forXls() {
+            JasperReportRenderer renderer = mock(JasperReportRenderer.class);
+            R10Service xlsService = new R10Service(renderer, searchService, Clock.systemUTC());
+            ReflectionTestUtils.setField(xlsService, "r10TemplatePath", "/reports/R10.jrxml");
+            JasperPrint onePagePrint = new JasperPrint();
+            onePagePrint.addPage(new JRBasePrintPage());
+            given(renderer.compileFromClasspath("/reports/R10.jrxml")).willReturn(mock(JasperReport.class));
+            given(renderer.fillReport(any(), anyMap(), eq("R10"))).willReturn(onePagePrint);
+            given(renderer.exportReport(onePagePrint, "XLS", "R10")).willReturn(new byte[] {1});
+            R10ReportRequest r = baseRequest();
+            r.setReportFormat(ReportFormat.XLS);
+            r.setDateFrom("20231201");
+            r.setDateTo("20240131");
+
+            var result = xlsService.generateReport(r);
+
+            assertThat(result.filename()).startsWith("R10").endsWith(".xlsx");
+            assertThat(result.data()).containsExactly(1);
+        }
     }
 
     @Nested

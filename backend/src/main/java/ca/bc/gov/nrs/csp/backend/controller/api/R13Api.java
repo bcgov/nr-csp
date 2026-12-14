@@ -2,6 +2,7 @@ package ca.bc.gov.nrs.csp.backend.controller.api;
 
 import ca.bc.gov.nrs.csp.backend.controller.dto.error.ApiError;
 import ca.bc.gov.nrs.csp.backend.controller.dto.report.R13ReportRequest;
+import ca.bc.gov.nrs.csp.backend.controller.dto.report.ReportFormat;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -21,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public interface R13Api {
 
     @Operation(summary = "Generate R13 report",
-            description = "Generates the R13 invoice detail report locally in PDF or CSV format. "
+            description = "Generates the R13 invoice detail report locally in PDF, CSV or XLS (.xlsx) format. "
                     + "Accepts column visibility options via showOptions to control the JRXML layout.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Report generated successfully"),
@@ -34,6 +35,6 @@ public interface R13Api {
     })
     @PostMapping(value = "/R13",
             consumes = MediaType.APPLICATION_JSON_VALUE,
-            produces = {MediaType.APPLICATION_PDF_VALUE, "text/csv", MediaType.ALL_VALUE})
+            produces = {MediaType.APPLICATION_PDF_VALUE, "text/csv", ReportFormat.XLSX_MEDIA_TYPE, MediaType.ALL_VALUE})
     ResponseEntity<Resource> generateR13Report(@Valid @RequestBody R13ReportRequest request);
 }

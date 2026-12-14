@@ -4,7 +4,9 @@ import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.InvoiceResponse;
 import ca.bc.gov.nrs.csp.backend.exception.ConflictException;
 import ca.bc.gov.nrs.csp.backend.exception.GlobalApiExceptionHandler;
 import ca.bc.gov.nrs.csp.backend.exception.ResourceNotFoundException;
+import ca.bc.gov.nrs.csp.backend.controller.dto.report.ReportFormat;
 import ca.bc.gov.nrs.csp.backend.service.InvoiceService;
+import ca.bc.gov.nrs.csp.backend.service.R06Service;
 import ca.bc.gov.nrs.csp.backend.service.model.ReportResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,12 +55,15 @@ class InvoiceControllerTest {
     @Mock
     InvoiceService invoiceService;
 
+    @Mock
+    R06Service r06Service;
+
     MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders
-                .standaloneSetup(new InvoiceController(invoiceService))
+                .standaloneSetup(new InvoiceController(invoiceService, r06Service))
                 .setControllerAdvice(new GlobalApiExceptionHandler(new StaticMessageSource()))
                 .build();
     }
@@ -499,5 +504,64 @@ class InvoiceControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PDF))
                 .andExpect(header().string("Content-Disposition", containsString("INV-001-summary.pdf")));
+    }
+
+    // ---------------------------------------------------------------
+    // GET /api/invoices/{id}/print
+    // ---------------------------------------------------------------
+
+    @Test
+    void print_pdf_runsR06ForTheInvoiceId() throws Exception {
+        given(r06Service.printInvoice(2007370L, ReportFormat.PDF))
+                .willReturn(new ReportResult(new byte[]{1, 2, 3}, "R06_20261210.pdf"));
+
+        mockMvc.perform(get("/api/invoices/2007370/print").param("reportFormat", "PDF"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PDF))
+                .andExpect(header().string("Content-Disposition", containsString("R06_20261210.pdf")))
+                .andExpect(content().bytes(new byte[]{1, 2, 3}));
+    }
+
+    @Test
+    void print_csv_returnsCsv() throws Exception {
+        given(r06Service.printInvoice(2007370L, ReportFormat.CSV))
+                .willReturn(new ReportResult("Invoice\nTP261210A01\n".getBytes(), "R06_20261210.csv"));
+
+        mockMvc.perform(get("/api/invoices/2007370/print").param("reportFormat", "CSV"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.parseMediaType("text/csv")))
+                .andExpect(header().string("Content-Disposition", containsString("R06_20261210.csv")));
+    }
+
+    @Test
+    void print_xls_returnsAnXlsxWorkbook() throws Exception {
+        given(r06Service.printInvoice(2007370L, ReportFormat.XLS))
+                .willReturn(new ReportResult(new byte[]{1, 2}, "R06_20261210.xlsx"));
+
+        mockMvc.perform(get("/api/invoices/2007370/print").param("reportFormat", "XLS"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.parseMediaType(ReportFormat.XLSX_MEDIA_TYPE)))
+                .andExpect(header().string("Content-Disposition", containsString("R06_20261210.xlsx")));
+    }
+
+    @Test
+    void print_unknownInvoice_returns404() throws Exception {
+        given(r06Service.printInvoice(99L, ReportFormat.PDF))
+                .willThrow(new ResourceNotFoundException("The R06 report returned no data for the given parameters."));
+
+        mockMvc.perform(get("/api/invoices/99/print").param("reportFormat", "PDF"))
+                .andExpect(status().isNotFound());
+
+        verifyNoInteractions(invoiceService);
+    }
+
+    @Test
+    void print_unknownOrMissingFormat_returns400() throws Exception {
+        mockMvc.perform(get("/api/invoices/1/print").param("reportFormat", "DOCX"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/invoices/1/print"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(invoiceService, r06Service);
     }
 }

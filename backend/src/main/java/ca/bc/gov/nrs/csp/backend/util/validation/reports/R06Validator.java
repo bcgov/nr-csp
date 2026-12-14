@@ -24,8 +24,9 @@ public class R06Validator {
     public ValidationResult validate(R06ReportRequest r) {
         messages.clear();
 
-        boolean hasInvoiceNumbers = !isBlank(r.getInvoiceNumbers());
-        if (!hasInvoiceNumbers) {
+        // An invoice ID selects one invoice, like invoice numbers, so neither needs a date range.
+        boolean hasInvoiceSelection = !isBlank(r.getInvoiceNumbers()) || r.getCoastalLogSaleId() != null;
+        if (!hasInvoiceSelection) {
             if (isBlank(r.getDateFrom())) {
                 addError("report.r06.startdate.required.error", null);
             }

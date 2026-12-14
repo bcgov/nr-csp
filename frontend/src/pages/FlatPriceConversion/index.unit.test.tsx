@@ -7,8 +7,14 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import * as service from '@/services/flatPriceConversion.service';
 import * as lookup from '@/services/lookup.service';
 import PageTitleProvider from '@/context/pageTitle/PageTitleProvider';
+import { downloadBlob } from '@/utils/report';
 import { openOrDownloadPdf } from '@/utils/reportDelivery';
 import { FlatPriceConversionPage } from './index';
+
+vi.mock('@/utils/report', async (importActual) => ({
+  ...(await importActual<typeof import('@/utils/report')>()),
+  downloadBlob: vi.fn(),
+}));
 
 vi.mock('@/utils/reportDelivery', async (importActual) => ({
   ...(await importActual<typeof import('@/utils/reportDelivery')>()),
@@ -430,6 +436,26 @@ describe('FlatPriceConversionPage', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: /export as pdf/i }));
     expect(mutateMock).toHaveBeenCalledWith(expect.objectContaining({ format: 'pdf' }), expect.any(Object));
     expect(openOrDownloadPdf).toHaveBeenCalledWith(file);
+  });
+
+  it('downloads an XLS export as a workbook without opening a tab', async () => {
+    const file = { blob: new Blob(['x']), filename: 'FlatPriceConversions.xlsx' };
+    const mutateMock = vi.fn((_vars: unknown, opts: { onSuccess: (r: typeof file) => void }) => opts.onSuccess(file));
+    vi.mocked(service.useExportFlatPriceConversionsMutation).mockReturnValue({
+      mutate: mutateMock,
+      isPending: false,
+      isError: false,
+      error: null,
+      reset: vi.fn(),
+    } as any);
+    vi.mocked(openOrDownloadPdf).mockClear();
+    renderPage();
+    clickSearch();
+    fireEvent.click(screen.getByRole('button', { name: /export table/i }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /export as xls/i }));
+    expect(mutateMock).toHaveBeenCalledWith(expect.objectContaining({ format: 'xls' }), expect.any(Object));
+    expect(downloadBlob).toHaveBeenCalledWith(file.blob, 'FlatPriceConversions.xlsx');
+    expect(openOrDownloadPdf).not.toHaveBeenCalled();
   });
 
   it('restores filters, search params, and pagination from sessionStorage on mount', async () => {

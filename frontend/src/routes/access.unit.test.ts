@@ -35,11 +35,17 @@ describe('ROUTE_PAGES', () => {
     expect(open.sort()).toEqual([...INDUSTRY_ROUTES].sort());
   });
 
-  it.each(['ADMIN', 'APPROVE', 'VIEW'] as Role[])('lets %s open every route, as before', (role) => {
+  it.each(['ADMIN', 'APPROVE'] as Role[])('lets %s open every route, as before', (role) => {
     const staff = userWith([role]);
     for (const path of protectedPaths) {
       expect(canAccess(staff, ROUTE_PAGES[path as keyof typeof ROUTE_PAGES]), path).toBe(true);
     }
+  });
+
+  it('lets VIEW open every route but Upload Submission', () => {
+    const viewer = userWith(['VIEW']);
+    const closed = protectedPaths.filter((path) => !canAccess(viewer, ROUTE_PAGES[path as keyof typeof ROUTE_PAGES]));
+    expect(closed).toEqual([ROUTES.UPLOAD_SUBMISSION]);
   });
 
   it('lets nobody without a privilege open anything', () => {

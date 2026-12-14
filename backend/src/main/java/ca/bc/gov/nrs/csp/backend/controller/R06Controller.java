@@ -2,6 +2,7 @@ package ca.bc.gov.nrs.csp.backend.controller;
 
 import ca.bc.gov.nrs.csp.backend.controller.api.R06Api;
 import ca.bc.gov.nrs.csp.backend.controller.dto.report.R06ReportRequest;
+import ca.bc.gov.nrs.csp.backend.controller.dto.report.ReportFormat;
 import ca.bc.gov.nrs.csp.backend.service.R06Service;
 import ca.bc.gov.nrs.csp.backend.service.model.ReportResult;
 import org.springframework.core.io.ByteArrayResource;
@@ -28,12 +29,11 @@ public class R06Controller implements R06Api {
     public ResponseEntity<Resource> generateR06Report(R06ReportRequest request) {
         ReportResult result = r06Service.generateReport(request);
         log.info("POST   /api/R06 → 200 OK\n       body: {}", request);
-        return buildResponse(result, request.getReportFormat().getValue());
+        return buildResponse(result, request.getReportFormat());
     }
 
-    private ResponseEntity<Resource> buildResponse(ReportResult result, String format) {
-        MediaType mediaType = "CSV".equalsIgnoreCase(format)
-                ? MediaType.parseMediaType("text/csv") : MediaType.APPLICATION_PDF;
+    private ResponseEntity<Resource> buildResponse(ReportResult result, ReportFormat format) {
+        MediaType mediaType = MediaType.parseMediaType(format.getMediaType());
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + result.filename() + "\"")
                 .contentType(mediaType)

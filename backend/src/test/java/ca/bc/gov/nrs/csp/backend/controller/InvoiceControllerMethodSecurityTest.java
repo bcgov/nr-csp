@@ -1,8 +1,10 @@
 package ca.bc.gov.nrs.csp.backend.controller;
 
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.ChangeStatusRequest;
+import ca.bc.gov.nrs.csp.backend.controller.dto.report.ReportFormat;
 import ca.bc.gov.nrs.csp.backend.service.InvoiceService;
 import ca.bc.gov.nrs.csp.backend.service.PermissionService;
+import ca.bc.gov.nrs.csp.backend.service.R06Service;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,8 +49,13 @@ class InvoiceControllerMethodSecurityTest {
         }
 
         @Bean
-        InvoiceController invoiceController(InvoiceService invoiceService) {
-            return new InvoiceController(invoiceService);
+        R06Service r06Service() {
+            return mock(R06Service.class);
+        }
+
+        @Bean
+        InvoiceController invoiceController(InvoiceService invoiceService, R06Service r06Service) {
+            return new InvoiceController(invoiceService, r06Service);
         }
     }
 
@@ -61,9 +68,12 @@ class InvoiceControllerMethodSecurityTest {
     @Autowired
     private PermissionService permissionService;
 
+    @Autowired
+    private R06Service r06Service;
+
     @BeforeEach
     void resetSharedMocks() {
-        reset(invoiceService, permissionService);
+        reset(invoiceService, permissionService, r06Service);
     }
 
     // Body validation runs while Spring MVC resolves arguments, before the security proxy, so this is a 400.
@@ -93,5 +103,15 @@ class InvoiceControllerMethodSecurityTest {
         assertThatThrownBy(() -> controller.changeStatus(1L, "v1", unapprove))
                 .isInstanceOf(AccessDeniedException.class);
         verifyNoMoreInteractions(invoiceService);
+    }
+
+    @Test
+    @WithMockUser
+    void print_needsThePrintsPermission() {
+        given(permissionService.hasPermission(any(), eq("invoiceDetails/Prints"))).willReturn(false);
+
+        assertThatThrownBy(() -> controller.print(1L, ReportFormat.PDF))
+                .isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(invoiceService, r06Service);
     }
 }

@@ -9,6 +9,7 @@ import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.LineItemGroupUpda
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.LineItemRequest;
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.UpdateInvoiceRequest;
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.ValidationErrorResponse;
+import ca.bc.gov.nrs.csp.backend.controller.dto.report.ReportFormat;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -47,6 +48,23 @@ public interface InvoiceApi {
     @GetMapping("/{id}")
     ResponseEntity<InvoiceResponse> getById(
             @Parameter(description = "Invoice id", example = "12345") @PathVariable Long id);
+
+    @Operation(summary = "Print a saved invoice",
+            description = "Runs the R06 invoice print out for this invoice only, by its id, in PDF, CSV or XLS (.xlsx).")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Invoice printed"),
+            @ApiResponse(responseCode = "400", description = "Unknown report format",
+                    content = @Content(schema = @Schema(implementation = ApiError.class))),
+            @ApiResponse(responseCode = "404", description = "No invoice with this id",
+                    content = @Content(schema = @Schema(implementation = ApiError.class))),
+            @ApiResponse(responseCode = "500", description = "Report generation failed",
+                    content = @Content(schema = @Schema(implementation = ApiError.class)))
+    })
+    @GetMapping(value = "/{id}/print",
+            produces = {MediaType.APPLICATION_PDF_VALUE, "text/csv", ReportFormat.XLSX_MEDIA_TYPE, MediaType.ALL_VALUE})
+    ResponseEntity<Resource> print(
+            @Parameter(description = "Invoice id", example = "12345") @PathVariable Long id,
+            @Parameter(description = "PDF, CSV or XLS", example = "PDF") @RequestParam ReportFormat reportFormat);
 
     @Operation(summary = "Create a new invoice",
             description = "Always persists the new invoice with status DRAFT and creates a parent submission. The response body's warnings list contains any non-blocking validation warnings raised during the save.")
