@@ -46,6 +46,8 @@ export interface ParsedLineItem {
 
 /** Parsed submission content used to populate the upload form. */
 export interface ParsedSubmission {
+  /** Original XML lines, keyed by field, invoice/field or invoice/item/field (1-based). */
+  sourceLines?: Record<string, number>;
   email: string | null;
   telephone: string | null;
   monthComplete: string | null;

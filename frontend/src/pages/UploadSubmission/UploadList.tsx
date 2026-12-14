@@ -1,110 +1,182 @@
-import { Button, Tag } from '@carbon/react';
-import { Link } from 'react-router';
+import {
+  CheckmarkFilled,
+  CheckmarkOutline,
+  CircleDash,
+  Close,
+  Download,
+  Incomplete,
+  WarningFilled,
+} from '@carbon/icons-react';
+import { Button, InlineLoading } from '@carbon/react';
+import { useRef } from 'react';
 
-import { ROUTES } from '@/routes/routePaths';
+import { downloadBlob } from '@/utils/report';
+import { REPORT_ISSUE_HREF } from '@/utils/support';
 
 import { countWarnings } from './submissionErrors';
 import { isReady, needsRecheck, type Upload } from './submissionUpload';
+import { ISSUE_HEADERS, issuesToCsv, type UploadIssue } from './uploadIssues';
 
 export type UploadStep = 'edit' | 'review' | 'saving' | 'results';
 
-function outcome(upload: Upload, step: UploadStep) {
-  if (upload.status === 'saved') {
-    return (
-      <Link
-        to={
-          upload.submissionNumber == null
-            ? ROUTES.SUBMISSION_HISTORY
-            : `${ROUTES.SUBMISSION_HISTORY}/${upload.submissionNumber}`
-        }
-      >
-        {upload.submissionNumber == null ? 'Saved • Open History' : `Submission ${upload.submissionNumber}`}
-      </Link>
-    );
+export function UploadProgress({ review }: { review: boolean }) {
+  return (
+    <ol className="submission-progress" aria-label="Submission progress">
+      <li aria-current={!review ? 'step' : undefined}>
+        {review ? <CheckmarkOutline aria-label="Complete" /> : <Incomplete aria-hidden />} 1. Upload
+      </li>
+      <li aria-current={review ? 'step' : undefined}>
+        {review ? <Incomplete aria-hidden /> : <CircleDash aria-hidden />} 2. Review
+      </li>
+    </ol>
+  );
+}
+
+export function FileStatus({ upload }: { upload: Upload }) {
+  if (upload.status === 'queued') return <span>Waiting</span>;
+  if (upload.status === 'parsing' || upload.status === 'validating' || needsRecheck(upload)) {
+    return <InlineLoading description="Checking…" />;
   }
-  if (upload.status === 'submit-unconfirmed') return <Tag type="magenta">Unconfirmed • Check History</Tag>;
-  if (upload.status === 'submitting') return <Tag type="blue">Submitting…</Tag>;
-  if (upload.status === 'submit-rejected' || (step === 'results' && upload.status === 'submit-refused'))
-    return <Tag type="red">Not saved</Tag>;
-  if (step === 'results') return <Tag>Excluded</Tag>;
-  if (upload.status === 'queued') return <Tag>Waiting</Tag>;
-  if (upload.status === 'parsing' || upload.status === 'validating' || needsRecheck(upload))
-    return <Tag type="blue">Checking…</Tag>;
-  if (upload.status === 'network-error') return <Tag type="red">Check failed</Tag>;
-  if (!isReady(upload)) return <Tag type="red">Needs correction</Tag>;
+  if (upload.status === 'submit-refused')
+    return (
+      <span className="submission-status is-failed">
+        <WarningFilled aria-hidden />
+        Not saved
+      </span>
+    );
+  if (!isReady(upload))
+    return (
+      <span className="submission-status is-failed">
+        <WarningFilled aria-hidden />
+        {upload.status === 'submit-unconfirmed' ? 'Unconfirmed' : 'Failed'}
+      </span>
+    );
   const warnings = countWarnings(upload.issues ?? null);
   return warnings ? (
-    <Tag type="teal">
-      Ready • {warnings} {warnings === 1 ? 'warning' : 'warnings'}
-    </Tag>
+    <span className="submission-status is-warning">
+      <WarningFilled aria-hidden />
+      {warnings} {warnings === 1 ? 'warning' : 'warnings'}
+    </span>
   ) : (
-    <Tag type="green">Ready</Tag>
+    <span className="submission-status is-valid">
+      <CheckmarkFilled aria-hidden />
+      Validated
+    </span>
   );
 }
 
 interface UploadListProps {
   uploads: Upload[];
   selectedId?: number;
-  step: UploadStep;
   busy: boolean;
   onSelect: (id: number) => void;
   onRemove: (id: number) => void;
 }
 
-export function UploadList({ uploads, selectedId, step, busy, onSelect, onRemove }: UploadListProps) {
+export function UploadList({ uploads, selectedId, busy, onSelect, onRemove }: UploadListProps) {
+  const list = useRef<HTMLUListElement>(null);
+  const remove = (upload: Upload, index: number) => {
+    const buttons = list.current?.querySelectorAll<HTMLButtonElement>('.submission-remove');
+    const next = buttons?.[index + 1] ?? buttons?.[index - 1] ?? document.getElementById('submission-picker');
+    onRemove(upload.id);
+    next?.focus();
+  };
   return (
-    <div className="upload-submission-page__file-list">
-      <table aria-label="Submission files">
-        <thead>
-          <tr>
-            <th scope="col">File</th>
-            <th scope="col">Client / location</th>
-            <th scope="col">Invoices</th>
-            <th scope="col">Status</th>
-            {step === 'edit' && <th scope="col">Actions</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {uploads.map((upload) => (
-            <tr key={upload.id} className={upload.id === selectedId ? 'is-selected' : undefined}>
-              <th scope="row">
-                {upload.status === 'saved' || step === 'saving' ? (
-                  upload.label
-                ) : (
-                  <Button
-                    kind="ghost"
-                    size="sm"
-                    aria-pressed={upload.id === selectedId}
-                    onClick={() => onSelect(upload.id)}
-                  >
-                    {upload.label}
-                  </Button>
-                )}
-              </th>
-              <td>
-                {upload.submission
-                  ? `${upload.fields.submissionClientNumber} / ${upload.fields.submissionClientLocnCode}`
-                  : '—'}
-              </td>
-              <td>{upload.submission?.invoices.length ?? '—'}</td>
-              <td>{outcome(upload, step)}</td>
-              {step === 'edit' && (
-                <td>
-                  <Button
-                    kind="ghost"
-                    size="sm"
-                    disabled={busy}
-                    aria-label={`Remove ${upload.label}`}
-                    onClick={() => onRemove(upload.id)}
-                  >
-                    Remove
-                  </Button>
-                </td>
-              )}
+    <ul ref={list} className="submission-files" aria-label="Submission files">
+      {uploads.map((upload, index) => (
+        <li key={upload.id} className={upload.id === selectedId ? 'is-selected' : undefined}>
+          <button
+            type="button"
+            className="submission-filename"
+            aria-pressed={upload.id === selectedId}
+            onClick={() => onSelect(upload.id)}
+          >
+            {upload.label}
+          </button>
+          <FileStatus upload={upload} />
+          <button
+            className="submission-remove"
+            type="button"
+            aria-label={'Remove ' + upload.label}
+            disabled={busy}
+            onClick={() => remove(upload, index)}
+          >
+            <Close aria-hidden />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function IssueDetail({ detail }: { detail: string }) {
+  const phrase = 'report an issue';
+  const start = detail.indexOf(phrase);
+  if (start < 0) return detail;
+  return (
+    <>
+      {detail.slice(0, start)}
+      <a href={REPORT_ISSUE_HREF}>{phrase}</a>
+      {detail.slice(start + phrase.length)}
+    </>
+  );
+}
+
+export function DownloadIssues({ issues }: { issues: UploadIssue[] }) {
+  return (
+    <Button
+      kind="ghost"
+      size="sm"
+      renderIcon={Download}
+      onClick={() =>
+        downloadBlob(new Blob([issuesToCsv(issues)], { type: 'text/csv;charset=utf-8;' }), 'validation-issues.csv')
+      }
+    >
+      Download issues (.csv)
+    </Button>
+  );
+}
+
+export function ValidationIssues({ issues }: { issues: UploadIssue[] }) {
+  if (!issues.length) return null;
+  return (
+    <section className="submission-table">
+      <div className="submission-table__heading">
+        <h3 id="validation-issues-title" tabIndex={-1}>
+          Validation issues ({issues.length})
+        </h3>
+        <DownloadIssues issues={issues} />
+      </div>
+      <div className="submission-table__scroll">
+        <table aria-labelledby="validation-issues-title">
+          <thead>
+            <tr>
+              {ISSUE_HEADERS.map((header) => (
+                <th key={header} scope="col">
+                  {header}
+                </th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {issues.map((issue, i) => (
+              <tr key={i}>
+                <th scope="row">{issue.file}</th>
+                <td>
+                  <span className={'submission-status ' + (issue.severity === 'Error' ? 'is-failed' : 'is-warning')}>
+                    {issue.severity}
+                  </span>
+                </td>
+                <td>{issue.context}</td>
+                <td>{issue.location || '—'}</td>
+                <td>
+                  <IssueDetail detail={issue.detail} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }

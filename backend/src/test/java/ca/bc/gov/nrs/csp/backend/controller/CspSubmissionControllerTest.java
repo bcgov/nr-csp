@@ -202,9 +202,10 @@ class CspSubmissionControllerTest {
         // ones (refactor doc §3.5 Step B): the parser detail rides in args and the
         // resolved message is locator-prefixed.
         messageSource.addMessage("XSD", Locale.getDefault(), "{0}");
+        messageSource.addMessage("upload.xml.flagValue", Locale.getDefault(), "{0} must be Y or N. You entered “{1}”.");
         SubmissionValidationResult failed = SubmissionValidationResult.failed(List.of(
                 SubmissionValidationError.of("line 5, col 30", "XSD",
-                        new Object[]{"cvc-enumeration-valid: Value 'MAYBE' is not facet-valid"})));
+                        new Object[]{"cvc-enumeration-valid: Value 'MAYBE' is not facet-valid", "sellerSubmission", "MAYBE"})));
         given(validationService.validateStructural(any())).willReturn(failed);
 
         mockMvc.perform(multipart("/api/submissions/validate/structural")
@@ -215,9 +216,9 @@ class CspSubmissionControllerTest {
                 .andExpect(jsonPath("$.errors[0].messageKey").value("XSD"))
                 .andExpect(jsonPath("$.errors[0].type").value("ERROR"))
                 .andExpect(jsonPath("$.errors[0].args[0]")
-                        .value("cvc-enumeration-valid: Value 'MAYBE' is not facet-valid"))
+                        .value("Seller Submission must be Y or N. You entered “MAYBE”."))
                 .andExpect(jsonPath("$.errors[0].message").value(
-                        "line 5, col 30: cvc-enumeration-valid: Value 'MAYBE' is not facet-valid"));
+                        "line 5, col 30: Seller Submission must be Y or N. You entered “MAYBE”."));
     }
 
     @Test

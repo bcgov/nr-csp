@@ -24,13 +24,13 @@ every submission. Your role can follow submissions but can't upload a file.
 ### Upload a file for a client
 
 1. **Submissions › Upload Submission**.
-2. Select **Browse files** or drag a file onto the box. Choose an
+2. Under **Submission files**, select the upload box or drop a file onto it. Choose an
    `.xml` file or a `.zip` containing XML files. Use UTF-8 XML or UTF-16
    XML with a byte order mark. Each upload must fit within 20 MB. The
    contents of each ZIP must also fit within 20 MB after extraction.
    If CSP cannot read the ZIP, extract the XML files and upload them directly.
 3. CSP immediately checks the file and displays the result. Review warnings
-   before submitting. Errors keep **Submit** disabled. Uploading alone saves
+   before submitting. Errors keep the file out of **Review**. Uploading alone saves
    no invoices.
 4. Check the fields CSP read from the file. You can correct **Email
    Address**, **Telephone Number**, **Month Complete**, **Seller Submission**,
@@ -40,7 +40,9 @@ every submission. Your role can follow submissions but can't upload a file.
    `6045542233`.
 5. Under **Invoice Details**, select the arrow beside an invoice to see its
    issues, details and line items.
-6. Select **Submit**. CSP checks the invoices again and opens the saved
+6. Select **Review** and expand the file under **Submissions to create**.
+   Select **Back** to make changes.
+7. Select **Submit**. CSP checks the invoices again and opens the saved
    submission. Its number confirms receipt. The status is **Inbox** and
    the invoices are Draft. Follow decisions in **Submission History**.
 
@@ -48,12 +50,11 @@ every submission. Your role can follow submissions but can't upload a file.
 
 Keep the original file. CSP saves the submitted data and does not retain
 the XML or ZIP. If an invoice has an error, CSP saves no invoices from that XML.
-For invalid XML, use **Download issues (.csv)** to save the list of problems.
 Ask the client for a corrected file if invoice details need to change.
 
 If CSP doesn't answer when you select **Submit**, you see **We could not
-confirm your submission.** The invoices may have been saved, so **Submit** stays
-off. Select **Open Submission History**, wait for the list and check it before
+confirm your submission.** The invoices may have been saved, so the file is
+blocked. Select **Open Submission History**, wait for the list and check it before
 you upload the file again. If CSP refuses the submission instead, it shows
 the reason and nothing is saved.
 
@@ -68,21 +69,31 @@ on the upload page to see why.
 
 1. Select or drop several XML files, ZIP files or both. A ZIP can contain
    multiple XML files. CSP checks each XML separately. Nothing is saved yet.
-2. Select a filename to see its invoices, warnings and errors. Changes to the
-   fields apply only to that XML. **Remove** leaves a file out. Choosing a
-   file with the same name again replaces it, including all XML files in a
-   replacement ZIP.
-3. Select **Review** when the checks finish. The number on the button
-   counts only the files ready to submit. Check the list and the number
-   excluded. Select **Back** to make changes.
-4. Select **Submit** to save the listed files. Under **Submission results**,
-   select a submission number to open that XML's receipt. Each saved XML
-   has its own number. A failure in one file does not undo other saves.
-5. Check **Submission History** for any **Unconfirmed** files before trying
-   again. Select **Start new upload** to send only the files that still
-   need to be saved. Leave previously saved XML files out of any new ZIP.
+2. Read **Validation issues**. The table lists errors and warnings from
+   all the files. **Download issues (.csv)** saves the same list. For an XML
+   in a ZIP, look for the archive name and the path inside it.
+3. Use **XML location** to find the field in the original XML. For example,
+   **Invoice EX-24108, item 2** means the second line item of that invoice.
+   **line 45** means line 45 in the XML. If a field is missing, CSP may
+   point to its section or the next field. **Edited field** means you
+   changed the value on screen.
+4. Select a filename to check its details. Your changes apply only to that
+   XML. Select **Back to files** to return. The × beside a filename removes
+   it. Adding a file with the same name replaces it, including all the XMLs
+   from a replacement ZIP.
+5. Select **Review**. Only valid files appear under **Submissions to
+   create**. Check the number excluded, expand a filename to check its
+   invoices and review any warnings. Select **Back** to make changes.
+6. Select **Submit** to save the listed XMLs. Under **Submission results**,
+   open each receipt in **Saved**. Each saved XML gets its own number.
+   A failure in one file does not undo other saves.
+7. Read the reasons for **Not saved** and **Excluded** files. Check
+   **Submission History** for **Unconfirmed** files before trying again.
+   Select **Start new upload** and include only XMLs you still need to save.
 
-![Files ready for review and a file that needs correction](images/07-upload-files.png)
+![Validation issues across multiple files](images/07-upload-files.png)
+
+![Review the files that passed validation](images/07-upload-review.png)
 
 <!-- /roles -->
 

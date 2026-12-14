@@ -104,7 +104,13 @@ const runSearch = async (page: Page, resultText: string) => {
 };
 
 const expandRow = async (page: Page, rowText: string, readyText: string | RegExp) => {
-  await page.getByRole('row').filter({ hasText: rowText }).first().getByRole('button').first().click();
+  await page
+    .getByRole('row')
+    .filter({ hasText: rowText, has: page.getByRole('button') })
+    .first()
+    .getByRole('button')
+    .first()
+    .click();
   await expect(page.getByText(readyText).first()).toBeVisible();
 };
 
@@ -164,6 +170,19 @@ const SHOTS: Shot[] = [
     route: '/upload-submission',
     ready: (page) => heading(page, 'CSP Submission'),
     steps: uploadSampleFiles,
+    focus: (page) => page.getByRole('heading', { name: 'Submission files', exact: true }),
+  },
+  {
+    edition: 'industry',
+    file: '02-upload-review',
+    scenario: 'industry',
+    route: '/upload-submission',
+    ready: (page) => heading(page, 'CSP Submission'),
+    steps: async (page) => {
+      await uploadSampleFiles(page);
+      await button(page, 'Review 2 files').click();
+      await expect(button(page, 'Submit 2 files')).toBeVisible();
+    },
   },
   {
     edition: 'industry',
@@ -336,6 +355,19 @@ const SHOTS: Shot[] = [
     route: '/upload-submission',
     ready: (page) => heading(page, 'CSP Submission'),
     steps: uploadSampleFiles,
+    focus: (page) => page.getByRole('heading', { name: 'Submission files', exact: true }),
+  },
+  {
+    edition: 'ministry',
+    file: '07-upload-review',
+    scenario: 'ministry',
+    route: '/upload-submission',
+    ready: (page) => heading(page, 'CSP Submission'),
+    steps: async (page) => {
+      await uploadSampleFiles(page);
+      await button(page, 'Review 2 files').click();
+      await expect(button(page, 'Submit 2 files')).toBeVisible();
+    },
   },
   {
     edition: 'ministry',

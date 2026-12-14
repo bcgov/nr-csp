@@ -16,8 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 /**
  * Drives every branch of the envelope stripper directly: bare body pass-through,
  * ESF extraction, and each failure code (unrecognized root, missing content,
- * no body, extraction failure, parse error) — which also exercises both
- * {@link SubmissionEnvelopeException} constructors and {@code getCode()}.
+ * no body, extraction failure, parse error) — which also exercises {@code getCode()}.
  */
 class SubmissionEnvelopeStripperTest {
 
@@ -43,7 +42,9 @@ class SubmissionEnvelopeStripperTest {
   @Test
   void bare_body_passes_through_unchanged() throws Exception {
     byte[] raw = xml("<csp:CSPSubmission xmlns:csp=\"http://www.for.gov.bc.ca/schema/csp\"/>");
-    assertThat(stripper.toBareSubmission(raw)).isEqualTo(raw);
+    try (var body = stripper.openBody(raw)) {
+      assertThat(body.getLocalName()).isEqualTo("CSPSubmission");
+    }
   }
 
   @Test
@@ -54,14 +55,18 @@ class SubmissionEnvelopeStripperTest {
             + "<esf:submissionContent>"
             + "<csp:CSPSubmission><csp:monthComplete>N</csp:monthComplete></csp:CSPSubmission>"
             + "</esf:submissionContent></esf:ESFSubmission>");
-    String out = new String(stripper.toBareSubmission(raw), StandardCharsets.UTF_8);
-    assertThat(out).contains("CSPSubmission").doesNotContain("ESFSubmission");
+    try (var body = stripper.openBody(raw)) {
+      assertThat(body.getLocalName()).isEqualTo("CSPSubmission");
+      body.nextTag();
+      assertThat(body.getLocalName()).isEqualTo("monthComplete");
+      assertThat(body.getElementText()).isEqualTo("N");
+    }
   }
 
   @Test
   void unknown_root_is_unrecognized() {
     SubmissionEnvelopeException ex = assertThrows(SubmissionEnvelopeException.class,
-        () -> stripper.toBareSubmission(xml("<foo xmlns=\"urn:other\"/>")));
+        () -> stripper.openBody(xml("<foo xmlns=\"urn:other\"/>")));
     assertThat(ex.getCode()).isEqualTo("ENVELOPE_UNRECOGNIZED");
   }
 
@@ -69,7 +74,7 @@ class SubmissionEnvelopeStripperTest {
   void envelope_without_content_is_missing_content() {
     byte[] raw = xml("<esf:ESFSubmission xmlns:esf=\"http://www.for.gov.bc.ca/schema/esf\"/>");
     SubmissionEnvelopeException ex = assertThrows(SubmissionEnvelopeException.class,
-        () -> stripper.toBareSubmission(raw));
+        () -> stripper.openBody(raw));
     assertThat(ex.getCode()).isEqualTo("ENVELOPE_MISSING_CONTENT");
   }
 
@@ -79,19 +84,19 @@ class SubmissionEnvelopeStripperTest {
         "<esf:ESFSubmission xmlns:esf=\"http://www.for.gov.bc.ca/schema/esf\">"
             + "<esf:submissionContent><other/></esf:submissionContent></esf:ESFSubmission>");
     SubmissionEnvelopeException ex = assertThrows(SubmissionEnvelopeException.class,
-        () -> stripper.toBareSubmission(raw));
+        () -> stripper.openBody(raw));
     assertThat(ex.getCode()).isEqualTo("ENVELOPE_NO_BODY");
   }
 
   @Test
   void malformed_envelope_body_is_extraction_failed() {
     // Root element is recognised as the ESF envelope, but the document is not
-    // well-formed past it — DOM parse fails inside extractInner.
+    // well-formed past it — the reader fails before finding the body.
     byte[] raw = xml(
         "<esf:ESFSubmission xmlns:esf=\"http://www.for.gov.bc.ca/schema/esf\">"
             + "<esf:submissionContent><unclosed></esf:submissionContent></esf:ESFSubmission>");
     SubmissionEnvelopeException ex = assertThrows(SubmissionEnvelopeException.class,
-        () -> stripper.toBareSubmission(raw));
+        () -> stripper.openBody(raw));
     assertThat(ex.getCode()).isEqualTo("ENVELOPE_EXTRACTION_FAILED");
   }
 
@@ -99,7 +104,7 @@ class SubmissionEnvelopeStripperTest {
   void non_xml_content_is_parse_error() {
     // No element start at all — the StAX read in detectRoot throws.
     SubmissionEnvelopeException ex = assertThrows(SubmissionEnvelopeException.class,
-        () -> stripper.toBareSubmission(xml("%%% not xml at all %%%")));
+        () -> stripper.openBody(xml("%%% not xml at all %%%")));
     assertThat(ex.getCode()).isEqualTo("ENVELOPE_PARSE_ERROR");
   }
 
@@ -107,7 +112,7 @@ class SubmissionEnvelopeStripperTest {
   @MethodSource("unrecognizedRootInputs")
   void unrecognized_roots_are_rejected(String payload) {
     SubmissionEnvelopeException ex = assertThrows(SubmissionEnvelopeException.class,
-        () -> stripper.toBareSubmission(xml(payload)));
+        () -> stripper.openBody(xml(payload)));
     assertThat(ex.getCode()).isEqualTo("ENVELOPE_UNRECOGNIZED");
   }
 
@@ -159,7 +164,7 @@ class SubmissionEnvelopeStripperTest {
     // A rootless document (prolog + comment, no element) never yields a
     // START_ELEMENT; the StAX read fails and surfaces as a parse error.
     SubmissionEnvelopeException ex = assertThrows(SubmissionEnvelopeException.class,
-        () -> stripper.toBareSubmission(xml("<?xml version=\"1.0\"?><!-- only a comment -->")));
+        () -> stripper.openBody(xml("<?xml version=\"1.0\"?><!-- only a comment -->")));
     assertThat(ex.getCode()).isEqualTo("ENVELOPE_PARSE_ERROR");
   }
 
@@ -173,7 +178,7 @@ class SubmissionEnvelopeStripperTest {
             + "<esf:submissionContent><csp:NotTheBody/></esf:submissionContent>"
             + "</esf:ESFSubmission>");
     SubmissionEnvelopeException ex = assertThrows(SubmissionEnvelopeException.class,
-        () -> stripper.toBareSubmission(raw));
+        () -> stripper.openBody(raw));
     assertThat(ex.getCode()).isEqualTo("ENVELOPE_NO_BODY");
   }
 }

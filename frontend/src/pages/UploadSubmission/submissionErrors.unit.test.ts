@@ -2,13 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { type ValidationMessageResponse } from '@/services/invoice.service';
 
-import {
-  collectIssueBanners,
-  mapSubmissionIssues,
-  structuralIssuesToCsv,
-  toStructuralIssueRows,
-  type StructuralIssueRow,
-} from './submissionErrors';
+import { collectIssueBanners, mapSubmissionIssues, toStructuralIssueRows } from './submissionErrors';
 
 const msg = (messageKey: string, message: string, type: 'ERROR' | 'WARNING' = 'ERROR'): ValidationMessageResponse => ({
   messageKey,
@@ -55,27 +49,6 @@ describe('toStructuralIssueRows', () => {
   it('assigns sequential ids across multiple errors', () => {
     const rows = toStructuralIssueRows([msg('XSD', 'a'), msg('JAXB', 'b')]);
     expect(rows.map((r) => r.id)).toEqual(['structural-0', 'structural-1']);
-  });
-});
-
-describe('structuralIssuesToCsv', () => {
-  it('emits a header row plus data rows joined by CRLF, quoting cells that need it', () => {
-    const rows: StructuralIssueRow[] = [
-      // Plain cells (no quoting) alongside a cell with a comma, a quote and a newline.
-      { id: 'structural-0', issue: 'XML content error', location: 'line 4, col 33', detail: 'a "quote", and\nnewline' },
-      { id: 'structural-1', issue: 'Envelope error', location: '', detail: 'plain detail' },
-    ];
-    const csv = structuralIssuesToCsv(rows);
-    // Records are joined with CRLF; the embedded LF stays inside the quoted cell,
-    // so splitting on CRLF yields header, row 0 (with its literal newline), row 1.
-    const parts = csv.split('\r\n');
-
-    expect(parts[0]).toBe('Issue,File location,Detail');
-    // 'XML content error' is plain (no quoting); location has a comma -> quoted;
-    // detail has a comma/quote/newline -> quoted with the quote doubled.
-    expect(parts[1]).toBe('XML content error,"line 4, col 33","a ""quote"", and\nnewline"');
-    // Row 1: all plain cells, empty location cell rendered as an empty field.
-    expect(parts[2]).toBe('Envelope error,,plain detail');
   });
 });
 

@@ -18,7 +18,6 @@ import org.springframework.core.io.ClassPathResource;
 
 import javax.xml.namespace.QName;
 import javax.xml.stream.XMLStreamReader;
-import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -51,7 +50,7 @@ class SubmissionXmlParserTest {
   }
 
   @Test
-  void parses_valid_bare_body() throws IOException {
+  void parses_valid_bare_body() throws Exception {
     SubmissionXmlParser.ParseOutcome out = parser.parse(read("valid-bare.xml"));
     assertThat(out.errors()).isEmpty();
     assertThat(out.submission()).isNotNull();
@@ -59,7 +58,7 @@ class SubmissionXmlParserTest {
   }
 
   @Test
-  void trims_padded_values_so_they_are_measured_without_their_padding() throws IOException {
+  void trims_padded_values_so_they_are_measured_without_their_padding() throws Exception {
     // Every value here is valid once trimmed, and several (grade, species,
     // secondary sort code, the line-wrapped invoice number) would breach their
     // maxLength facet if the padding counted. The facets are checked during the
@@ -83,7 +82,7 @@ class SubmissionXmlParserTest {
   }
 
   @Test
-  void keeps_whitespace_inside_a_value() throws IOException {
+  void keeps_whitespace_inside_a_value() throws Exception {
     // Only the ends are trimmed, so multi-line free text is not reflowed.
     SubmissionXmlParser.ParseOutcome out = parser.parse(read("whitespace-padded.xml"));
 
@@ -93,7 +92,7 @@ class SubmissionXmlParserTest {
   }
 
   @Test
-  void collects_errors_on_schema_invalid_body() throws IOException {
+  void collects_errors_on_schema_invalid_body() throws Exception {
     SubmissionXmlParser.ParseOutcome out = parser.parse(read("schema-invalid.xml"));
     assertThat(out.errors()).isNotEmpty();
     assertThat(out.ok()).isFalse();
@@ -124,13 +123,9 @@ class SubmissionXmlParserTest {
         .hasCauseInstanceOf(JAXBException.class);
   }
 
-  /**
-   * JAXB events are allowed to arrive without a locator; the collected error
-   * must then carry a null path instead of a formatted line/col. A real parse
-   * always supplies a locator, so the unmarshaller is stubbed to emit one.
-   */
+  // A missing JAXB locator can still be placed in the original XML using the reader.
   @Test
-  void parse_event_without_locator_reports_null_path() throws Exception {
+  void parse_event_without_locator_uses_reader_position() throws Exception {
     Unmarshaller unmarshaller = mock(Unmarshaller.class);
     JAXBContext ctx = mock(JAXBContext.class);
     given(ctx.createUnmarshaller()).willReturn(unmarshaller);
@@ -149,12 +144,12 @@ class SubmissionXmlParserTest {
       return new Object(); // not a JAXBElement → unwrap() passes it through
     });
 
-    SubmissionXmlParser.ParseOutcome out = parserWith(ctx).parse("<x/>".getBytes());
+    SubmissionXmlParser.ParseOutcome out = parserWith(ctx).parse(read("valid-bare.xml"));
 
     assertThat(out.errors()).hasSize(1);
-    assertThat(out.errors().get(0).path()).isNull();
+    assertThat(out.errors().get(0).path()).startsWith("line ");
     assertThat(out.errors().get(0).code()).isEqualTo("JAXB");
-    assertThat(out.errors().get(0).args()).containsExactly("no locator available");
+    assertThat(out.errors().get(0).args()).containsExactly("no locator available", "CSPSubmission", "");
     assertThat(out.submission()).isNotNull();
   }
 
@@ -166,15 +161,16 @@ class SubmissionXmlParserTest {
     given(unmarshaller.unmarshal(any(XMLStreamReader.class)))
         .willReturn(new JAXBElement<>(new QName("x"), String.class, "body"));
 
-    SubmissionXmlParser.ParseOutcome out = parserWith(ctx).parse("<x/>".getBytes());
+    SubmissionXmlParser.ParseOutcome out = parserWith(ctx).parse(read("valid-bare.xml"));
 
     assertThat(out.errors()).isEmpty();
     assertThat(out.submission()).isEqualTo("body");
     assertThat(out.ok()).isTrue();
   }
 
-  private static byte[] read(String fixture) throws IOException {
-    return new ClassPathResource("fixtures/submissions/" + fixture).getInputStream().readAllBytes();
+  private static SubmissionReader read(String fixture) throws Exception {
+    return new SubmissionEnvelopeStripper(new SubmissionValidationProperties()).openBody(
+        new ClassPathResource("fixtures/submissions/" + fixture).getInputStream().readAllBytes());
   }
 
   private static void invoke(Object bean, String method) throws Exception {

@@ -186,6 +186,64 @@ class StructuralValidationServiceTest {
     assertThat(result.errors().get(0).code()).isEqualTo("ENVELOPE_UNRECOGNIZED");
   }
 
+  @Test
+  void wrappedLocationsStayInOriginalXmlIncludingMetadataAndRepeatedFields() throws IOException {
+    var parsed = service.validateAndParse(read("valid-esf-wrapped.xml"));
+    assertThat(parsed.result().errors()).isEmpty();
+    assertThat(parsed.sourceLines()).containsEntry("telephone", 7)
+        .containsEntry("monthComplete", 11).containsEntry("1/invoiceNumber", 19)
+        .containsEntry("1/1/numberOfPieces", 33).containsEntry("1/2/numberOfPieces", 41);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"UTF-8", "UTF-16"})
+  void oneIssueForOneInvalidFlagWithOriginalLocation(String charset) throws IOException {
+    String wrapped = new String(read("valid-esf-wrapped.xml"), StandardCharsets.UTF_8)
+        .replace(">N</csp:monthComplete>", ">\n  ZZ\n</csp:monthComplete>")
+        .replace("\n", "\r\n");
+    var result = service.validate(wrapped.getBytes(java.nio.charset.Charset.forName(charset)));
+    assertThat(result.errors()).singleElement().satisfies(error -> {
+      assertThat(error.path()).startsWith("line 11, col ");
+      assertThat(error.args()).contains("monthComplete", "ZZ");
+    });
+  }
+
+  @Test
+  void malformedEnvelopeTailDoesNotPassEvenWithValidBody() throws IOException {
+    var xml = new String(read("valid-esf-wrapped.xml"), StandardCharsets.UTF_8)
+        .replace("</esf:ESFSubmission>", "</esf:wrong>");
+    assertThat(service.validate(xml.getBytes(StandardCharsets.UTF_8)).errors())
+        .anyMatch(error -> error.path() != null && error.path().startsWith("line 50,"));
+  }
+
+  @Test
+  void ignoresBodiesOutsideTheFirstContentAndRejectsDoctypes() throws IOException {
+    var xml = new String(read("valid-esf-wrapped.xml"), StandardCharsets.UTF_8);
+    assertThat(service.validate(xml.replace("<esf:submissionContent>",
+        "<esf:submissionContent/><esf:submissionContent>").getBytes(StandardCharsets.UTF_8))
+        .errors()).extracting(SubmissionValidationError::code).containsExactly("ENVELOPE_NO_BODY");
+    assertThat(service.validate(xml.replace("<esf:ESFSubmission", "<!DOCTYPE root><esf:ESFSubmission")
+        .getBytes(StandardCharsets.UTF_8)).valid()).isFalse();
+  }
+
+  @Test
+  void bareSubmissionRetainsLineNumbersAndInvalidFieldsOnTheSameLineStayDistinct() throws IOException {
+    String bare = new String(read("valid-bare.xml"), StandardCharsets.UTF_8);
+    String invalid = bare.replace("<csp:sellerSubmission>Y", "<csp:sellerSubmission>NO")
+        .replace("<csp:grade>X", "<csp:grade>TOO_LONG").replace("\n", "");
+    var result = service.validate(invalid.getBytes(StandardCharsets.UTF_8));
+    assertThat(result.errors()).extracting(error -> error.args()[1]).contains("sellerSubmission", "grade");
+  }
+
+  @Test
+  void unclosedTagReportsOriginalLineInsideWrappedBody() throws IOException {
+    String wrapped = new String(read("valid-esf-wrapped.xml"), StandardCharsets.UTF_8)
+        .replace("</csp:grade>", "</csp:other>");
+    assertThat(service.validate(wrapped.getBytes(StandardCharsets.UTF_8)).errors())
+        .anyMatch(error -> error.path() != null && error.path().startsWith("line 35,")
+            && "csp:grade".equals(error.args()[0]));
+  }
+
   // -------- helpers --------
 
   private static byte[] read(String fixture) throws IOException {

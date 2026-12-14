@@ -80,11 +80,13 @@ export const fieldErrorsFor = (fields: SubmissionEdits, clients?: readonly strin
   splitMessages(validateSubmissionMetadata(businessEdits(fields), clients).messages, SUBMISSION_METADATA_KEY_TO_FIELD)
     .fieldErrors;
 
+export const staleVerdict = (upload: Upload) =>
+  !!upload.submission && upload.validatedEditsKey !== validationKey(upload.fields);
+
 export const needsRecheck = (upload: Upload) =>
   ['done', 'submit-refused', 'submit-rejected', 'network-error'].includes(upload.status) &&
-  !!upload.submission &&
   !Object.values(upload.clientFieldErrors).some(Boolean) &&
-  upload.validatedEditsKey !== validationKey(upload.fields);
+  staleVerdict(upload);
 
 export const isReady = (upload: Upload) =>
   (upload.status === 'done' || upload.status === 'submit-refused') &&
@@ -142,6 +144,15 @@ export async function validateUpload(upload: Upload, update: UpdateUpload, clien
   update(id, await checkBusiness(file, fields));
 }
 
+function refusalReason(error: unknown): string {
+  const code = (error as { response?: { data?: { code?: string } } })?.response?.data?.code;
+  if (code === 'DATA_INTEGRITY_ERROR') {
+    return 'CSP could not save this file. Check the client numbers and locations. If they are correct, report an issue and include the filename.';
+  }
+  if (httpStatus(error) === 413) return 'The file must be 20 MB or smaller.';
+  return extractApiErrorMessage(error);
+}
+
 // A request with no definitive reply might have committed. Never retry it as part of this group.
 export async function saveUpload({ file, fields }: Upload): Promise<Partial<Upload>> {
   try {
@@ -154,7 +165,7 @@ export async function saveUpload({ file, fields }: Upload): Promise<Partial<Uplo
     if (status !== undefined && status >= 500) return { status: 'submit-unconfirmed' };
     const body = submissionErrorBody<SubmissionSubmitResponse>(error);
     if (body && body.valid === false) return verdict(body, 'submit-rejected');
-    if (status !== undefined && status < 500) return { status: 'submit-refused', error: extractApiErrorMessage(error) };
+    if (status !== undefined && status < 500) return { status: 'submit-refused', error: refusalReason(error) };
     return { status: 'submit-unconfirmed' };
   }
 }

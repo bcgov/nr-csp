@@ -278,7 +278,10 @@ file and each ZIP's combined expanded contents have a 20 MB limit. The entry cou
 and expansion ratio also follow LEXIS provincial intake. The API still accepts
 one XML per request, directly or in a single-XML ZIP, with a 21 MB multipart limit.
 
-CSP checks each XML as soon as it is selected. Preview creates no records. The
+CSP checks each XML as soon as it is selected. Preview creates no records.
+The XML reader preserves source positions, including inside ESF envelopes.
+The preview returns field lines by invoice and item position. The issues table
+and CSV use these lines and distinguish edits made after upload. The
 user can edit metadata for an individual XML and review all eligible files together.
 An error in any invoice blocks its entire XML. Other XMLs can proceed, including
 those with warnings. Submit checks each XML again and commits one transaction per
@@ -297,7 +300,7 @@ sequenceDiagram
     U->>U: Expand ZIPs and list individual XMLs
     loop Each XML
         U->>B: POST parse (XML)
-        B->>B: Strip any ESF envelope, check the XSD, parse
+        B->>B: Locate the body in the original XML stream, check the XSD, parse
         B-->>U: Submission preview or structural errors
         opt Parsed successfully
             U->>B: POST validate/business (repeat after relevant edits)

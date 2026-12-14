@@ -341,6 +341,7 @@ const PARSED_UPLOAD = {
     sellerSubmission: 'Y',
     submissionClientNumber: OWN_CLIENT,
     submissionClientLocnCode: '00',
+    sourceLines: { '2/invoiceType': 45 },
     invoices: UPLOAD_INVOICES,
     lineItems: UPLOAD_LINES,
   },
@@ -357,7 +358,8 @@ const UPLOAD_CHECK = {
       messageKey: 'invoice.type.not.saleorpurchase.warning',
       args: ['ADJ'],
       type: 'WARNING',
-      message: 'invoice #2 (EX-24108): The Invoice Type is ADJ.',
+      message:
+        'invoice #2 (EX-24108): The invoice type is ADJ. Check that you intended to submit an invoice other than a sale or purchase.',
     },
   ],
 };
@@ -487,13 +489,22 @@ export const resolveManualApi = (
           code: 'XSD',
           message: 'Submission failed structural validation',
           submission: null,
-          errors: [{ messageKey: 'XSD', type: 'ERROR', message: 'An invoice is required.', args: [] }],
+          errors: [
+            {
+              messageKey: 'XSD',
+              type: 'ERROR',
+              message: 'line 14, col 6: Add at least one invoice to this submission.',
+              args: [],
+            },
+          ],
         },
       };
     }
     return { body: PARSED_UPLOAD };
   }
-  if (method === 'POST' && apiPath === '/submissions/validate/business') return { body: UPLOAD_CHECK };
+  if (method === 'POST' && apiPath === '/submissions/validate/business') {
+    return { body: body?.includes('october.xml') ? { ...UPLOAD_CHECK, errors: [] } : UPLOAD_CHECK };
+  }
   if (method !== 'GET') return undefined;
   if (LOOKUPS[apiPath]) return { body: LOOKUPS[apiPath] };
   if (apiPath === '/health') return { body: { status: 'UP' } };

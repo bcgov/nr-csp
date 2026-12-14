@@ -50,14 +50,6 @@ export const toStructuralIssueRows = (errors: ValidationMessageResponse[]): Stru
     };
   });
 
-const csvCell = (value: string): string => (/[",\n\r]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value);
-
-/** Serialises the issues table to CSV (Issue, File location, Detail). */
-export const structuralIssuesToCsv = (rows: StructuralIssueRow[]): string =>
-  [['Issue', 'File location', 'Detail'], ...rows.map((r) => [r.issue, r.location, r.detail])]
-    .map((cols) => cols.map(csvCell).join(','))
-    .join('\r\n');
-
 /**
  * Maps a business-validation message key to the invoice field it concerns. The
  * field name is used to mark the matching field in the expanded "Invoice
@@ -166,7 +158,7 @@ export interface MappedIssues {
 // Matches the locator prefix the backend prepends to each message, e.g.
 // "invoice #2 (INV-001), line 3" or "invoice #2". The optional "(number)" and
 // ", line n" are captured so a message can be attributed to an invoice or line.
-const LOCATOR_RE = /^invoice #(\d+)(?:\s*\([^)]*\))?(?:,\s*line (\d+))?$/i;
+const LOCATOR_RE = /^invoice #(\d+)(?:\s*\(.*\))?(?:,\s*line (\d+))?$/i;
 
 interface Located {
   invoiceIndex?: number;
@@ -181,7 +173,7 @@ interface Located {
  * ": " inside it, so the first ": " is the boundary. If the prefix isn't a
  * recognised locator the whole message is treated as the body (unlocated).
  */
-const parseLocator = (message: string): Located => {
+export const parseLocator = (message: string): Located => {
   const sep = message.indexOf(': ');
   if (sep === -1) return { body: message };
   const prefix = message.slice(0, sep).trim();
@@ -200,6 +192,27 @@ const parseLocator = (message: string): Located => {
     body,
   };
 };
+
+// Reuse the inline field routing when locating issues in the source XML.
+export function issueField(messageKey: string, location: Located, seller: boolean): string | undefined {
+  if (location.lineIndex) return LINE_KEY_TO_FIELD[messageKey];
+  if (!location.invoiceIndex) return SUBMISSION_KEY_TO_FIELD[messageKey]?.[0];
+  switch (messageKey) {
+    case 'invoice.month.completed.warning':
+      return 'invoiceDate';
+    case 'invoice.noline.item.error':
+      return 'CSPInvoiceDetails';
+    case 'invoice.submitter.client.not.authorized.error':
+    case 'invoice.submitter.not.equal.seller.client.number.error':
+      return seller ? 'sellerClientNumber' : 'buyerClientNumber';
+    case 'invoice.submitter.not.equal.seller.client.location.error':
+      return seller ? 'sellerClientLocnCode' : 'buyerClientLocnCode';
+    case 'invoice.otherparty.client.location.invalid.error':
+      return seller ? 'buyerClientLocnCode' : 'sellerClientLocnCode';
+    default:
+      return INVOICE_KEY_TO_FIELD[messageKey];
+  }
+}
 
 /** A validation issue flattened for the top-of-page banner list. */
 export interface IssueBanner {

@@ -1,41 +1,25 @@
-import { Upload } from '@carbon/icons-react';
-import { Button } from '@carbon/react';
 import { useRef, useState, type DragEvent, type FC } from 'react';
 
 import './index.scss';
 
-/**
- * Props for the FileDropZone component.
- *
- * @property {(files: File[]) => void} onFilesSelected - Called with all files from one browse or drop.
- * @property {string} [accept] - Comma-separated list of accepted file extensions / MIME types (e.g. ".xml").
- * @property {string} [description] - Instructional text shown beside the upload icon.
- * @property {string} [buttonLabel] - Label for the browse button.
- * @property {boolean} [disabled] - Disables browsing and drop handling.
- */
 interface FileDropZoneProps {
   onFilesSelected: (files: File[]) => void;
   accept?: string;
   description?: string;
   buttonLabel?: string;
   disabled?: boolean;
+  id?: string;
+  describedBy?: string;
 }
 
-/**
- * FileDropZone renders a bordered drag-and-drop area with an upload icon,
- * instructional text, and a browse button — the standard file intake control.
- * It owns only the picking interaction: the parent decides what to do with the
- * selected files via {@link FileDropZoneProps.onFilesSelected}.
- *
- * @param {FileDropZoneProps} props - The component props.
- * @returns {JSX.Element} The rendered drop zone.
- */
 const FileDropZone: FC<FileDropZoneProps> = ({
   onFilesSelected,
   accept = '.xml',
   description = 'Select or drag and drop files to upload.',
   buttonLabel = 'Browse files',
   disabled = false,
+  id,
+  describedBy,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -73,15 +57,17 @@ const FileDropZone: FC<FileDropZoneProps> = ({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <div className="file-drop-zone__info">
-        <span className="file-drop-zone__icon" aria-hidden="true">
-          <Upload size={20} />
-        </span>
-        <p className="file-drop-zone__text">{description}</p>
-      </div>
-      <Button kind="primary" onClick={openPicker} disabled={disabled}>
-        {buttonLabel}
-      </Button>
+      <button
+        id={id}
+        type="button"
+        className="file-drop-zone__button"
+        aria-label={buttonLabel}
+        aria-describedby={describedBy}
+        onClick={openPicker}
+        disabled={disabled}
+      >
+        {description}
+      </button>
       <input
         ref={inputRef}
         type="file"

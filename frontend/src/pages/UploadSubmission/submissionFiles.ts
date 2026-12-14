@@ -12,6 +12,7 @@ export interface SubmissionFile {
 export async function submissionFiles(file: File): Promise<SubmissionFile[]> {
   const refuse = (error: string) => [{ file, label: file.name, error }];
   if (file.size > MAX_BYTES) return refuse('File too large (max 20 MB).');
+  if (!file.size) return refuse('The file is empty. Choose a file that contains a CSP submission.');
   if (/\.xml$/i.test(file.name)) return [{ file, label: file.name }];
   if (!/\.zip$/i.test(file.name)) return refuse('Choose an XML or ZIP file.');
 
@@ -51,7 +52,11 @@ export async function submissionFiles(file: File): Promise<SubmissionFile[]> {
         if (paths.has(path)) return refuse('The ZIP contains duplicate file paths. Rename the files and try again.');
         paths.add(path);
         const bytes = await entry.getData(new Uint8ArrayWriter());
-        files.push({ file: new File([bytes], name, { type: 'application/xml' }), label: file.name + ' / ' + path });
+        files.push({
+          file: new File([bytes], name, { type: 'application/xml' }),
+          label: file.name + ' / ' + path,
+          error: bytes.length ? undefined : 'This XML file is empty. Add the submission and upload it again.',
+        });
       }
     } finally {
       await reader.close();

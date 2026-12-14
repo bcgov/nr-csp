@@ -11,10 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Guards the structural templates in the REAL {@code messages.properties}
- * (refactor doc §3.5 Step B) — every structural code must resolve, the
- * pass-through templates must substitute the diagnostic detail, and the
- * fixed sentences must survive encoding (em dash) and MessageFormat
- * quoting (apostrophes) intact. Uses the same basename + UTF-8 encoding
+ * (refactor doc §3.5 Step B) — every structural code must resolve, the user-facing guidance must be readable. Uses the same basename + UTF-8 encoding
  * as Spring Boot's autoconfigured MessageSource.
  */
 class StructuralMessageTemplatesTest {
@@ -40,30 +37,12 @@ class StructuralMessageTemplatesTest {
   }
 
   @Test
-  void formatUnrecognized_keeps_dash_and_quoted_angle_bracket() {
-    // 0-arg resolution skips MessageFormat, so the apostrophes stay literal.
-    String resolved = messageSource.getMessage(
-        "FORMAT_UNRECOGNIZED", new Object[0], Locale.getDefault());
-    assertThat(resolved).isEqualTo("could not detect format — expected XML (starts with '<')");
-  }
-
-  @Test
-  void xsd_passes_the_parser_detail_through() {
-    String resolved = messageSource.getMessage(
-        "XSD", new Object[] {"cvc-enumeration-valid: Value 'MAYBE'"}, Locale.getDefault());
-    assertThat(resolved).isEqualTo("cvc-enumeration-valid: Value 'MAYBE'");
-  }
-
-  @Test
-  void envelope_templates_substitute_both_args() {
-    assertThat(messageSource.getMessage("ENVELOPE_MISSING_CONTENT",
-        new Object[] {"ESFSubmission", "submissionContent"}, Locale.getDefault()))
-        .isEqualTo("<ESFSubmission> has no <submissionContent> child");
-    assertThat(messageSource.getMessage("ENVELOPE_UNRECOGNIZED",
-        new Object[] {"{ns1}ESFSubmission", "{ns2}CSPSubmission"}, Locale.getDefault()))
-        .isEqualTo("root element must be {ns1}ESFSubmission or {ns2}CSPSubmission");
-    assertThat(messageSource.getMessage("ENVELOPE_EXTRACTION_FAILED",
-        new Object[] {"CSPSubmission", "boom"}, Locale.getDefault()))
-        .isEqualTo("could not extract CSPSubmission from envelope: boom");
+  void envelopeMessagesExplainTheRequiredStructure() {
+    assertThat(messageSource.getMessage("ENVELOPE_MISSING_CONTENT", new Object[0], Locale.getDefault()))
+        .contains("submissionContent", "ESFSubmission");
+    assertThat(messageSource.getMessage("ENVELOPE_NO_BODY", new Object[0], Locale.getDefault()))
+        .contains("CSPSubmission", "submissionContent");
+    assertThat(messageSource.getMessage("upload.xml.flagValue", new Object[]{"Month Complete", "ZZ"}, Locale.getDefault()))
+        .isEqualTo("Month Complete must be Y or N. You entered “ZZ”.");
   }
 }
