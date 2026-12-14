@@ -1,4 +1,4 @@
-import { primaryRole, type Role } from '@/context/auth/permissions';
+import { ROLES, type Role } from '@/context/auth/permissions';
 
 // The team that supports LEXIS also supports CSP.
 const SUPPORT_EMAIL = 'Heartwood@gov.bc.ca';
@@ -18,7 +18,16 @@ const USER_MANUALS: Record<Role, string> = {
   SUBMITTER: '/manuals/CSP-Industry-User-Manual.pdf',
 };
 
-export const userManualsForRoles = (privileges: readonly Role[] | undefined) => {
-  const role = primaryRole(privileges);
-  return role ? [{ label: 'User manual', href: USER_MANUALS[role] }] : [];
+/** The manual for each role held, highest role first. */
+export const userManualsForRoles = (privileges: readonly Role[] | undefined): string[] =>
+  ROLES.filter((role) => privileges?.includes(role)).map((role) => USER_MANUALS[role]);
+
+/** Starts a download without leaving the page. */
+export const downloadFile = (href: string): void => {
+  const link = document.createElement('a');
+  link.href = href;
+  link.download = '';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
 };

@@ -49,9 +49,9 @@ again; point to an icon to see its name. CSP remembers your choice in this
 browser. Select **CSP Coast Selling Price System** in the header to return to
 **Invoice search**.
 
-Under **Support**, select **User manual** to download the guide for the
-role shown in **My profile**. If you have several roles, CSP shows one
-link for your highest role.
+Under **Support**, select **User manual** to download the guide for your
+role. If you have several roles, it downloads the guide for each one. Your
+browser may ask you to allow more than one download.
 **Report an issue** opens an email to the CSP support team in your email app.
 
 ![The menu with its groups open](images/01-home.png)
