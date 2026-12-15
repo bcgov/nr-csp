@@ -409,6 +409,8 @@ describe('UploadSubmissionPage', () => {
     expect(mockDownload).toHaveBeenCalledTimes(1);
     const [blobArg, nameArg] = mockDownload.mock.calls[0];
     expect(blobArg).toBeInstanceOf(Blob);
+    // Excel needs the byte order mark to read the file as UTF-8.
+    expect([...new Uint8Array(await blobArg.arrayBuffer()).slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     expect(nameArg).toBe('validation-issues.csv');
     expect(mockValidate).not.toHaveBeenCalled();
   });
@@ -1545,6 +1547,43 @@ describe('multiple XML submissions', () => {
     await screen.findByText('3 of 3 submissions saved');
     expect(mockSubmit.mock.calls.map(([file]) => file.name)).toEqual(['a.xml', 'b.xml', 'loose.xml']);
     expect(await mockSubmit.mock.calls[1][0].text()).toBe('folder/b.xml');
+  });
+
+  it('warns before submitting when two files hold the same invoice', async () => {
+    mockParse.mockImplementation(async (file) =>
+      makeParse({
+        submission: makeSubmission({
+          sourceLines: { '1/invoiceNumber': 12 },
+          invoices: makeSubmission().invoices.map((invoice) => ({
+            ...invoice,
+            invoiceNumber: file.name === 'other.xml' ? 'INV-777' : 'INV-001',
+          })),
+        }),
+      }),
+    );
+    mockValidate.mockResolvedValue(makeValidation());
+    mockSubmit.mockResolvedValue(makeSubmit());
+    const { container } = renderPage();
+    choose(container, xml('october'), xml('other'), xml('october (1)'));
+    await screen.findByText('3 of 3 ready to submit');
+
+    const issues = within(screen.getByRole('table', { name: /Validation issues \(1\)/ }));
+    expect(issues.getByRole('rowheader', { name: 'october (1).xml' })).toBeInTheDocument();
+    expect(issues.getByText('Invoice INV-001')).toBeInTheDocument();
+    expect(issues.getByText('line 12')).toBeInTheDocument();
+    expect(
+      issues.getByText('This invoice is also in october.xml. Check that you are not submitting it twice.'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(button('Review 3 files'));
+    expect(screen.getByText('1 invoice appears in more than one file.')).toBeInTheDocument();
+
+    // Removing the second copy clears the warning.
+    fireEvent.click(button('Back'));
+    fireEvent.click(button('Remove october (1).xml'));
+    expect(screen.queryByRole('table', { name: /Validation issues/ })).not.toBeInTheDocument();
+    fireEvent.click(button('Review 2 files'));
+    expect(screen.queryByText(/in more than one file/)).not.toBeInTheDocument();
   });
 
   it('keeps metadata and delayed rechecks with the edited XML, and excludes a different unauthorized client', async () => {

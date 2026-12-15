@@ -347,6 +347,21 @@ const PARSED_UPLOAD = {
   },
 };
 
+// October's file holds its own invoices, so the batch has no invoice in two files.
+const toOctober = (text: string) => text.replace('EX-241', 'EX-240').replace('2026-11', '2026-10');
+const OCTOBER_UPLOAD = {
+  ...PARSED_UPLOAD,
+  submission: {
+    ...PARSED_UPLOAD.submission,
+    invoices: UPLOAD_INVOICES.map((invoice) => ({
+      ...invoice,
+      invoiceNumber: toOctober(invoice.invoiceNumber),
+      invoiceDate: toOctober(invoice.invoiceDate),
+    })),
+    lineItems: UPLOAD_LINES.map((item) => ({ ...item, invoiceNumber: toOctober(item.invoiceNumber) })),
+  },
+};
+
 const UPLOAD_CHECK = {
   valid: true,
   code: 'OK',
@@ -500,10 +515,11 @@ export const resolveManualApi = (
         },
       };
     }
-    return { body: PARSED_UPLOAD };
+    return { body: body?.includes('october.xml') ? OCTOBER_UPLOAD : PARSED_UPLOAD };
   }
   if (method === 'POST' && apiPath === '/submissions/validate/business') {
-    return { body: body?.includes('october.xml') ? { ...UPLOAD_CHECK, errors: [] } : UPLOAD_CHECK };
+    if (!body?.includes('october.xml')) return { body: UPLOAD_CHECK };
+    return { body: { ...UPLOAD_CHECK, acceptedInvoices: UPLOAD_CHECK.acceptedInvoices.map(toOctober), errors: [] } };
   }
   if (method !== 'GET') return undefined;
   if (LOOKUPS[apiPath]) return { body: LOOKUPS[apiPath] };

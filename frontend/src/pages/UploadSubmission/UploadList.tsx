@@ -129,7 +129,11 @@ export function DownloadIssues({ issues }: { issues: UploadIssue[] }) {
       size="sm"
       renderIcon={Download}
       onClick={() =>
-        downloadBlob(new Blob([issuesToCsv(issues)], { type: 'text/csv;charset=utf-8;' }), 'validation-issues.csv')
+        // Excel reads a CSV as UTF-8 only when it starts with a byte order mark.
+        downloadBlob(
+          new Blob(['\uFEFF', issuesToCsv(issues)], { type: 'text/csv;charset=utf-8;' }),
+          'validation-issues.csv',
+        )
       }
     >
       Download issues (.csv)

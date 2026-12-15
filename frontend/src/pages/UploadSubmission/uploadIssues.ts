@@ -105,6 +105,36 @@ export function issuesForUpload(upload: Upload): UploadIssue[] {
   return issues;
 }
 
+/**
+ * The same invoice in more than one file. CSP checks every file before it saves any of them,
+ * so an invoice repeated across files would otherwise pass without a warning.
+ */
+export function duplicateInvoiceIssues(uploads: Upload[]): UploadIssue[] {
+  const firstFile = new Map<string, Upload>();
+  const issues: UploadIssue[] = [];
+  for (const upload of uploads) {
+    for (const invoice of upload.submission?.invoices ?? []) {
+      const number = invoice.invoiceNumber?.trim();
+      if (!number) continue;
+      // A duplicate is the same client, number and type, as for a manual invoice.
+      const key = [upload.fields.submissionClientNumber.trim(), number.toUpperCase(), invoice.invoiceType].join('|');
+      const earlier = firstFile.get(key);
+      if (!earlier) {
+        firstFile.set(key, upload);
+      } else if (earlier.id !== upload.id) {
+        issues.push({
+          file: upload.label,
+          severity: 'Warning',
+          context: 'Invoice ' + number,
+          location: sourceLocation(upload, 'invoiceNumber', invoice.index),
+          detail: 'This invoice is also in ' + earlier.label + '. Check that you are not submitting it twice.',
+        });
+      }
+    }
+  }
+  return issues;
+}
+
 export const ISSUE_HEADERS = ['Submission file', 'Severity', 'Invoice or field', 'XML location', 'Detail'];
 
 // Files and invoice references come from users. Keep leading formulas inert in spreadsheets.
