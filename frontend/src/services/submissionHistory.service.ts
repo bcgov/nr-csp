@@ -133,6 +133,7 @@ export const getSubmissionInvoiceComments = (
  * statuses edited on the Invoice screen are not served from a stale cache here.
  */
 export const SUBMISSION_HISTORY_QUERY_KEY = ['submission-history'] as const;
+export const SUBMISSION_COMMENTS_QUERY_KEY = [...SUBMISSION_HISTORY_QUERY_KEY, 'invoice-comments'] as const;
 
 // Submission history reads invoice data (reviewer comments, invoice status)
 // that is edited on the Invoice screen and by other users, so the global 3h
@@ -166,7 +167,7 @@ export const useSubmissionDetailQuery = (submissionId: string | undefined) =>
 
 export const useSubmissionInvoiceCommentsQuery = (id: number | null) =>
   useQuery({
-    queryKey: [...SUBMISSION_HISTORY_QUERY_KEY, 'invoice-comments', id],
+    queryKey: [...SUBMISSION_COMMENTS_QUERY_KEY, id],
     queryFn: ({ signal }) => getSubmissionInvoiceComments(id as number, signal),
     enabled: id != null,
     ...LIVE_DATA_OPTIONS,

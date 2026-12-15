@@ -3,7 +3,6 @@ import { type FC } from 'react';
 
 import InvoiceStatusTag from '@/components/core/Tags/InvoiceStatusTag';
 import { useSubmissionInvoiceCommentsQuery } from '@/services/submissionHistory.service';
-import { awaitingFreshSubmission } from '@/utils/submissionRefresh';
 
 export type InvoiceCommentsPanelProps = {
   submissionId: number | null;
@@ -15,12 +14,13 @@ const isRejected = (status: string | null): boolean => (status ?? '').toLowerCas
 
 // Mount only while expanded so each reopen waits for its own response.
 const InvoiceCommentsPanel: FC<InvoiceCommentsPanelProps> = ({ submissionId }) => {
-  const comments = useSubmissionInvoiceCommentsQuery(submissionId);
-  const { data, isLoading, isError } = comments;
+  const { data, isFetching, isPaused, isError } = useSubmissionInvoiceCommentsQuery(submissionId);
 
   const testId = `invoice-comments-panel-${submissionId}`;
 
-  if (isLoading || awaitingFreshSubmission(comments)) {
+  // Another row can refresh this panel while it stays mounted. Don't show an old
+  // decision beside a new status or a removed note beside an empty badge.
+  if (isFetching || isPaused) {
     return (
       <div className="invoice-comments-panel invoice-comments-panel--status" data-testid={testId}>
         <Loading withOverlay={false} small description="Loading invoice comments" />
