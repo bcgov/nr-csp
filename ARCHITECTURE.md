@@ -285,8 +285,11 @@ and CSV use these lines and distinguish edits made after upload. The
 user can edit metadata for an individual XML and review all eligible files together.
 An error in any invoice blocks its entire XML. Other XMLs can proceed, including
 those with warnings. Submit checks each XML again and commits one transaction per
-successful XML. A single-file upload opens its numbered receipt. A batch lists the receipt
-links and distinguishes excluded files, refused saves and unconfirmed results.
+successful XML. Its reply carries the warnings of that final check, which can differ from
+the preview once an earlier XML in the batch is saved. A single-file upload opens its
+numbered receipt. A batch lists the receipt links and distinguishes excluded files, refused
+saves and unconfirmed results. The results are kept in the browser's history entry, without
+the files, so opening a receipt and going back shows them again.
 After a lost response, check Submission History before submitting that XML again.
 
 CSP stores the submitted data and staff decisions. It does not archive the source

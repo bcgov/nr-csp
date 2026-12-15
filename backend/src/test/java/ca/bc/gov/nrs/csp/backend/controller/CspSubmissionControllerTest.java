@@ -838,6 +838,31 @@ class CspSubmissionControllerTest {
     }
 
     @Test
+    void submit_valid_returnsTheWarningsOfTheFinalCheck() throws Exception {
+        // A warning can first appear at save, after an earlier file in the same batch was saved.
+        messageSource.addMessage("invoice.boomnumber.duplicate.warning", Locale.getDefault(),
+                "These boom numbers have already been used. {0}");
+        given(validationService.parse(any())).willReturn(
+                new StructuralValidationService.ValidationOutcome(
+                        SubmissionValidationResult.ok(), sampleSubmission()));
+        given(validationService.validateBusiness(any(CSPSubmissionType.class))).willReturn(
+                new SubmissionValidationResult(true, List.of(SubmissionValidationError.warning("invoice #1 (INV-1)",
+                        "invoice.boomnumber.duplicate.warning", new Object[]{"BM-1"})),
+                        SubmissionValidationResult.ok().acceptance()));
+        given(persistenceService.persist(any(), any(), any())).willReturn(persisted(55L));
+
+        mockMvc.perform(multipart("/api/submissions/submit")
+                        .file(file("submission.xml", "<csp:CSPSubmission/>".getBytes())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(true))
+                .andExpect(jsonPath("$.submissionId").value(55))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].type").value("WARNING"))
+                .andExpect(jsonPath("$.errors[0].message").value(
+                        "invoice #1 (INV-1): These boom numbers have already been used. BM-1"));
+    }
+
+    @Test
     void submit_appliesEditedMetadataBeforeValidatingAndPersisting() throws Exception {
         // Parsed tree carries the original values; the form fields carry the user's edits.
         given(validationService.parse(any())).willReturn(

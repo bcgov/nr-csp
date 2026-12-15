@@ -59,11 +59,15 @@ public class SubmissionXmlParser {
       Unmarshaller unmarshaller = jaxbContext.createUnmarshaller();
       unmarshaller.setSchema(schemaValidator.getSchema());
       unmarshaller.setEventHandler(event -> {
-        // A single bad field often raises both a facet error and a type error.
+        // One bad value raises a facet error, a type error and often a binding error at one place.
+        // A second structural error there, such as a missing child after a stray attribute, is separate.
         String path = reader.fieldPath();
-        if (errors.isEmpty() || !Objects.equals(errors.getLast().path(), path)) {
+        String message = Objects.toString(event.getMessage(), "");
+        boolean repeat = !errors.isEmpty() && Objects.equals(errors.getLast().path(), path)
+            && !message.startsWith("cvc-complex-type.");
+        if (!repeat) {
           errors.add(SubmissionValidationError.of(path, "JAXB",
-              new Object[] {event.getMessage(), reader.field(), reader.flagValue()}));
+              new Object[] {message, reader.field(), reader.flagValue()}));
         }
         return true;
       });

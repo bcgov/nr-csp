@@ -103,23 +103,28 @@ export interface SubmissionHistoryListParams {
 
 export const listSubmissionHistory = (
   params: SubmissionHistoryListParams,
+  signal?: AbortSignal,
 ): Promise<PageResponse<SubmissionHistoryRowResponse>> => {
   const cleanParams = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== ''));
   return apiClient
-    .get<PageResponse<SubmissionHistoryRowResponse>>('/submission-history', { params: cleanParams })
+    .get<PageResponse<SubmissionHistoryRowResponse>>('/submission-history', { params: cleanParams, signal })
     .then(({ data }) => data);
 };
 
 /** Keyed on the business submission number, not the internal csp submission id. */
-export const getSubmissionDetail = (submissionId: string | number): Promise<SubmissionDetailResponse> =>
-  apiClient.get<SubmissionDetailResponse>(`/submission-history/${submissionId}`).then(({ data }) => data);
+export const getSubmissionDetail = (
+  submissionId: string | number,
+  signal?: AbortSignal,
+): Promise<SubmissionDetailResponse> =>
+  apiClient.get<SubmissionDetailResponse>(`/submission-history/${submissionId}`, { signal }).then(({ data }) => data);
 
 /** Keyed on the internal csp submission id, so it also serves manual submissions. */
 export const getSubmissionInvoiceComments = (
   cspSubmissionId: string | number,
+  signal?: AbortSignal,
 ): Promise<SubmissionInvoiceCommentResponse[]> =>
   apiClient
-    .get<SubmissionInvoiceCommentResponse[]>(`/submission-history/${cspSubmissionId}/invoices`)
+    .get<SubmissionInvoiceCommentResponse[]>(`/submission-history/${cspSubmissionId}/invoices`, { signal })
     .then(({ data }) => data);
 
 /**
@@ -132,6 +137,8 @@ export const SUBMISSION_HISTORY_QUERY_KEY = ['submission-history'] as const;
 // Submission history reads invoice data (reviewer comments, invoice status)
 // that is edited on the Invoice screen and by other users, so the global 3h
 // aggressive cache is overridden to always refetch on mount and window focus.
+// Each query hands its signal to the request. Leaving a screen then cancels a request still in
+// flight, so the next visit starts its own instead of taking an answer asked for earlier.
 const LIVE_DATA_OPTIONS = {
   staleTime: 0,
   refetchOnMount: true,
@@ -141,7 +148,7 @@ const LIVE_DATA_OPTIONS = {
 export const useSubmissionHistoryListQuery = (params: SubmissionHistoryListParams) =>
   useQuery({
     queryKey: [...SUBMISSION_HISTORY_QUERY_KEY, params],
-    queryFn: () => listSubmissionHistory(params),
+    queryFn: ({ signal }) => listSubmissionHistory(params, signal),
     // Keep the previous page's rows and totals on screen while the next page's
     // request is in flight, so the pagination bar never flickers to
     // "0 – 0 of 0" on the first visit to a page (CSP-630).
@@ -152,7 +159,7 @@ export const useSubmissionHistoryListQuery = (params: SubmissionHistoryListParam
 export const useSubmissionDetailQuery = (submissionId: string | undefined) =>
   useQuery({
     queryKey: [...SUBMISSION_HISTORY_QUERY_KEY, 'detail', submissionId],
-    queryFn: () => getSubmissionDetail(submissionId as string),
+    queryFn: ({ signal }) => getSubmissionDetail(submissionId as string, signal),
     enabled: !!submissionId,
     ...LIVE_DATA_OPTIONS,
   });
@@ -160,7 +167,7 @@ export const useSubmissionDetailQuery = (submissionId: string | undefined) =>
 export const useSubmissionInvoiceCommentsQuery = (id: number | null) =>
   useQuery({
     queryKey: [...SUBMISSION_HISTORY_QUERY_KEY, 'invoice-comments', id],
-    queryFn: () => getSubmissionInvoiceComments(id as number),
+    queryFn: ({ signal }) => getSubmissionInvoiceComments(id as number, signal),
     enabled: id != null,
     ...LIVE_DATA_OPTIONS,
   });

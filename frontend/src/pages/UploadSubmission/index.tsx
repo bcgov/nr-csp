@@ -10,7 +10,7 @@ import {
   TextInput,
 } from '@carbon/react';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 
 import DataPreviewTable, { type DataPreviewColumn, type RowIssues } from '@/components/core/DataPreviewTable';
 import FileDropZone from '@/components/core/FileDropZone';
@@ -22,6 +22,7 @@ import { formatCurrency, formatNumber } from '@/utils/format';
 
 import InvoiceDetailPanel from './InvoiceDetailPanel';
 import { InvoiceIssueBadge } from './InvoiceIssues';
+import { summarizeResults, type UploadResultsSummary } from './resultsSummary';
 import { collectInvoiceIssues, countErrors, countWarnings, invoiceSeverity } from './submissionErrors';
 import { submissionFiles } from './submissionFiles';
 import {
@@ -69,6 +70,7 @@ function Recheck({ upload, update }: { upload: Upload; update: UpdateUpload }) {
 
 export function UploadSubmissionPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
   const clients = user?.privileges.includes('SUBMITTER') ? user.forestClientNumbers : undefined;
   const [uploads, setUploads] = useState<Upload[]>([]);
@@ -85,8 +87,16 @@ export function UploadSubmissionPage() {
   const [checking, setChecking] = useState(false);
   const [pageNavigationTarget, setPageNavigationTarget] = useState<string | null>(null);
   const nextId = useRef(0);
+  // The files sent by the last Submit. An earlier failed attempt still in the list is not one of them.
+  const [attempted, setAttempted] = useState<ReadonlySet<number>>(new Set());
   const saving = step === 'saving';
-  const results = step === 'results';
+  // The results stay with this history entry, so opening a receipt and coming back shows them again.
+  // Starting a new upload dismisses them for the rest of this visit.
+  const kept = (location.state as { uploadResults?: UploadResultsSummary } | null)?.uploadResults;
+  const [keptDismissed, setKeptDismissed] = useState(false);
+  const showKept = !keptDismissed && !uploads.length && !checking;
+  const summary = step === 'results' ? summarizeResults(uploads, attempted) : showKept ? kept : undefined;
+  const results = !!summary;
   const busy = checking || saving;
   const batch = uploads.length > 1;
   const ready = uploads.filter(isReady);
@@ -122,6 +132,8 @@ export function UploadSubmissionPage() {
     setUploads([]);
     setSelectedId(undefined);
     setStep('edit');
+    setKeptDismissed(true);
+    void navigate(location.pathname, { replace: true, state: null });
   };
 
   const addFiles = async (files: File[]) => {
@@ -159,6 +171,7 @@ export function UploadSubmissionPage() {
 
   const submit = async () => {
     if (busy || !ready.length || rechecking.length || step !== 'review') return;
+    setAttempted(new Set(ready.map((upload) => upload.id)));
     setStep('saving');
     for (const upload of ready) {
       if (!mounted.current) return;
@@ -194,9 +207,18 @@ export function UploadSubmissionPage() {
     heading.current?.scrollIntoView?.({ block: 'start' });
   }, [step]);
 
+  const resultsKept = useRef(false);
+  useEffect(() => {
+    if (step !== 'results') resultsKept.current = false;
+    else if (!resultsKept.current && summary) {
+      resultsKept.current = true;
+      void navigate(location.pathname, { replace: true, state: { uploadResults: summary } });
+    }
+  }, [step, summary, navigate, location.pathname]);
+
   const reviewDisabled = busy || !ready.length || !!rechecking.length;
   const count = ready.length + (ready.length === 1 ? ' file' : ' files');
-  const editing = step === 'edit';
+  const editing = step === 'edit' && !results;
   return (
     <div className="upload-submission-page">
       <Grid fullWidth>
@@ -346,7 +368,7 @@ export function UploadSubmissionPage() {
             </>
           )}
           {saving && <InlineLoading description={'Submitting files… ' + saved.length + ' saved'} />}
-          {results && <UploadResults uploads={uploads} reset={clear} />}
+          {summary && <UploadResults results={summary} reset={clear} />}
         </Column>
         {rechecking.map((upload) => (
           <Recheck key={upload.id} upload={upload} update={update} />

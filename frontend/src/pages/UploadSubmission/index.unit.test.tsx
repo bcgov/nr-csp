@@ -1654,6 +1654,96 @@ describe('multiple XML submissions', () => {
     expect(mockSubmit).toHaveBeenCalledTimes(4);
   });
 
+  it('keeps the batch results while a receipt is open, until a new upload starts', async () => {
+    mockParse.mockResolvedValue(makeParse());
+    mockValidate.mockResolvedValue(makeValidation());
+    mockSubmit
+      .mockResolvedValueOnce(makeSubmit({ submissionNumber: 9101 }))
+      .mockRejectedValueOnce({ response: { status: 503, data: { errors: [] } } });
+    const { container, router } = renderPage();
+    choose(container, xml('first'), xml('unknown'));
+    await screen.findByText('2 of 2 ready to submit');
+    fireEvent.click(button('Review 2 files'));
+    fireEvent.click(button('Submit 2 files'));
+    await screen.findByText('1 of 2 submissions saved');
+
+    fireEvent.click(screen.getByRole('link', { name: 'Submission 9101' }));
+    expect(await screen.findByText('Receipt page')).toBeInTheDocument();
+    expect(discardDialog()).toBeNull();
+    await act(() => router.navigate(-1));
+
+    // The files are gone, but which XML got which receipt and which still needs checking are not.
+    expect(await screen.findByText('1 of 2 submissions saved')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Submission 9101' })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Unconfirmed' })).toHaveTextContent('unknown.xml');
+
+    fireEvent.click(button('Start new upload'));
+    expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
+    await act(() => router.navigate('/submission-history'));
+    await act(() => router.navigate(-1));
+    expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
+    expect(screen.queryByText(/submissions? saved/)).not.toBeInTheDocument();
+  });
+
+  it('counts only the files it sent, and keeps an earlier unconfirmed file as a warning', async () => {
+    mockParse.mockResolvedValue(makeParse());
+    mockValidate.mockResolvedValue(makeValidation());
+    mockSubmit
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce(makeSubmit({ submissionNumber: 9102 }));
+    const { container } = renderPage();
+    choose(container, xml('first'));
+    await screen.findByText('first.xml passed validation.');
+    reviewAndSubmit();
+    await screen.findByText('We could not confirm your submission.');
+
+    choose(container, xml('next'));
+    await screen.findByText('1 of 2 ready to submit');
+    fireEvent.click(button('Review 1 file'));
+    fireEvent.click(button('Submit 1 file'));
+
+    await screen.findByText('1 of 1 submission saved');
+    expect(screen.getByRole('link', { name: 'Submission 9102' })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Unconfirmed' })).toHaveTextContent('first.xml');
+    expect(screen.queryByRole('table', { name: 'Not saved' })).toBeNull();
+    expect(mockSubmit).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports the warnings of the final check for a saved file', async () => {
+    mockParse.mockResolvedValue(makeParse());
+    mockValidate.mockResolvedValue(makeValidation());
+    // The second file's boom numbers were saved a moment earlier by the first.
+    mockSubmit.mockImplementation(async (file) =>
+      makeSubmit({
+        submissionNumber: file.name === 'first.xml' ? 9201 : 9202,
+        errors:
+          file.name === 'first.xml'
+            ? []
+            : [
+                msg(
+                  'invoice.boomnumber.duplicate.warning',
+                  'invoice #1 (INV-001): These boom numbers have already been used. BM-1',
+                  'WARNING',
+                ),
+              ],
+      }),
+    );
+    const { container } = renderPage();
+    choose(container, xml('first'), xml('second'));
+    await screen.findByText('2 of 2 ready to submit');
+    fireEvent.click(button('Review 2 files'));
+    fireEvent.click(button('Submit 2 files'));
+    await screen.findByText('2 of 2 submissions saved');
+
+    const saved = within(screen.getByRole('table', { name: 'Saved' }));
+    expect(saved.getByRole('row', { name: /second\.xml/ })).toHaveTextContent('Submission 9202 · 1 warning');
+    expect(saved.getByRole('row', { name: /first\.xml/ })).not.toHaveTextContent('warning');
+    fireEvent.click(button('Download issues (.csv)'));
+    const csv = await mockDownload.mock.calls[0][0].text();
+    expect(csv).toContain('"second.xml","Warning","Invoice INV-001"');
+    expect(csv).toContain('These boom numbers have already been used. BM-1');
+  });
+
   it('adds more files, replaces a corrected source and removes unwanted files before review', async () => {
     mockParse.mockResolvedValue(makeParse());
     mockValidate.mockResolvedValue(makeValidation());

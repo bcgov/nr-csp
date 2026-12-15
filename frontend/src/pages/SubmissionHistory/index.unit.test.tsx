@@ -257,6 +257,32 @@ describe('SubmissionHistoryPage', () => {
       },
     );
 
+    it('starts its own request when History reopens while an earlier one is still pending', async () => {
+      await useRealListQuery();
+      const signals: AbortSignal[] = [];
+      let finishSecond = () => {};
+      vi.mocked(apiClient.get).mockImplementation((_url, config) => {
+        signals.push(config!.signal as AbortSignal);
+        return new Promise((resolve) => {
+          if (signals.length === 2) {
+            finishSecond = () => resolve({ data: { content: [sampleRow], totalElements: 1 } });
+          }
+        });
+      });
+      const router = renderPage();
+      await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(1));
+
+      await act(() => router.navigate('/submission-history/9001'));
+      expect(signals[0].aborted).toBe(true);
+      await act(() => router.navigate('/submission-history'));
+
+      await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(2));
+      expect(signals[1].aborted).toBe(false);
+      expect(showsLoading()).toBe(true);
+      act(() => finishSecond());
+      expect(await screen.findByText('CANFOR CORPORATION (00001234)')).toBeInTheDocument();
+    });
+
     it('keeps the list on screen while a window-focus refresh runs', async () => {
       await useRealListQuery();
       let finishRefresh = () => {};

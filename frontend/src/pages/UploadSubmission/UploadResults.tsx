@@ -4,33 +4,16 @@ import { Link } from 'react-router';
 
 import { ROUTES } from '@/routes/routePaths';
 
-import { issuesForUpload } from './uploadIssues';
 import { DownloadIssues, IssueDetail } from './UploadList';
 
-import type { Upload } from './submissionUpload';
+import type { Outcome, UploadResult, UploadResultsSummary } from './resultsSummary';
 
-type Outcome = 'Saved' | 'Not saved' | 'Unconfirmed' | 'Excluded';
-
-function outcome(upload: Upload): Outcome {
-  switch (upload.status) {
-    case 'saved':
-      return 'Saved';
-    case 'submit-unconfirmed':
-      return 'Unconfirmed';
-    case 'submit-rejected':
-    case 'submit-refused':
-      return 'Not saved';
-    default:
-      return 'Excluded';
-  }
-}
-
-export function UploadResults({ uploads, reset }: { uploads: Upload[]; reset: () => void }) {
-  const groups: Record<Outcome, Upload[]> = { Unconfirmed: [], 'Not saved': [], Excluded: [], Saved: [] };
-  for (const file of uploads) groups[outcome(file)].push(file);
-  const attempted = uploads.length - groups.Excluded.length;
-  const issues = uploads.flatMap(issuesForUpload);
-  const allSaved = groups.Saved.length === attempted;
+export function UploadResults({ results, reset }: { results: UploadResultsSummary; reset: () => void }) {
+  const { attempted, files } = results;
+  const groups: Record<Outcome, UploadResult[]> = { Unconfirmed: [], 'Not saved': [], Excluded: [], Saved: [] };
+  for (const file of files) groups[file.outcome].push(file);
+  const issues = files.flatMap((file) => file.issues);
+  const allSaved = groups.Saved.length === attempted && !groups.Unconfirmed.length;
   return (
     <>
       <div className="submission-outcome">
@@ -69,12 +52,12 @@ export function UploadResults({ uploads, reset }: { uploads: Upload[]; reset: ()
           {!!issues.length && <DownloadIssues issues={issues} />}
         </div>
       </div>
-      {Object.entries(groups).map(([title, files]) =>
-        files.length ? (
+      {Object.entries(groups).map(([title, group]) =>
+        group.length ? (
           <section key={title} className="submission-table">
             <div className="submission-table__heading">
               <h3>
-                {title} ({files.length})
+                {title} ({group.length})
               </h3>
             </div>
             <div className="submission-table__scroll">
@@ -86,24 +69,33 @@ export function UploadResults({ uploads, reset }: { uploads: Upload[]; reset: ()
                   </tr>
                 </thead>
                 <tbody>
-                  {files.map((file) => (
-                    <tr key={file.id}>
+                  {group.map((file) => (
+                    <tr key={file.label}>
                       <th scope="row">{file.label}</th>
                       <td>
                         {title === 'Saved' ? (
-                          <Link
-                            to={
-                              file.submissionNumber == null
-                                ? ROUTES.SUBMISSION_HISTORY
-                                : ROUTES.SUBMISSION_HISTORY + '/' + file.submissionNumber
-                            }
-                          >
-                            {file.submissionNumber == null
-                              ? 'Open Submission History'
-                              : 'Submission ' + file.submissionNumber}
-                          </Link>
+                          <>
+                            <Link
+                              to={
+                                file.submissionNumber == null
+                                  ? ROUTES.SUBMISSION_HISTORY
+                                  : ROUTES.SUBMISSION_HISTORY + '/' + file.submissionNumber
+                              }
+                            >
+                              {file.submissionNumber == null
+                                ? 'Open Submission History'
+                                : 'Submission ' + file.submissionNumber}
+                            </Link>
+                            {/* The final check's warnings are in the issues download. */}
+                            {!!file.issues.length && (
+                              <span className="submission-status is-warning">
+                                {' '}
+                                · {file.issues.length} {file.issues.length === 1 ? 'warning' : 'warnings'}
+                              </span>
+                            )}
+                          </>
                         ) : (
-                          issuesForUpload(file).map((issue, i) => (
+                          file.issues.map((issue, i) => (
                             <p key={i}>
                               {[issue.context, issue.location].filter(Boolean).join(' · ')} ·{' '}
                               <IssueDetail detail={issue.detail} />

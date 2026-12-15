@@ -157,8 +157,9 @@ function refusalReason(error: unknown): string {
 export async function saveUpload({ file, fields }: Upload): Promise<Partial<Upload>> {
   try {
     const result = await submitSubmission(file, { ...businessEdits(fields), email: fields.email });
+    // The final check can add a warning, for example after an earlier file in the batch was saved.
     return result.valid
-      ? { status: 'saved', submissionNumber: result.submissionNumber }
+      ? { ...verdict(result, 'saved'), submissionNumber: result.submissionNumber }
       : verdict(result, 'submit-rejected');
   } catch (error) {
     const status = httpStatus(error);

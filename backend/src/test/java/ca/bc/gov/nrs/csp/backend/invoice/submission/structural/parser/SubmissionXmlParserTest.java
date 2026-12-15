@@ -99,6 +99,24 @@ class SubmissionXmlParserTest {
   }
 
   @Test
+  void reports_each_structural_error_at_one_place_but_a_bad_value_once() throws Exception {
+    // An empty invoice with a stray attribute has two separate problems on the same line.
+    List<SubmissionValidationError> emptyInvoice =
+        parser.parse(inline(SUBMISSION.formatted("<csp:CSPInvoice foo=\"1\"/>"))).errors();
+    assertThat(emptyInvoice).extracting(error -> ((String) error.args()[0]).split(":")[0])
+        .containsExactly("cvc-complex-type.3.2.2", "cvc-complex-type.2.4.b");
+    assertThat(emptyInvoice).extracting(SubmissionValidationError::path).containsOnly("line 8, col 28");
+
+    // The validator raises a binding, a datatype and a type error for one bad value.
+    assertThat(parser.parse(inline(SUBMISSION.formatted(INVOICE.formatted("abc", "")))).errors())
+        .extracting(error -> error.args()[1]).containsExactly("numberOfPieces");
+
+    // The schema and JAXB both report an element that does not belong.
+    assertThat(parser.parse(inline(SUBMISSION.formatted(INVOICE.formatted("5", "<csp:bogus>1</csp:bogus>")))).errors())
+        .extracting(error -> error.args()[1]).containsExactly("bogus");
+  }
+
+  @Test
   void parseOutcome_ok_truth_table() {
     assertThat(new SubmissionXmlParser.ParseOutcome(null, List.of()).ok()).isFalse();
     assertThat(new SubmissionXmlParser.ParseOutcome(new Object(), List.of()).ok()).isTrue();
@@ -166,6 +184,44 @@ class SubmissionXmlParserTest {
     assertThat(out.errors()).isEmpty();
     assertThat(out.submission()).isEqualTo("body");
     assertThat(out.ok()).isTrue();
+  }
+
+  private static final String SUBMISSION = """
+      <csp:CSPSubmission xmlns:csp="http://www.for.gov.bc.ca/schema/csp">
+        <csp:monthComplete>N</csp:monthComplete>
+        <csp:CSPSubmitter>
+          <csp:sellerSubmission>Y</csp:sellerSubmission>
+          <csp:submissionClientNumber>00000001</csp:submissionClientNumber>
+          <csp:submissionClientLocnCode>00</csp:submissionClientLocnCode>
+        </csp:CSPSubmitter>
+        %s
+      </csp:CSPSubmission>
+      """;
+
+  private static final String INVOICE = """
+      <csp:CSPInvoice>
+          <csp:invoiceDate>2024-01-15</csp:invoiceDate>
+          <csp:invoiceNumber>INV-1</csp:invoiceNumber>
+          <csp:invoiceType>SAL</csp:invoiceType>
+          <csp:CSPInvoiceDetails>
+            <csp:maturity>O</csp:maturity>
+            <csp:locationFOB>FOB</csp:locationFOB>
+            <csp:totalAmount>100.00</csp:totalAmount>
+            <csp:totalVolume>10.000</csp:totalVolume>
+          </csp:CSPInvoiceDetails>
+          <csp:CSPLineItem>
+            <csp:secondarySortCode>S1</csp:secondarySortCode>
+            <csp:numberOfPieces>%s</csp:numberOfPieces>
+            <csp:species>XX</csp:species>
+            <csp:grade>X</csp:grade>
+            <csp:volume>10.000</csp:volume>
+            <csp:price>25.00</csp:price>%s
+          </csp:CSPLineItem>
+        </csp:CSPInvoice>""";
+
+  private static SubmissionReader inline(String xml) throws Exception {
+    return new SubmissionEnvelopeStripper(new SubmissionValidationProperties())
+        .openBody(xml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
   }
 
   private static SubmissionReader read(String fixture) throws Exception {

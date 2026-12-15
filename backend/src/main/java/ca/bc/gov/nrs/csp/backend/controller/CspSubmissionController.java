@@ -263,9 +263,11 @@ public class CspSubmissionController implements CspSubmissionApi {
 
         CspSubmissionPersistenceService.PersistedSubmission saved =
                 persistenceService.persist(submission, submitterEmail, submitterPhone);
+        // A warning can first appear here, for example after an earlier file in the same batch was saved.
+        List<ValidationMessageResponse> warnings = result.errors().stream().map(this::toMessageResponse).toList();
         return ResponseEntity.ok(new SubmissionSubmitResponse(
                 true, "OK", "Submission saved.", saved.cspSubmissionId(), saved.submissionNumber(),
-                result.acceptance().accepted(), List.of(), List.of()));
+                result.acceptance().accepted(), List.of(), warnings));
     }
 
     /**

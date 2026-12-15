@@ -133,7 +133,10 @@ on the upload page to see why.
    invoices and review any warnings. Select **Back** to make changes.
 6. Select **Submit** to save the listed XMLs. Under **Submission results**,
    open each receipt in **Saved**. Each saved XML gets its own number.
-   A failure in one file does not undo other saves.
+   A failure in one file does not undo other saves. From a receipt, use
+   your browser's Back button to return to the results. A saved file
+   shows the number of warnings from CSP's final check. **Download issues
+   (.csv)** lists them.
 7. Read the reasons for **Not saved** and **Excluded** files. Check
    **Submission History** for **Unconfirmed** files before trying again.
    Select **Start new upload** and include only XMLs you still need to save.

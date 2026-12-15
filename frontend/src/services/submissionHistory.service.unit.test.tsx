@@ -73,7 +73,7 @@ describe('getSubmissionDetail', () => {
 
     const data = await getSubmissionDetail(42);
 
-    expect(apiClient.get).toHaveBeenCalledWith('/submission-history/42');
+    expect(apiClient.get).toHaveBeenCalledWith('/submission-history/42', { signal: undefined });
     expect(data).toEqual(detail);
   });
 });
@@ -85,7 +85,7 @@ describe('getSubmissionInvoiceComments', () => {
 
     const data = await getSubmissionInvoiceComments(42);
 
-    expect(apiClient.get).toHaveBeenCalledWith('/submission-history/42/invoices');
+    expect(apiClient.get).toHaveBeenCalledWith('/submission-history/42/invoices', { signal: undefined });
     expect(data).toEqual(comments);
   });
 });
@@ -154,7 +154,8 @@ describe('useSubmissionDetailQuery', () => {
     const { result } = renderHook(() => useSubmissionDetailQuery('7'), { wrapper: createWrapper() });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(apiClient.get).toHaveBeenCalledWith('/submission-history/7');
+    // The query's signal goes with the request, so leaving the screen cancels it.
+    expect(apiClient.get).toHaveBeenCalledWith('/submission-history/7', { signal: expect.any(AbortSignal) });
     expect(result.current.data).toEqual(detail);
   });
 });
@@ -174,7 +175,7 @@ describe('useSubmissionInvoiceCommentsQuery', () => {
     const { result } = renderHook(() => useSubmissionInvoiceCommentsQuery(7), { wrapper: createWrapper() });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(apiClient.get).toHaveBeenCalledWith('/submission-history/7/invoices');
+    expect(apiClient.get).toHaveBeenCalledWith('/submission-history/7/invoices', { signal: expect.any(AbortSignal) });
     expect(result.current.data).toEqual(comments);
   });
 });
