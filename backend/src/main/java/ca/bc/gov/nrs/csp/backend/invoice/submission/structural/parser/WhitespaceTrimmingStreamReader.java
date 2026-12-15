@@ -24,7 +24,7 @@ import javax.xml.stream.util.StreamReaderDelegate;
  * event and internal whitespace never sits on a chunk boundary — see
  * {@link SubmissionXmlParser}, which configures it.
  */
-final class WhitespaceTrimmingStreamReader extends StreamReaderDelegate {
+class WhitespaceTrimmingStreamReader extends StreamReaderDelegate {
 
   /** Trimmed text of the current character event; null for any other event. */
   private String trimmed;

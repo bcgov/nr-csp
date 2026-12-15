@@ -8,7 +8,7 @@ import { useLayout } from '@/context/layout/useLayout';
 import { visibleNavItems } from '@/routes/access';
 import { NAVIGATION_ITEMS } from '@/routes/navigation';
 import { isModifiedClick } from '@/utils/link';
-import { REPORT_ISSUE_HREF, userManualsForRoles } from '@/utils/support';
+import { downloadFile, REPORT_ISSUE_HREF, userManualsForRoles } from '@/utils/support';
 
 import { SideNavigationGroup } from './SideNavigationGroup';
 import { SideNavigationTooltip } from './SideNavigationTooltip';
@@ -26,7 +26,8 @@ export function LayoutSideNav() {
   const isCollapsed = !isSideNavExpanded;
   const isCurrent = (path: string) => Boolean(matchPath({ path, end: false }, pathname));
   const navItems = visibleNavItems(NAVIGATION_ITEMS, user);
-  const userManuals = userManualsForRoles(user?.privileges);
+  // One link downloads the manual for the highest role. Its click also starts any others.
+  const [userManual, ...otherUserManuals] = userManualsForRoles(user?.privileges);
 
   // A group opens for the current page, on a deep link or a link from another page, and stays open.
   const currentGroup = navItems.find((item) => item.children?.some((child) => isCurrent(child.path)));
@@ -140,24 +141,25 @@ export function LayoutSideNav() {
           <p id="side-navigation-support-heading" className="csp-side-nav__utility-heading" aria-hidden="true">
             Support
           </p>
-          {userManuals.map((userManual) => (
-            <SideNavigationTooltip key={userManual.href} enabled={isCollapsed} label={userManual.label}>
+          {userManual && (
+            <SideNavigationTooltip enabled={isCollapsed} label="User manual">
               {(descriptionId) => (
                 <a
-                  href={userManual.href}
+                  href={userManual}
                   download
+                  onClick={() => otherUserManuals.forEach(downloadFile)}
                   className="cds--side-nav__link csp-side-nav__link"
-                  aria-label={isCollapsed ? userManual.label : undefined}
+                  aria-label={isCollapsed ? 'User manual' : undefined}
                   aria-describedby={descriptionId}
                 >
                   <span className="cds--side-nav__icon csp-side-nav__icon" aria-hidden="true">
                     <DocumentPdf size={20} />
                   </span>
-                  <span className="cds--side-nav__link-text csp-side-nav__link-text">{userManual.label}</span>
+                  <span className="cds--side-nav__link-text csp-side-nav__link-text">User manual</span>
                 </a>
               )}
             </SideNavigationTooltip>
-          ))}
+          )}
           <SideNavigationTooltip enabled={isCollapsed} label="Report an issue">
             {(descriptionId) => (
               <a

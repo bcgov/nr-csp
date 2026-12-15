@@ -6,11 +6,10 @@ import ca.bc.gov.nrs.csp.backend.invoice.submission.structural.parser.Submission
 import ca.bc.gov.nrs.csp.backend.invoice.submission.structural.parser.SubmissionEnvelopeStripper;
 import ca.bc.gov.nrs.csp.backend.invoice.submission.structural.parser.SubmissionXmlParser;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Structural validation: format detection → ESF envelope stripping →
@@ -24,7 +23,6 @@ import java.util.List;
  */
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class StructuralValidationService {
 
   private final SubmissionEnvelopeStripper envelopeStripper;
@@ -40,46 +38,35 @@ public class StructuralValidationService {
    * {@code submission} may be null.
    */
   public ValidationOutcome validateAndParse(byte[] bytes) {
-    List<SubmissionValidationError> errors = new ArrayList<>();
-
-    SubmissionXmlParser.ParseOutcome outcome = switch (detectFormat(bytes)) {
-      case XML -> parseXml(bytes, errors);
-      case UNKNOWN -> {
-        errors.add(SubmissionValidationError.of("FORMAT_UNRECOGNIZED", new Object[0]));
-        yield new SubmissionXmlParser.ParseOutcome(null, List.of());
-      }
-    };
-    errors.addAll(outcome.errors());
-
-    SubmissionValidationResult result = errors.isEmpty()
-        ? SubmissionValidationResult.ok()
-        : SubmissionValidationResult.failed(errors);
-    return new ValidationOutcome(result, outcome.submission());
-  }
-
-  /**
-   * XML path: strip the ESF envelope if present, then JAXB-parse.
-   * Envelope failures short-circuit with their dedicated error code.
-   */
-  private SubmissionXmlParser.ParseOutcome parseXml(
-      byte[] bytes, List<SubmissionValidationError> errors) {
-    byte[] bodyBytes;
-    try {
-      bodyBytes = envelopeStripper.toBareSubmission(bytes);
-    } catch (SubmissionEnvelopeException e) {
-      log.debug("Envelope handling failed [{}]: {}", e.getCode(), e.getMessage());
-      errors.add(SubmissionValidationError.of(e.getCode(), e.getArgs()));
-      return new SubmissionXmlParser.ParseOutcome(null, List.of());
+    if (detectFormat(bytes) != Format.XML) {
+      return failed(SubmissionValidationError.of("FORMAT_UNRECOGNIZED", new Object[0]));
     }
-    return parser.parse(bodyBytes);
+    try {
+      var reader = envelopeStripper.openBody(bytes);
+      var parsed = parser.parse(reader);
+      var result = parsed.errors().isEmpty()
+          ? SubmissionValidationResult.ok()
+          : SubmissionValidationResult.failed(parsed.errors());
+      return new ValidationOutcome(result, parsed.submission(), reader.sourceLines());
+    } catch (SubmissionEnvelopeException ex) {
+      return failed(SubmissionValidationError.of(ex.getPath(), ex.getCode(), new Object[0]));
+    }
+  }
+
+  private static ValidationOutcome failed(SubmissionValidationError error) {
+    return new ValidationOutcome(SubmissionValidationResult.failed(List.of(error)), null);
   }
 
   /**
-   * Cheap leading-byte sniff. Skips whitespace + UTF-8 BOM; anything
-   * that isn't an opening '<' falls through to {@link Format#UNKNOWN}.
+   * Let the XML reader decode UTF-16 from its byte order mark. Keep the original
+   * bytes intact for envelope detection, metadata and schema validation.
    */
   static Format detectFormat(byte[] bytes) {
     if (bytes == null) return Format.UNKNOWN;
+    if (bytes.length >= 2 && ((bytes[0] == (byte) 0xFE && bytes[1] == (byte) 0xFF)
+        || (bytes[0] == (byte) 0xFF && bytes[1] == (byte) 0xFE))) {
+      return Format.XML;
+    }
     int i = 0;
     // Skip UTF-8 BOM.
     if (bytes.length >= 3
@@ -103,5 +90,9 @@ public class StructuralValidationService {
   /** Submission upload format. */
   enum Format { XML, UNKNOWN }
 
-  public record ValidationOutcome(SubmissionValidationResult result, Object submission) {}
+  public record ValidationOutcome(SubmissionValidationResult result, Object submission, Map<String, Integer> sourceLines) {
+    public ValidationOutcome(SubmissionValidationResult result, Object submission) {
+      this(result, submission, Map.of());
+    }
+  }
 }

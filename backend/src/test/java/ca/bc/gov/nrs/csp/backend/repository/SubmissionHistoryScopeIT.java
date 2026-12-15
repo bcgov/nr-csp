@@ -6,11 +6,14 @@ import ca.bc.gov.nrs.csp.backend.controller.dto.submissionhistory.SubmissionInvo
 import ca.bc.gov.nrs.csp.backend.controller.dto.submissionhistory.SubmissionInvoiceResponse;
 import ca.bc.gov.nrs.csp.backend.controller.dto.submissionhistory.SubmissionLineItemResponse;
 import ca.bc.gov.nrs.csp.backend.security.ClientScope;
+import ca.bc.gov.nrs.csp.backend.service.model.SearchCriteria;
 import ca.bc.gov.nrs.csp.backend.testsupport.OracleTestContainer;
 import ca.bc.gov.nrs.csp.backend.testsupport.RequiresOracle;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -62,6 +65,17 @@ class SubmissionHistoryScopeIT {
         insertInvoice(SIBLING, "IT-SIBLING", OLD_CLIENT, "sibling reviewer note");
     }
 
+    @ParameterizedTest
+    @CsvSource({"00002002, 01, 1", "00003003, 00, 1", "00002002, 00, 0", "00003003, 01, 0"})
+    void invoiceSearchKeepsClientAndLocationTogether(String client, String location, int matches) {
+        execute("UPDATE THE.coastal_log_sale SET seller_client_locn_code = '01' WHERE coastal_log_sale_id = 7711");
+        SearchCriteria criteria = new SearchCriteria(null, null, null, null, client, location,
+                null, "IT-MOVED", null, null, null, null);
+        var results = new SearchRepository(jdbc).search(criteria, PageRequest.of(0, 10));
+        assertThat(results.getContent()).hasSize(matches);
+        assertThat(results.getTotalElements()).isEqualTo(matches);
+    }
+
     @Test
     void newClient_seesTheInvoiceItSold_butNotTheSiblingItIsNoPartyTo() {
         ClientScope scope = ClientScope.of(List.of(NEW_CLIENT));
@@ -82,20 +96,79 @@ class SubmissionHistoryScopeIT {
 
     @Test
     void oldClient_stillSeesTheSiblingItSold_butNotTheMovedInvoice() {
+        execute("UPDATE THE.coastal_log_sale SET log_sale_entry_status_code = 'REJ' WHERE coastal_log_sale_id = 7712");
         ClientScope scope = ClientScope.of(List.of(OLD_CLIENT));
 
         assertThat(listedRow(scope)).hasValueSatisfying(row -> {
             assertThat(row.invoiceCount()).isEqualTo(1);
-            assertThat(row.commentedInvoiceCount()).isEqualTo(1);
+            assertThat(row.commentedInvoiceCount()).isZero();
             assertThat(row.submittedBy()).isNull();
         });
         SubmissionDetailResponse detail = repo.findDetail(SUBMISSION_NUMBER, scope).orElseThrow();
         assertSubmitterHidden(detail);
         assertThat(detail.invoices()).extracting(SubmissionInvoiceResponse::coastalLogSaleId).containsExactly(SIBLING);
         assertThat(detail.lineItems()).extracting(SubmissionLineItemResponse::coastalLogSaleId).containsExactly(SIBLING);
-        assertThat(detail.adminComment()).isEqualTo("sibling reviewer note");
+        assertThat(detail.adminComment()).isNull();
+        assertThat(detail.invoices().getFirst().staffComment()).isNull();
         assertThat(repo.findInvoiceComments(CSP_SUBMISSION_ID, scope))
                 .extracting(SubmissionInvoiceCommentResponse::invoiceNumber).containsExactly("IT-SIBLING");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "INB, DFT, false", "INB, PRO, false", "COM, APP, false", "COM, UNA, false",
+            "INB, REJ, true", "COM, REJ, true", "REJ, REJ, true",
+            "INB, CAN, false", "COM, CAN, false", "REJ, CAN, false"
+    })
+    void onlySubmittingClientSeesEsfReasons(String parent, String status, boolean shared) {
+        jdbc.update("UPDATE THE.csp_submission SET csp_submission_status_code = :parent WHERE csp_submission_id = 7701",
+                new MapSqlParameterSource("parent", parent));
+        jdbc.update("UPDATE THE.coastal_log_sale SET log_sale_entry_status_code = :status, "
+                + "reviewer_notes = 'review note' WHERE coastal_log_sale_id = 7711",
+                new MapSqlParameterSource("status", status));
+
+        assertCommentVisibility(ClientScope.of(List.of(NEW_CLIENT)), shared ? "review note" : null);
+        assertCommentVisibility(ClientScope.of(List.of(BUYER)), null);
+    }
+
+    private void assertCommentVisibility(ClientScope scope, String expected) {
+        assertThat(listedRow(scope).orElseThrow().commentedInvoiceCount()).isEqualTo(expected == null ? 0 : 1);
+        SubmissionDetailResponse detail = repo.findDetail(SUBMISSION_NUMBER, scope).orElseThrow();
+        assertThat(detail.adminComment()).isEqualTo(expected);
+        assertThat(detail.invoices().getFirst().staffComment()).isEqualTo(expected);
+        assertThat(repo.findInvoiceComments(CSP_SUBMISSION_ID, scope).getFirst().comment()).isEqualTo(expected);
+    }
+
+    @Test
+    void rejectedSubmissionSharesOnlyTheRejectedInvoiceReason() {
+        execute("UPDATE THE.csp_submission SET csp_submission_status_code = 'REJ' WHERE csp_submission_id = 7701");
+        execute("UPDATE THE.coastal_log_sale SET log_sale_entry_status_code = 'CAN', reviewer_notes = 'internal' "
+                + "WHERE coastal_log_sale_id = 7711");
+        execute("UPDATE THE.coastal_log_sale SET seller_client_number = '00002002', log_sale_entry_status_code = 'REJ' "
+                + "WHERE coastal_log_sale_id = 7712");
+
+        ClientScope client = ClientScope.of(List.of(NEW_CLIENT));
+        assertThat(listedRow(client).orElseThrow().commentedInvoiceCount()).isEqualTo(1);
+        SubmissionDetailResponse detail = repo.findDetail(SUBMISSION_NUMBER, client).orElseThrow();
+        assertThat(detail.adminComment()).isEqualTo("sibling reviewer note");
+        assertThat(detail.invoices()).extracting(SubmissionInvoiceResponse::staffComment)
+                .containsExactly(null, "sibling reviewer note");
+        assertThat(repo.findInvoiceComments(CSP_SUBMISSION_ID, client))
+                .extracting(SubmissionInvoiceCommentResponse::comment).containsExactly(null, "sibling reviewer note");
+        assertThat(repo.findInvoiceComments(CSP_SUBMISSION_ID, ClientScope.allClients()))
+                .extracting(SubmissionInvoiceCommentResponse::comment).containsExactly("internal", "sibling reviewer note");
+    }
+
+    @Test
+    void manualReviewerNotesRemainStaffOnlyEvenAfterRejection() {
+        execute("UPDATE THE.csp_submission SET submission_id = NULL WHERE csp_submission_id = 7701");
+        execute("UPDATE THE.coastal_log_sale SET log_sale_entry_status_code = 'REJ', reviewer_notes = 'internal' "
+                + "WHERE coastal_log_sale_id = 7711");
+        ClientScope submitter = ClientScope.of(List.of(NEW_CLIENT));
+        assertThat(listedRow(submitter).orElseThrow().commentedInvoiceCount()).isZero();
+        assertThat(repo.findInvoiceComments(CSP_SUBMISSION_ID, submitter).getFirst().comment()).isNull();
+        assertThat(repo.findInvoiceComments(CSP_SUBMISSION_ID, ClientScope.allClients()).getFirst().comment())
+                .isEqualTo("internal");
     }
 
     @Test
@@ -131,6 +204,8 @@ class SubmissionHistoryScopeIT {
         SubmissionDetailResponse detail = repo.findDetail(SUBMISSION_NUMBER, scope).orElseThrow();
         assertThat(detail.invoices()).hasSize(2);
         assertThat(detail.lineItems()).hasSize(2);
+        assertThat(detail.adminComment()).isEqualTo("sibling reviewer note");
+        assertThat(detail.invoices().getLast().staffComment()).isEqualTo("sibling reviewer note");
         // Submitted By is the entry user; ESF's electronic_submission is not read.
         assertSubmitterShown(detail);
     }

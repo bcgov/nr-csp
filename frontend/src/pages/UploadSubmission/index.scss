@@ -3,7 +3,8 @@
 @use '@carbon/react/scss/theme' as theme;
 
 .upload-submission-page {
-  padding-top: $spacing-05;
+  --upload-gutter: clamp(1rem, 3vw, 2.5rem);
+  padding-top: $spacing-08;
   padding-bottom: $spacing-07;
 
   .cds--css-grid {
@@ -15,18 +16,20 @@
   // gutter; their own title band / body padding insets the content further.
   .page-title-col,
   &__section {
-    padding-left: $spacing-07;
-    padding-right: $spacing-07;
+    padding-left: var(--upload-gutter);
+    padding-right: var(--upload-gutter);
   }
 
   .page-title-col {
-    margin-bottom: $spacing-05;
+    margin-bottom: $spacing-06;
     // Title font intentionally left at PageTitle's default heading-05 (32px) so
     // this screen's heading matches the other screens (CSP-560).
   }
 
   &__section {
-    margin-bottom: $spacing-06;
+    padding-block: $spacing-06 $spacing-08;
+    background: theme.$background;
+    min-inline-size: 0;
   }
 
   // ── Cards ─────────────────────────────────────────────────────────────────
@@ -67,12 +70,6 @@
     border-bottom: 1px solid theme.$border-subtle-02;
   }
 
-  &__actions {
-    display: flex;
-    align-items: center;
-    gap: $spacing-04;
-  }
-
   &__card-count {
     @include type.type-style('label-01');
     font-size: 0.875rem; // 14px
@@ -80,74 +77,8 @@
     margin: $spacing-02 0 0;
   }
 
-  // Upload card body: sits on the white surface so the dashed drop zone reads
-  // against it.
-  &__card-body {
-    padding: $spacing-05;
-    background: theme.$layer-01;
-  }
-
   &__card-table {
     background: theme.$layer-01;
-  }
-
-  &__notification {
-    max-inline-size: 100%;
-    margin-bottom: $spacing-05;
-
-    .cds--inline-notification {
-      max-inline-size: 100%;
-    }
-  }
-
-  // "line N, col N" source location in the validation-issues table. code-02 is
-  // the 14px monospace style, matching the body text size of the other columns.
-  &__issue-location {
-    @include type.type-style('code-02');
-    white-space: nowrap;
-    color: theme.$text-secondary;
-  }
-
-  // The structural issues table's "Detail" column can be long prose, so let the
-  // cells wrap and top-align (overriding the data-preview cell's inline-flex,
-  // which is meant for short values + an issue marker). Scoped so the invoice /
-  // line-item tables keep their single-line layout.
-  &__issues-table {
-    .data-preview-table__cell {
-      display: block;
-      overflow-wrap: anywhere;
-    }
-
-    .cds--data-table td {
-      vertical-align: middle;
-    }
-
-    // Bold the column headers (Issue / File location / Detail).
-    .cds--data-table thead th,
-    .cds--data-table thead .cds--table-header-label {
-      font-weight: 700;
-    }
-  }
-
-  // Upload progress / selected-file line inside the upload card body.
-  &__upload-status {
-    margin-top: $spacing-04;
-  }
-
-  &__file-name {
-    @include type.type-style('label-01');
-    color: theme.$text-secondary;
-  }
-
-  // Per-issue warning/error banners stacked beneath the status notification,
-  // matching the InlineNotification style used elsewhere in CSP.
-  &__issue-banner {
-    max-inline-size: 100%;
-    margin-top: $spacing-03;
-
-    .cds--inline-notification {
-      max-inline-size: 100%;
-    }
   }
 
   // ── Editable metadata cards (Metadata / Details / Submitter) ───────────────
@@ -425,4 +356,264 @@
   .upload-submission-page__field
   .cds--text-input:not(.cds--text-input--invalid, .cds--text-input--warning) {
   border: 1px solid var(--cds-border-strong-01) !important;
+}
+
+.upload-submission-page {
+  .submission-progress {
+    display: flex;
+    padding: 0;
+    list-style: none;
+    background: theme.$layer-01;
+    border-bottom: 1px solid theme.$border-subtle-02;
+    @include type.type-style('body-01');
+
+    li {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: $spacing-03;
+      border-top: 2px solid theme.$border-subtle-02;
+      padding: $spacing-04 var(--upload-gutter);
+    }
+    li:first-child,
+    li[aria-current] {
+      border-color: theme.$border-interactive;
+    }
+    svg {
+      color: theme.$interactive;
+    }
+  }
+  .submission-step-title {
+    @include type.type-style('heading-03');
+    scroll-margin-block-start: 5rem;
+    outline: none;
+  }
+  .submission-step-help {
+    margin-block: $spacing-03 $spacing-05;
+  }
+  .submission-panel,
+  .submission-table,
+  .submission-outcome {
+    padding: clamp(1rem, 2.5vw, 2rem);
+    background: theme.$layer-01;
+    border: 1px solid theme.$border-subtle-02;
+    border-radius: $spacing-03;
+    min-width: 0;
+  }
+  .submission-guidance {
+    @include type.type-style('body-01');
+    margin-block-start: $spacing-05;
+    color: theme.$text-secondary;
+  }
+  #selected-file,
+  #validation-issues-title {
+    scroll-margin-top: 5rem;
+  }
+  .submission-picker {
+    display: grid;
+    gap: $spacing-04;
+    grid-template-columns: minmax(0, 1fr);
+    @media (min-width: 66rem) {
+      width: max(50%, 26rem);
+    }
+
+    h3 {
+      @include type.type-style('heading-compact-02');
+    }
+    p#submission-help {
+      @include type.type-style('label-01');
+      color: theme.$text-secondary;
+      margin-top: -$spacing-03;
+    }
+    .cds--inline-notification {
+      max-inline-size: 100%;
+      width: 100%;
+    }
+    .cds--inline-notification__text-wrapper {
+      display: block;
+      overflow-wrap: anywhere;
+    }
+    .cds--inline-notification__title {
+      display: block;
+    }
+  }
+  .submission-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: $spacing-04;
+    margin-top: $spacing-05;
+    .cds--btn {
+      min-inline-size: min(15rem, 100%);
+      justify-content: space-between;
+    }
+  }
+  .submission-files {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    list-style: none;
+    gap: $spacing-03;
+    padding: 0;
+    li {
+      display: flex;
+      align-items: center;
+      gap: $spacing-04;
+      min-block-size: 3rem;
+      padding-inline: $spacing-05;
+      border: 1px solid transparent;
+      background: theme.$background;
+      &:has(.is-failed) {
+        border-color: theme.$support-error;
+      }
+      &.is-selected {
+        box-shadow: inset 3px 0 theme.$border-interactive;
+      }
+    }
+    .cds--inline-loading {
+      width: auto;
+    }
+    .submission-filename {
+      flex: 1;
+    }
+    @media (max-width: 42rem) {
+      li {
+        flex-wrap: wrap;
+        padding-block: $spacing-03;
+      }
+      .submission-filename {
+        flex-basis: 100%;
+      }
+      .submission-remove {
+        margin-left: auto;
+      }
+    }
+  }
+  .submission-filename,
+  .submission-remove {
+    border: 0;
+    background: none;
+    color: theme.$link-primary;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: $spacing-03;
+    font: inherit;
+    text-align: left;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    &:enabled:hover {
+      text-decoration: underline;
+    }
+    &:focus-visible {
+      outline: 2px solid theme.$focus;
+    }
+    svg {
+      flex-shrink: 0;
+    }
+  }
+  .submission-remove {
+    color: theme.$icon-primary;
+    padding: $spacing-02;
+    &:enabled:hover {
+      background: theme.$layer-hover-01;
+    }
+    &:disabled {
+      color: theme.$icon-disabled;
+      cursor: default;
+    }
+  }
+  .submission-status {
+    display: inline-flex;
+    align-items: center;
+    gap: $spacing-03;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+  .is-failed {
+    color: theme.$text-error;
+  }
+  .is-valid {
+    color: #007236;
+  }
+  .is-warning {
+    color: #865500;
+  }
+  .submission-table {
+    margin-block-start: $spacing-06;
+    padding: 0;
+    overflow: hidden;
+    &__heading {
+      display: flex;
+      flex-wrap: wrap;
+      gap: $spacing-03;
+      align-items: center;
+      justify-content: space-between;
+      padding: $spacing-05;
+      h3 {
+        @include type.type-style('heading-compact-02');
+      }
+    }
+    &__scroll {
+      overflow-x: auto;
+      > table {
+        width: 100%;
+        text-align: left;
+        @include type.type-style('body-compact-01');
+        > thead > tr > th,
+        > tbody > tr > :is(th, td) {
+          padding: $spacing-04 $spacing-05;
+          vertical-align: middle;
+          overflow-wrap: anywhere;
+          min-width: 7rem;
+          max-width: 30rem;
+          border-block-start: 1px solid theme.$border-subtle-02;
+        }
+        > tbody > tr > th {
+          font-weight: 400;
+        }
+        > thead > tr > th {
+          background: theme.$layer-accent-01;
+          font-weight: 600;
+        }
+        > tbody > tr:nth-child(even) {
+          background: theme.$background;
+        }
+        > tbody > tr > .submission-details {
+          padding: 0;
+        }
+      }
+    }
+  }
+  .submission-preview {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: $spacing-05;
+  }
+  .submission-selected {
+    margin-top: $spacing-07;
+    h3 {
+      @include type.type-style('heading-03');
+      overflow-wrap: anywhere;
+    }
+    > p {
+      margin-block: $spacing-03 $spacing-05;
+    }
+  }
+  .submission-outcome {
+    margin-top: $spacing-05;
+    h2 {
+      @include type.type-style('heading-04');
+      margin-block: $spacing-03;
+    }
+  }
+}
+
+:root[data-carbon-theme='g100'] .upload-submission-page {
+  .is-valid {
+    color: theme.$support-success;
+  }
+  .is-warning {
+    color: theme.$support-warning;
+  }
 }

@@ -12,11 +12,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import javax.xml.stream.XMLInputFactory;
-import javax.xml.stream.XMLStreamReader;
-import java.io.ByteArrayInputStream;
+import javax.xml.stream.XMLStreamException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.regex.Pattern;
 
 /**
  * Wraps the application's JAXB unmarshaller. Returns either the parsed
@@ -34,6 +34,9 @@ import java.util.List;
 @Slf4j
 public class SubmissionXmlParser {
 
+  private static final Pattern MISSING_END_TAG = Pattern.compile(
+      "matching end-tag \"</([A-Za-z_][\\w:.-]{0,80})>\"");
+
   private final SubmissionValidationProperties props;
   private final SchemaValidator schemaValidator;
 
@@ -50,39 +53,35 @@ public class SubmissionXmlParser {
     }
   }
 
-  public ParseOutcome parse(byte[] xml) {
+  public ParseOutcome parse(SubmissionReader reader) {
     List<SubmissionValidationError> errors = new ArrayList<>();
-    try {
+    try (reader) {
       Unmarshaller unmarshaller = jaxbContext.createUnmarshaller();
       unmarshaller.setSchema(schemaValidator.getSchema());
       unmarshaller.setEventHandler(event -> {
-        errors.add(
-            SubmissionValidationError.of(
-                event.getLocator() == null
-                    ? null
-                    : String.format(
-                        "line %d, col %d",
-                        event.getLocator().getLineNumber(),
-                        event.getLocator().getColumnNumber()),
-                "JAXB",
-                new Object[] {event.getMessage()}));
-        return true; // continue collecting
+        // One bad value raises a facet error, a type error and often a binding error at one place.
+        // A second structural error there, such as a missing child after a stray attribute, is separate.
+        String path = reader.fieldPath();
+        String message = Objects.toString(event.getMessage(), "");
+        boolean repeat = !errors.isEmpty() && Objects.equals(errors.getLast().path(), path)
+            && !message.startsWith("cvc-complex-type.");
+        if (!repeat) {
+          errors.add(SubmissionValidationError.of(path, "JAXB",
+              new Object[] {message, reader.field(), reader.flagValue()}));
+        }
+        return true;
       });
-
-      // XXE hardening — submissions are user-uploaded XML, so disable
-      // DTDs and external entities on the StAX reader feeding JAXB.
-      XMLInputFactory factory = XMLInputFactory.newDefaultFactory();
-      factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
-      factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-      // Coalescing so each value arrives as one character event, which is what
-      // lets the trimming reader below strip only the ends of a value.
-      factory.setProperty(XMLInputFactory.IS_COALESCING, true);
-      XMLStreamReader reader = new WhitespaceTrimmingStreamReader(
-          factory.createXMLStreamReader(new ByteArrayInputStream(xml)));
       Object root = unmarshaller.unmarshal(reader);
+      // JAXB stops at the end of the body. An invalid envelope tail must still fail.
+      while (reader.hasNext()) reader.next();
       return new ParseOutcome(unwrap(root), errors);
-    } catch (Exception e) {
-      errors.add(SubmissionValidationError.of("XML_PARSE", new Object[] {e.getMessage()}));
+    } catch (Exception ex) {
+      Throwable cause = ex instanceof JAXBException jaxb ? jaxb.getLinkedException() : ex;
+      var location = cause instanceof XMLStreamException xml ? xml.getLocation() : reader.getLocation();
+      String detail = cause == null ? "" : Objects.toString(cause.getMessage(), "");
+      var missingTag = MISSING_END_TAG.matcher(detail);
+      Object[] args = missingTag.find() ? new Object[] {missingTag.group(1)} : new Object[0];
+      errors.add(SubmissionValidationError.of(SubmissionReader.path(location), "XML_PARSE", args));
       return new ParseOutcome(null, errors);
     }
   }

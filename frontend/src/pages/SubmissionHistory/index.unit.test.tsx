@@ -1,4 +1,4 @@
-import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -168,7 +168,10 @@ describe('SubmissionHistoryPage', () => {
     };
     const showsLoading = () => document.querySelector('.cds--data-table.cds--skeleton') !== null;
 
-    afterEach(() => onlineManager.setOnline(true));
+    afterEach(() => {
+      onlineManager.setOnline(true);
+      focusManager.setFocused(undefined);
+    });
 
     it('repeats only the list GET on Retry, and shows the rows once it succeeds', async () => {
       await useRealListQuery();
@@ -216,7 +219,94 @@ describe('SubmissionHistoryPage', () => {
       await waitFor(() => expect(nextRetry).toHaveFocus());
     });
 
-    // Offline, the query waits for the network instead of failing, so nothing has loaded yet.
+    const earlierRow = { ...sampleRow, cspSubmissionId: 1200, submissionId: '8990', clientName: 'EARLIER SUBMITTER' };
+
+    it.each([
+      { cached: [], offline: false },
+      { cached: [], offline: true },
+      { cached: [earlierRow], offline: false },
+      { cached: [earlierRow], offline: true },
+    ])(
+      'waits for fresh History before showing a cached list (rows=$cached.length, offline=$offline)',
+      async ({ cached, offline }) => {
+        await useRealListQuery();
+        let finishRefresh = () => {};
+        vi.mocked(apiClient.get)
+          .mockResolvedValueOnce({ data: { content: cached, totalElements: cached.length } })
+          .mockImplementationOnce(
+            () =>
+              new Promise((resolve) => {
+                finishRefresh = () =>
+                  resolve({ data: { content: [sampleRow, ...cached], totalElements: cached.length + 1 } });
+              }),
+          );
+        const cachedText = cached.length ? 'EARLIER SUBMITTER (00001234)' : /no submissions found/i;
+        const router = renderPage();
+        await screen.findByText(cachedText);
+        await act(() => router.navigate('/submission-history/9001'));
+        onlineManager.setOnline(!offline);
+        await act(() => router.navigate('/submission-history'));
+
+        expect(screen.queryByText(cachedText)).not.toBeInTheDocument();
+        expect(showsLoading()).toBe(true);
+        if (offline) act(() => onlineManager.setOnline(true));
+        await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(2));
+        act(() => finishRefresh());
+        expect(await screen.findByText('CANFOR CORPORATION (00001234)')).toBeInTheDocument();
+        expect(apiClient.post).not.toHaveBeenCalled();
+      },
+    );
+
+    it('starts its own request when History reopens while an earlier one is still pending', async () => {
+      await useRealListQuery();
+      const signals: AbortSignal[] = [];
+      let finishSecond = () => {};
+      vi.mocked(apiClient.get).mockImplementation((_url, config) => {
+        signals.push(config!.signal as AbortSignal);
+        return new Promise((resolve) => {
+          if (signals.length === 2) {
+            finishSecond = () => resolve({ data: { content: [sampleRow], totalElements: 1 } });
+          }
+        });
+      });
+      const router = renderPage();
+      await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(1));
+
+      await act(() => router.navigate('/submission-history/9001'));
+      expect(signals[0].aborted).toBe(true);
+      await act(() => router.navigate('/submission-history'));
+
+      await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(2));
+      expect(signals[1].aborted).toBe(false);
+      expect(showsLoading()).toBe(true);
+      act(() => finishSecond());
+      expect(await screen.findByText('CANFOR CORPORATION (00001234)')).toBeInTheDocument();
+    });
+
+    it('keeps the list on screen while a window-focus refresh runs', async () => {
+      await useRealListQuery();
+      let finishRefresh = () => {};
+      vi.mocked(apiClient.get)
+        .mockResolvedValueOnce({ data: { content: [], totalElements: 0 } })
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              finishRefresh = () => resolve({ data: { content: [sampleRow], totalElements: 1 } });
+            }),
+        );
+      renderPage();
+      await screen.findByText(/no submissions found/i);
+
+      act(() => focusManager.setFocused(false));
+      act(() => focusManager.setFocused(true));
+      await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(2));
+
+      expect(screen.getByText(/no submissions found/i)).toBeInTheDocument();
+      expect(showsLoading()).toBe(false);
+      act(() => finishRefresh());
+      expect(await screen.findByText('CANFOR CORPORATION (00001234)')).toBeInTheDocument();
+    });
+
     it('shows loading, not the empty state, while a first load waits offline', async () => {
       await useRealListQuery();
       vi.mocked(apiClient.get).mockResolvedValueOnce({ data: { content: [sampleRow], totalElements: 1 } });
@@ -289,6 +379,38 @@ describe('SubmissionHistoryPage', () => {
     expect(screen.queryByRole('link', { name: /view submission/i })).not.toBeInTheDocument();
   });
 
+  it('waits for the current decision every time a comment row reopens', async () => {
+    const actual = await vi.importActual<typeof import('@/services/submissionHistory.service')>(
+      '@/services/submissionHistory.service',
+    );
+    mockCommentsQuery.mockImplementation(actual.useSubmissionInvoiceCommentsQuery);
+    let reply!: () => void;
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce({ data: [{ invoiceNumber: 'INV-1', status: 'Draft', comment: 'Earlier note' }] })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            reply = () =>
+              resolve({ data: [{ invoiceNumber: 'INV-1', status: 'Rejected', comment: 'Current reason' }] });
+          }),
+      );
+    setListData([sampleRow]);
+    renderPage();
+    expect(apiClient.get).not.toHaveBeenCalled();
+    const toggle = screen.getByLabelText(/expand current row/i);
+    fireEvent.click(toggle);
+    await screen.findByText('Earlier note');
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect(screen.queryByText('Earlier note')).not.toBeInTheDocument();
+    expect(screen.queryByText('Draft')).not.toBeInTheDocument();
+    expect(screen.getByText(/loading invoice comments/i)).toBeInTheDocument();
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(2));
+    act(() => reply());
+    expect(await screen.findByText('Current reason')).toBeInTheDocument();
+    expect(screen.getByText('Rejected')).toBeInTheDocument();
+  });
+
   it('loads invoice comments into the expanded sub-table when a row is expanded', () => {
     setListData([sampleRow]);
     setComments([
@@ -355,7 +477,8 @@ describe('SubmissionHistoryPage', () => {
     // Row 101 was seeded in the restored `expanded` Set; row 102 was not. Assert the
     // actual aria-expanded state of each row's expand toggle (tied to the row via
     // aria-controls="...-expanded-row-<id>") so the test genuinely exercises the
-    // restored `expandedRowIds` Set rather than the always-rendered expanded-content row.
+    // restored `expandedRowIds` Set. Only expanded rows mount the comment query.
+    expect(screen.queryByTestId('invoice-comments-panel-102')).not.toBeInTheDocument();
     const toggle101 = document.querySelector('button[aria-controls$="-101"]');
     const toggle102 = document.querySelector('button[aria-controls$="-102"]');
     expect(toggle101).toHaveAttribute('aria-expanded', 'true');

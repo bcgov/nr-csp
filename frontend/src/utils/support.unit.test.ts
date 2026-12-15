@@ -2,21 +2,22 @@ import { describe, expect, it } from 'vitest';
 
 import { userManualsForRoles } from './support';
 
-describe('userManualsForRoles', () => {
-  it('offers one manual, labelled plainly, for a single role', () => {
-    expect(userManualsForRoles(['APPROVE'])).toEqual([
-      { label: 'User manual', href: '/manuals/CSP-Approver-User-Manual.pdf' },
-    ]);
-    expect(userManualsForRoles(['SUBMITTER'])).toEqual([
-      { label: 'User manual', href: '/manuals/CSP-Industry-User-Manual.pdf' },
-    ]);
-  });
+import type { Role } from '@/context/auth/permissions';
 
-  it('names each manual when the roles map to several', () => {
-    expect(userManualsForRoles(['VIEW', 'ENTRY'])).toEqual([
-      { label: 'User manual (Data Entry)', href: '/manuals/CSP-Data-Entry-User-Manual.pdf' },
-      { label: 'User manual (Viewer)', href: '/manuals/CSP-Viewer-User-Manual.pdf' },
-    ]);
+describe('userManualsForRoles', () => {
+  it.each<[Role[], string[]]>([
+    [
+      ['VIEW', 'ENTRY', 'APPROVE', 'ADMIN'],
+      ['Admin', 'Approver', 'Data-Entry', 'Viewer'],
+    ],
+    [
+      ['VIEW', 'ENTRY'],
+      ['Data-Entry', 'Viewer'],
+    ],
+    [['VIEW'], ['Viewer']],
+    [['SUBMITTER'], ['Industry']],
+  ])('lists the manual for each role in %j, highest role first', (roles, editions) => {
+    expect(userManualsForRoles(roles)).toEqual(editions.map((edition) => `/manuals/CSP-${edition}-User-Manual.pdf`));
   });
 
   it('offers nothing without a CSP role', () => {

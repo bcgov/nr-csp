@@ -13,6 +13,6 @@ public record SubmissionInvoiceCommentResponse(
         @Schema(description = "Invoice status description (not code) from LOG_SALE_ENTRY_STATUS_CODE, e.g. Approved.")
         String status,
 
-        @Schema(description = "Reviewer comment for the invoice (reviewer_notes). May be null.")
+        @Schema(description = "Reviewer comment visible to the caller, or null.")
         String comment
 ) {}

@@ -1,4 +1,4 @@
-import { Download } from '@carbon/icons-react';
+import { ArrowRight, ChevronDown, ChevronRight } from '@carbon/icons-react';
 import {
   ActionableNotification,
   Button,
@@ -9,290 +9,176 @@ import {
   Link,
   TextInput,
 } from '@carbon/react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 
 import DataPreviewTable, { type DataPreviewColumn, type RowIssues } from '@/components/core/DataPreviewTable';
 import FileDropZone from '@/components/core/FileDropZone';
 import PageTitle from '@/components/core/PageTitle';
 import { useAuth } from '@/context/auth/useAuth';
-import useDebounce from '@/hooks/useDebounce';
 import { useDiscardChangesPrompt } from '@/hooks/useDiscardChangesPrompt';
 import { ROUTES } from '@/routes/routePaths';
-import {
-  parseSubmission,
-  submissionErrorBody,
-  submitSubmission,
-  validateSubmissionBusiness,
-  type ParsedInvoice,
-  type ParsedLineItem,
-  type ParsedSubmission,
-  type SubmissionMetadataEdits,
-  type SubmissionParseResponse,
-  type SubmissionSubmitResponse,
-  type SubmissionValidationResponse,
-} from '@/services/cspSubmission.service';
-import { extractApiErrorMessage, type ValidationMessageResponse } from '@/services/invoice.service';
 import { formatCurrency, formatNumber } from '@/utils/format';
-import { downloadBlob } from '@/utils/report';
-import { SUBMISSION_METADATA_KEY_TO_FIELD, validateSubmissionMetadata } from '@/validations/submission';
-import { splitMessages } from '@/validations/validationResult';
 
 import InvoiceDetailPanel from './InvoiceDetailPanel';
 import { InvoiceIssueBadge } from './InvoiceIssues';
+import { summarizeResults, type UploadResultsSummary } from './resultsSummary';
+import { collectInvoiceIssues, countErrors, countWarnings, invoiceSeverity } from './submissionErrors';
+import { submissionFiles } from './submissionFiles';
 import {
-  collectInvoiceIssues,
-  countErrors,
-  countWarnings,
-  hasHardErrors,
-  invoiceSeverity,
-  mapSubmissionIssues,
-  structuralIssuesToCsv,
-  submissionSeverity,
-  toStructuralIssueRows,
-  type InvoiceSeverity,
-  type MappedIssues,
-  type StructuralIssueRow,
-} from './submissionErrors';
+  checkBusiness,
+  fieldErrorsFor,
+  fieldsFromSubmission,
+  isReady,
+  needsRecheck,
+  staleVerdict,
+  saveUpload,
+  validateUpload,
+  type Upload,
+  type UpdateUpload,
+} from './submissionUpload';
+import { duplicateInvoiceIssues, issuesForUpload } from './uploadIssues';
+import { UploadList, UploadProgress, FileStatus, ValidationIssues, type UploadStep } from './UploadList';
+import { UploadResults } from './UploadResults';
+
+import type { ParsedInvoice, ParsedLineItem, SubmissionEdits } from '@/services/cspSubmission.service';
 
 import './index.scss';
 
 type InvoiceRow = ParsedInvoice & { id: string };
 type LineItemRow = ParsedLineItem & { id: string };
 
-/** Where we are in the upload → parse → validate → submit pipeline. */
-type Status =
-  | 'idle'
-  | 'parsing'
-  | 'structural-error'
-  | 'validating'
-  | 'done'
-  | 'submitting'
-  | 'network-error'
-  // Submit got no reply or a server error, so the save may have committed.
-  | 'submit-unconfirmed'
-  // Submit was refused with a 4xx, so nothing was saved.
-  | 'submit-refused'
-  // The file was refused before it was read (too large, or a 4xx from parse).
-  | 'upload-refused';
+const EMPTY_TABLE_MESSAGE = 'No data available — upload a file to populate this table.';
 
-/**
- * The submission metadata fields the user can edit after a file is parsed.
- * Invoice / line-item rows stay read-only, so only these six are editable.
- */
-interface EditableFields {
-  email: string;
-  telephone: string;
-  monthComplete: string;
-  sellerSubmission: string;
-  submissionClientNumber: string;
-  submissionClientLocnCode: string;
+// Each edited file settles independently, even while a different file is selected.
+// Unmounting on removal, replacement or revert drops any outstanding response.
+function Recheck({ upload, update }: { upload: Upload; update: UpdateUpload }) {
+  const { id, fields, file } = upload;
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const result = await checkBusiness(file, fields, true);
+      if (!cancelled) update(id, result);
+    }, 600);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [id, fields, file, update]);
+  return null;
 }
-
-const EMPTY_FIELDS: EditableFields = {
-  email: '',
-  telephone: '',
-  monthComplete: '',
-  sellerSubmission: '',
-  submissionClientNumber: '',
-  submissionClientLocnCode: '',
-};
-
-/** Seeds the editable fields from a freshly parsed submission (nulls → ''). */
-const fieldsFromSubmission = (s: ParsedSubmission): EditableFields => ({
-  email: s.email ?? '',
-  telephone: s.telephone ?? '',
-  monthComplete: s.monthComplete ?? '',
-  sellerSubmission: s.sellerSubmission ?? '',
-  submissionClientNumber: s.submissionClientNumber ?? '',
-  submissionClientLocnCode: s.submissionClientLocnCode ?? '',
-});
-
-// Matches the backend's UploadSizeConfig, so an oversized file is refused before it is sent.
-const MAX_UPLOAD_MEGABYTES = 11;
-const MAX_UPLOAD_BYTES = MAX_UPLOAD_MEGABYTES * 1024 * 1024;
-
-const EMPTY_TABLE_MESSAGE = 'No data available — upload an XML file to populate this table.';
-
-/**
- * How long an editable field must sit unchanged before business validation is
- * re-run. Long enough that typing a value out costs one request, short enough
- * that the corrected result lands before the user reaches for Submit.
- */
-const REVALIDATE_DEBOUNCE_MS = 600;
-
-/**
- * The editable metadata sent with a re-validation, trimmed. Mirrors exactly what
- * Submit applies, so the verdict on screen is the verdict Submit will get.
- * Email is excluded: it is persisted, never validated.
- */
-const businessEdits = (f: EditableFields): SubmissionMetadataEdits => ({
-  submissionClientNumber: f.submissionClientNumber.trim(),
-  submissionClientLocnCode: f.submissionClientLocnCode.trim(),
-  monthComplete: f.monthComplete.trim(),
-  sellerSubmission: f.sellerSubmission.trim(),
-  telephone: f.telephone.trim(),
-});
-
-/**
- * Stable identity for the edits that can actually change a verdict — it decides
- * both whether a re-validation is worth making and whether the displayed result
- * still describes the form.
- *
- * `monthComplete` is deliberately left out. No business rule reads it: the
- * submission-level value is only persisted (`CspSubmissionPersistenceService`),
- * and the `invoice.month.completed.warning` rule keys off the invoice date and
- * the submitting party's client/location, not this field. So editing it cannot
- * clear or raise an error and must not cost a round trip. It is still *sent* by
- * `businessEdits`, so a rule that starts reading it sees the edited value — move
- * it into this key if that ever happens.
- */
-const revalidationKeyOf = (e: SubmissionMetadataEdits): string =>
-  JSON.stringify([e.submissionClientNumber, e.submissionClientLocnCode, e.sellerSubmission, e.telephone]);
-
-/**
- * The top status banner, keyed by the submission's worst severity: green when
- * clean, amber when only warnings remain, red when any error is present. The
- * title is not kept here — renderBusinessResult builds a live one per severity
- * (file name / warning count / error count), so a static one would be dead.
- */
-const STATUS_BANNER: Record<InvoiceSeverity, { kind: 'success' | 'warning' | 'error'; subtitle: string }> = {
-  none: {
-    kind: 'success',
-    // The clean banner's title is self-contained, so it shows no subtitle.
-    subtitle: '',
-  },
-  warning: {
-    kind: 'warning',
-    subtitle: 'Submission is permitted. Review is recommended.',
-  },
-  error: {
-    kind: 'error',
-    subtitle:
-      'Submission is blocked and no invoices from this file are saved. Correct the errors in your source file, then upload the whole corrected file.',
-  },
-};
-
-// Submit refuses the whole file when any invoice has an error; the server's verdict says how many.
-const INVOICES_REJECTED = 'INVOICES_REJECTED';
 
 export function UploadSubmissionPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
-  // A submitter may only submit for their own clients; staff for any.
-  const allowedClientNumbers = user?.privileges.includes('SUBMITTER') ? user.forestClientNumbers : undefined;
-
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [fileName, setFileName] = useState<string | null>(null);
-  const [status, setStatus] = useState<Status>('idle');
-  const [submitRefusalMessage, setSubmitRefusalMessage] = useState('');
-  const [uploadRefusalMessage, setUploadRefusalMessage] = useState('');
-  const [submission, setSubmission] = useState<ParsedSubmission | null>(null);
-  const [fields, setFields] = useState<EditableFields>(EMPTY_FIELDS);
-  const [structuralErrors, setStructuralErrors] = useState<ValidationMessageResponse[]>([]);
-  const [businessResult, setBusinessResult] = useState<SubmissionValidationResponse | null>(null);
-  const [issues, setIssues] = useState<MappedIssues | null>(null);
-  const [notificationVisible, setNotificationVisible] = useState(true);
-  // Client-side (required/pattern) errors on the editable metadata fields, keyed
-  // by EditableFields key. Drives the inline red highlight the same way the
-  // report filters do; cleared per field as the user edits.
-  const [clientFieldErrors, setClientFieldErrors] = useState<Record<string, string>>({});
-  // Which invoice rows are expanded (open) in the Invoice Details table. Keyed by
-  // the invoice row id (`inv-${index}`).
-  const [expandedRowIds, setExpandedRowIds] = useState<Set<string>>(new Set());
-  // `editsKeyOf` of the field values the current `businessResult` was produced
-  // from — null until a file has been validated. While the form holds anything
-  // else, the displayed result is stale and Submit stays blocked.
-  const [validatedEditsKey, setValidatedEditsKey] = useState<string | null>(null);
-  // Monotonic id of the newest re-validation request. A response whose id is no
-  // longer current has been superseded (a later edit, a new file, a submit) and
-  // is dropped, so results can't land out of order.
-  const revalidateSeq = useRef(0);
-  // Where the page itself goes: the receipt after a save, or History from the unconfirmed banner.
-  // Set before navigating, so the discard prompt lets it through.
+  const clients = user?.privileges.includes('SUBMITTER') ? user.forestClientNumbers : undefined;
+  const [uploads, setUploads] = useState<Upload[]>([]);
+  // Discarding a selection while checks run must not send the remaining files.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const [selectedId, setSelectedId] = useState<number>();
+  const [step, setStep] = useState<UploadStep>('edit');
+  const [checking, setChecking] = useState(false);
   const [pageNavigationTarget, setPageNavigationTarget] = useState<string | null>(null);
+  const nextId = useRef(0);
+  // The files sent by the last Submit. An earlier failed attempt still in the list is not one of them.
+  const [attempted, setAttempted] = useState<ReadonlySet<number>>(new Set());
+  const saving = step === 'saving';
+  // The results stay with this history entry, so opening a receipt and coming back shows them again.
+  // Starting a new upload dismisses them for the rest of this visit.
+  const kept = (location.state as { uploadResults?: UploadResultsSummary } | null)?.uploadResults;
+  const [keptDismissed, setKeptDismissed] = useState(false);
+  const showKept = !keptDismissed && !uploads.length && !checking;
+  const summary = step === 'results' ? summarizeResults(uploads, attempted) : showKept ? kept : undefined;
+  const results = !!summary;
+  const busy = checking || saving;
+  const batch = uploads.length > 1;
+  const ready = uploads.filter(isReady);
+  const saved = uploads.filter((upload) => upload.status === 'saved');
+  const selected = uploads.find((upload) => upload.id === selectedId) ?? uploads[0];
+  const rechecking = uploads.filter(needsRecheck);
 
-  // A staged file is the work to lose, with any edits to its fields. Submit is the save, and the
-  // prompt also holds a reload onto a new release.
   const { discardPrompt, isHoldingNavigation } = useDiscardChangesPrompt({
-    hasChanges: selectedFile !== null && pageNavigationTarget === null,
-    isSaving: status === 'submitting' && pageNavigationTarget === null,
-    // A Submit that ends on this page (rejected, refused or unconfirmed) keeps its result on screen.
-    saveFailed: pageNavigationTarget === null,
-    // Leaving unmounts the page.
+    hasChanges: (checking || uploads.length > 0) && !results && !pageNavigationTarget,
+    isSaving: saving && !pageNavigationTarget,
+    saveFailed: !pageNavigationTarget && saved.length !== uploads.length,
     discard: () => {},
   });
-  // Declared after the prompt's hook, so its blocker already lets this move through. A page change
-  // held for the save goes where the user asked instead.
   useEffect(() => {
     if (pageNavigationTarget && !isHoldingNavigation) void navigate(pageNavigationTarget);
   }, [pageNavigationTarget, isHoldingNavigation, navigate]);
 
-  const resetResults = () => {
-    setSubmission(null);
-    setFields(EMPTY_FIELDS);
-    setStructuralErrors([]);
-    setBusinessResult(null);
-    setIssues(null);
-    setClientFieldErrors({});
-    setNotificationVisible(true);
-    setExpandedRowIds(new Set());
-    // Abandon any in-flight re-validation: it describes the previous file.
-    revalidateSeq.current += 1;
-    setValidatedEditsKey(null);
-  };
-
-  const handleClear = () => {
-    setSelectedFile(null);
-    setFileName(null);
-    resetResults();
-    setStatus('idle');
-  };
-
-  const applyBusinessResult = useCallback((result: SubmissionValidationResponse | SubmissionSubmitResponse) => {
-    setBusinessResult({
-      valid: result.valid,
-      code: result.code,
-      message: result.message,
-      acceptedInvoices: result.acceptedInvoices,
-      rejectedInvoices: result.rejectedInvoices,
-      errors: result.errors,
-    });
-    setIssues(mapSubmissionIssues(result.errors));
+  const update = useCallback<UpdateUpload>((id, patch) => {
+    setUploads((current) => current.map((upload) => (upload.id === id ? { ...upload, ...patch } : upload)));
   }, []);
 
-  const handleSubmit = async () => {
-    if (!selectedFile) return;
+  const selectFile = (id: number) => {
+    setSelectedId(id);
+    const target = uploads.find((upload) => upload.id === id)?.submission ? 'selected-file' : 'validation-issues-title';
+    requestAnimationFrame(() => {
+      const element = document.getElementById(target);
+      element?.focus();
+      element?.scrollIntoView?.({ block: 'start' });
+    });
+  };
 
-    // Client-side field checks first: on failure, mark the offending fields and
-    // stay on the page (red inline errors) without calling the API.
-    const clientResult = validateSubmissionMetadata(
-      {
-        submissionClientNumber: fields.submissionClientNumber,
-        submissionClientLocnCode: fields.submissionClientLocnCode,
-        monthComplete: fields.monthComplete,
-        sellerSubmission: fields.sellerSubmission,
-        telephone: fields.telephone,
-      },
-      allowedClientNumbers,
-    );
-    const { fieldErrors } = splitMessages(clientResult.messages, SUBMISSION_METADATA_KEY_TO_FIELD);
-    setClientFieldErrors(fieldErrors);
-    if (clientResult.hasErrors()) return;
+  const clear = () => {
+    setUploads([]);
+    setSelectedId(undefined);
+    setStep('edit');
+    setKeptDismissed(true);
+    void navigate(location.pathname, { replace: true, state: null });
+  };
 
-    // Submit owns the result from here on: drop any re-validation still in flight
-    // so its (older) response can't overwrite the submit outcome.
-    revalidateSeq.current += 1;
-    setNotificationVisible(true);
-    setStatus('submitting');
+  const addFiles = async (files: File[]) => {
+    setChecking(true);
+    // A later selection replaces the same source, including all members of a corrected ZIP.
+    const sources = new Set(files.map((file) => file.name.toLowerCase()));
+    const names = new Map<string, number>();
+    const additions: Upload[] = [];
+    for (const source of files) {
+      for (const member of await submissionFiles(source)) {
+        const occurrence = (names.get(member.label) ?? 0) + 1;
+        names.set(member.label, occurrence);
+        additions.push({
+          ...member,
+          label: occurrence === 1 ? member.label : member.label + ' (' + occurrence + ')',
+          id: ++nextId.current,
+          source: source.name.toLowerCase(),
+          status: member.error ? 'upload-refused' : 'queued',
+          fields: fieldsFromSubmission(),
+          clientFieldErrors: {},
+        });
+      }
+    }
+    setUploads((current) => [...current.filter((upload) => !sources.has(upload.source)), ...additions]);
+    setSelectedId(additions[0]?.id);
     try {
-      // The same trimmed edits the preview validated, so Submit can't refuse what the preview passed.
-      const result = await submitSubmission(selectedFile, { ...businessEdits(fields), email: fields.email });
-      // A valid result means the submission is already persisted, so always leave
-      // the form — staying here would show a clean "no issues" banner with Submit
-      // still enabled, inviting a duplicate save. Without a submission number
-      // there is no detail page to open, so fall back to the list.
-      if (result.valid) {
+      for (const upload of additions) {
+        if (!mounted.current) return;
+        if (!upload.error) await validateUpload(upload, update, clients);
+      }
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const submit = async () => {
+    if (busy || !ready.length || rechecking.length || step !== 'review') return;
+    setAttempted(new Set(ready.map((upload) => upload.id)));
+    setStep('saving');
+    for (const upload of ready) {
+      if (!mounted.current) return;
+      update(upload.id, { status: 'submitting' });
+      const result = await saveUpload(upload);
+      update(upload.id, result);
+      if (!batch && result.status === 'saved') {
         setPageNavigationTarget(
           result.submissionNumber != null
             ? `${ROUTES.SUBMISSION_HISTORY}/${result.submissionNumber}`
@@ -300,202 +186,365 @@ export function UploadSubmissionPage() {
         );
         return;
       }
-      // Rejected at submit time — surface the issues instead of saving.
-      applyBusinessResult(result);
-      setStatus('done');
-    } catch (error) {
-      const body = submissionErrorBody<SubmissionSubmitResponse>(error);
-      const httpStatus = (error as { response?: { status?: number } })?.response?.status;
-      if (body) {
-        applyBusinessResult(body);
-        setStatus('done');
-      } else if (httpStatus !== undefined && httpStatus < 500) {
-        setSubmitRefusalMessage(extractApiErrorMessage(error));
-        setStatus('submit-refused');
-      } else {
-        setStatus('submit-unconfirmed');
-      }
     }
+    setStep(batch ? 'results' : 'edit');
+    if (batch) setSelectedId(undefined);
   };
 
-  const handleFileSelected = async (file: File) => {
-    setSelectedFile(file);
-    setFileName(file.name);
-    resetResults();
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setUploadRefusalMessage(`File too large (max ${MAX_UPLOAD_MEGABYTES} MB).`);
-      setStatus('upload-refused');
-      return;
-    }
-    setStatus('parsing');
-
-    // Phase 1 — structural validation + parse (populates the form).
-    let parsed: SubmissionParseResponse;
-    try {
-      parsed = await parseSubmission(file);
-    } catch (error) {
-      const body = submissionErrorBody<SubmissionParseResponse>(error);
-      const httpStatus = (error as { response?: { status?: number } })?.response?.status;
-      if (body) {
-        setStructuralErrors(body.errors);
-        setStatus('structural-error');
-      } else if (httpStatus !== undefined && httpStatus < 500) {
-        setUploadRefusalMessage(extractApiErrorMessage(error));
-        setStatus('upload-refused');
-      } else {
-        setStatus('network-error');
-      }
-      return;
-    }
-
-    if (!parsed.valid || !parsed.submission) {
-      setStructuralErrors(parsed.errors);
-      setStatus('structural-error');
-      return;
-    }
-
-    const parsedFields = fieldsFromSubmission(parsed.submission);
-    setSubmission(parsed.submission);
-    setFields(parsedFields);
-    // The values below are the ones the upcoming validation run reflects, so the
-    // debounced re-validation stays idle until the user actually changes one.
-    setValidatedEditsKey(revalidationKeyOf(businessEdits(parsedFields)));
-    // Expand every invoice by default so all line items are visible at a glance;
-    // the user can collapse rows individually or via "Collapse all".
-    setExpandedRowIds(new Set(parsed.submission.invoices.map((inv) => `inv-${inv.index}`)));
-    setStatus('validating');
-
-    // Phase 2 — business-rule validation (drives the inline errors).
-    try {
-      applyBusinessResult(await validateSubmissionBusiness(file));
-      setStatus('done');
-    } catch (error) {
-      const body = submissionErrorBody<SubmissionValidationResponse>(error);
-      if (body) {
-        applyBusinessResult(body);
-        setStatus('done');
-      } else {
-        setStatus('network-error');
-      }
-    }
-  };
-
-  const isBusy = status === 'parsing' || status === 'validating' || status === 'submitting';
-  const hasSubmission = submission != null;
-  // The last Submit may have saved; only Clear or a new upload allows another attempt.
-  const submitUnconfirmed = status === 'submit-unconfirmed';
-  // Any ERROR-severity ("hard") validation issue disables Submit — the user must
-  // resolve it before the submission can be sent. Errors on the editable metadata
-  // fields lift as the user corrects them (setField clears the stale ones, and the
-  // re-validation below replaces them with a fresh verdict); errors on the
-  // read-only invoice/line data require re-uploading a corrected file. Warnings
-  // do not block submission.
-  const hasHardValidationErrors = hasHardErrors(issues);
-  const hasClientFieldErrors = Object.values(clientFieldErrors).some(Boolean);
-
-  // The business-relevant edits, and whether they still match what the displayed
-  // validation result was produced from. `businessEdits` is memoised on `fields`
-  // so its identity only changes when a field actually does — which is what keeps
-  // the debounce below from restarting on every render.
-  const edits = useMemo(() => businessEdits(fields), [fields]);
-  const editsKey = revalidationKeyOf(edits);
-  const editsSettled = useDebounce(edits, REVALIDATE_DEBOUNCE_MS);
-  // A field has changed since the last run, so the displayed verdict no longer
-  // describes the form. This covers the whole re-validation window — waiting out
-  // the debounce and waiting for the response — because `validatedEditsKey` only
-  // moves when a response lands; Submit stays blocked for all of it.
-  const hasStaleValidation = hasSubmission && editsKey !== validatedEditsKey;
-  // …and while nothing client-side is blocking, that window ends in a request,
-  // so it is also when the "re-checking" indicator belongs on screen.
-  const revalidationPending = hasStaleValidation && !hasClientFieldErrors;
-
-  const canSubmit =
-    hasSubmission &&
-    !isBusy &&
-    !submitUnconfirmed &&
-    !hasStaleValidation &&
-    !hasClientFieldErrors &&
-    !hasHardValidationErrors;
-
-  /**
-   * Re-runs business validation when a rule-bearing metadata field settles on a
-   * new value, so a corrected Submission Client Number / Location Code — or a
-   * flipped Seller Submission, which decides whether the submitter is read as the
-   * seller or the buyer — or a corrected Telephone Number is re-checked without
-   * re-uploading the file.
-   *
-   * Three guards keep the request count down: the values are debounced, so typing
-   * one out costs a single call; a settled value identical to the last validated
-   * one is skipped, so returning a field to its original value — or editing one
-   * no rule reads (email, month complete) — makes no request at all;
-   * and a field already showing a client-side format error is not worth asking
-   * the server about (`setField` re-checks those on every keystroke, and clearing
-   * the error re-runs this effect).
-   */
+  const remaining = uploads.length - ready.length;
+  const checked = uploads.filter(
+    ({ status }) => status !== 'queued' && status !== 'parsing' && status !== 'validating',
+  ).length;
+  // Only the files that would be submitted are compared with each other.
+  const duplicates = duplicateInvoiceIssues(ready);
+  const issues = !checking && step === 'edit' ? [...uploads.flatMap(issuesForUpload), ...duplicates] : [];
+  const heading = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef(step);
   useEffect(() => {
-    if (!selectedFile || submission == null) return;
-    // Parse or submit is in flight and owns the result; that request re-validates
-    // with the current values anyway.
-    if (isBusy) return;
-    // Re-validating would replace the unconfirmed-submit warning with a fresh verdict.
-    if (submitUnconfirmed) return;
-    if (hasClientFieldErrors) return;
-    const key = revalidationKeyOf(editsSettled);
-    // The debounce still trails the form (it also trails a freshly parsed file):
-    // only ever validate values the form actually holds.
-    if (key !== editsKey) return;
-    if (key === validatedEditsKey) return;
+    if (previousStep.current === step) return;
+    previousStep.current = step;
+    heading.current?.focus();
+    heading.current?.scrollIntoView?.({ block: 'start' });
+  }, [step]);
 
-    const seq = revalidateSeq.current + 1;
-    revalidateSeq.current = seq;
+  const resultsKept = useRef(false);
+  useEffect(() => {
+    if (step !== 'results') resultsKept.current = false;
+    else if (!resultsKept.current && summary) {
+      resultsKept.current = true;
+      void navigate(location.pathname, { replace: true, state: { uploadResults: summary } });
+    }
+  }, [step, summary, navigate, location.pathname]);
 
-    // Applies a landed response, unless a later edit / file / submit superseded it.
-    const settle = (apply: () => void) => {
-      if (seq === revalidateSeq.current) apply();
-    };
+  const reviewDisabled = busy || !ready.length || !!rechecking.length;
+  const count = ready.length + (ready.length === 1 ? ' file' : ' files');
+  const editing = step === 'edit' && !results;
+  return (
+    <div className="upload-submission-page">
+      <Grid fullWidth>
+        <PageTitle
+          title="CSP Submission"
+          subtitle="Submit one or more XML files. Keep your original files. CSP does not retain them."
+        />
+        {!results && (
+          <Column lg={16} md={8} sm={4}>
+            <UploadProgress review={!editing} />
+          </Column>
+        )}
+        <Column lg={16} md={8} sm={4} className="upload-submission-page__section">
+          <h2 ref={heading} tabIndex={-1} className="submission-step-title">
+            {editing ? 'Upload' : saving ? 'Submitting…' : results ? 'Submission results' : 'Review'}
+          </h2>
+          {editing && (
+            <>
+              <p className="submission-step-help">
+                Each XML creates one submission. You can add several files at once.
+              </p>
+              <section className="submission-panel">
+                <div className="submission-picker">
+                  <h3>Submission files</h3>
+                  <p id="submission-help">
+                    Choose XML or ZIP files, up to 20 MB each.
+                    <br />A ZIP can contain several XML files, up to 20 MB in total after extraction.
+                  </p>
+                  <FileDropZone
+                    accept=".xml,.zip"
+                    onFilesSelected={addFiles}
+                    disabled={busy}
+                    id="submission-picker"
+                    describedBy="submission-help"
+                    description="Drag and drop one or more files here or click to upload"
+                  />
+                  {!!uploads.length && (
+                    <UploadList
+                      uploads={uploads}
+                      selectedId={selected?.id}
+                      busy={busy}
+                      onSelect={selectFile}
+                      onRemove={(id) => setUploads((current) => current.filter((upload) => upload.id !== id))}
+                    />
+                  )}
+                  {checking ? (
+                    <InlineLoading
+                      description={
+                        checked === uploads.length
+                          ? 'Reading files…'
+                          : 'Checking files… ' + checked + ' of ' + uploads.length + ' checked'
+                      }
+                    />
+                  ) : rechecking.length ? (
+                    <InlineLoading description="Re-checking your changes…" />
+                  ) : (
+                    selected && (
+                      <UploadNotice
+                        key={selected.id}
+                        upload={selected}
+                        total={uploads.length}
+                        ready={ready.length}
+                        openHistory={() => setPageNavigationTarget(ROUTES.SUBMISSION_HISTORY)}
+                      />
+                    )
+                  )}
+                </div>
+                {uploads.length > 0 && (
+                  <p className="submission-guidance">
+                    Select a filename to check its details. Adding a file with the same name replaces it.
+                  </p>
+                )}
+                {!checking && <ValidationIssues issues={issues} />}
+              </section>
+              <div className="submission-actions">
+                <Button size="md" renderIcon={ArrowRight} disabled={reviewDisabled} onClick={() => setStep('review')}>
+                  {batch ? 'Review ' + count : 'Review'}
+                </Button>
+                {!!uploads.length && (
+                  <Button size="md" kind="tertiary" onClick={clear} disabled={busy}>
+                    {batch ? 'Clear all' : 'Clear'}
+                  </Button>
+                )}
+              </div>
+              {selected?.submission && (
+                <section className="submission-selected" aria-label="Selected submission">
+                  <h3 id="selected-file" tabIndex={-1}>
+                    Selected file: {selected.label}
+                  </h3>
+                  <p>
+                    Changes apply only to this XML.{' '}
+                    <button
+                      className="submission-filename"
+                      type="button"
+                      onClick={() => document.getElementById('submission-picker')?.focus()}
+                    >
+                      Back to files
+                    </button>
+                  </p>
+                  <SubmissionPreview
+                    key={selected.id}
+                    upload={selected}
+                    update={update}
+                    clients={clients}
+                    readOnly={busy || selected.status === 'submit-unconfirmed'}
+                  />
+                </section>
+              )}
+            </>
+          )}
+          {step === 'review' && (
+            <>
+              <p className="submission-step-help">
+                Check your invoices before submitting. Each XML will have its own submission number.
+              </p>
+              {remaining > 0 && (
+                <InlineNotification
+                  kind="info"
+                  lowContrast
+                  hideCloseButton
+                  title={remaining + (remaining === 1 ? ' file is' : ' files are') + ' excluded.'}
+                  subtitle="Only the files below will be submitted. Select Back to make changes."
+                />
+              )}
+              {duplicates.length > 0 && (
+                <InlineNotification
+                  kind="warning"
+                  lowContrast
+                  hideCloseButton
+                  title={
+                    duplicates.length +
+                    (duplicates.length === 1 ? ' invoice appears' : ' invoices appear') +
+                    ' in more than one file.'
+                  }
+                  subtitle="Select Back to see which ones. Remove a file if you added it twice."
+                />
+              )}
+              <UploadReview uploads={ready} />
+              <div className="submission-actions">
+                <Button size="md" kind="tertiary" onClick={() => setStep('edit')}>
+                  Back
+                </Button>
+                <Button size="md" onClick={submit} disabled={reviewDisabled}>
+                  {batch ? 'Submit ' + count : 'Submit'}
+                </Button>
+              </div>
+            </>
+          )}
+          {saving && <InlineLoading description={'Submitting files… ' + saved.length + ' saved'} />}
+          {summary && <UploadResults results={summary} reset={clear} />}
+        </Column>
+        {rechecking.map((upload) => (
+          <Recheck key={upload.id} upload={upload} update={update} />
+        ))}
+      </Grid>
+      {discardPrompt}
+    </div>
+  );
+}
 
-    validateSubmissionBusiness(selectedFile, editsSettled)
-      .then((result) =>
-        settle(() => {
-          applyBusinessResult(result);
-          setValidatedEditsKey(key);
-          setStatus('done');
-        }),
-      )
-      .catch((error: unknown) =>
-        settle(() => {
-          const body = submissionErrorBody<SubmissionValidationResponse>(error);
-          if (body) {
-            // A 422 is a normal rejected verdict: show it as the current result.
-            applyBusinessResult(body);
-            setStatus('done');
-          } else {
-            setStatus('network-error');
-          }
-          // Either way these values have had their turn: marking them validated
-          // stops the indicator and hands the final say back to Submit, which
-          // re-validates server-side before anything is saved.
-          setValidatedEditsKey(key);
-        }),
-      );
-  }, [
-    editsSettled,
-    editsKey,
-    validatedEditsKey,
-    selectedFile,
-    submission,
-    isBusy,
-    submitUnconfirmed,
-    hasClientFieldErrors,
-    applyBusinessResult,
-  ]);
+function UploadNotice({
+  upload,
+  total,
+  ready,
+  openHistory,
+}: {
+  upload: Upload;
+  total: number;
+  ready: number;
+  openHistory: () => void;
+}) {
+  const failed = total - ready;
+  if (total > 1) {
+    return (
+      <InlineNotification
+        lowContrast
+        hideCloseButton
+        kind={failed ? 'error' : 'info'}
+        title={ready + ' of ' + total + ' ready to submit'}
+        subtitle={
+          failed
+            ? 'Check the issues below. Correct the fields or add the corrected files again.' +
+              (ready ? ' You can review the valid files now.' : '')
+            : 'Review the files and any warnings before you submit.'
+        }
+      />
+    );
+  }
+  if (upload.status === 'submit-unconfirmed')
+    return (
+      <ActionableNotification
+        inline
+        kind="warning"
+        lowContrast
+        hideCloseButton
+        title="We could not confirm your submission."
+        subtitle="Check Submission History before trying again."
+        actionButtonLabel="Open Submission History"
+        onActionButtonClick={openHistory}
+      />
+    );
+  if (upload.status === 'submit-refused' || upload.status === 'upload-refused' || upload.status === 'network-error') {
+    return (
+      <InlineNotification
+        kind="error"
+        lowContrast
+        title={upload.status === 'submit-refused' ? 'Submission was not saved.' : 'Upload failed.'}
+        subtitle="Check the reason below before trying again."
+      />
+    );
+  }
+  if (upload.status === 'structural-error') {
+    const count = upload.structuralErrors?.length ?? 0;
+    return (
+      <InlineNotification
+        kind="error"
+        lowContrast
+        hideCloseButton
+        title={count + (count === 1 ? ' issue' : ' issues') + ' found in submission'}
+        subtitle="Correct the issues in the XML and add the file again."
+      />
+    );
+  }
+  const errors = countErrors(upload.issues ?? null);
+  const warnings = countWarnings(upload.issues ?? null);
+  if (!ready)
+    return (
+      <InlineNotification
+        lowContrast
+        hideCloseButton
+        kind="error"
+        title={
+          errors ? errors + (errors === 1 ? ' error' : ' errors') + ' found.' : 'This file is not ready to submit.'
+        }
+        subtitle={
+          upload.businessResult?.code === 'INVOICES_REJECTED'
+            ? upload.businessResult.message
+            : 'Check the highlighted fields or correct the XML and add it again. No invoices from this file are saved.'
+        }
+      />
+    );
+  return (
+    <InlineNotification
+      lowContrast
+      hideCloseButton
+      kind={warnings ? 'warning' : 'info'}
+      title={
+        warnings
+          ? warnings + (warnings === 1 ? ' warning' : ' warnings') + ' found.'
+          : upload.label + ' passed validation.'
+      }
+      subtitle={warnings ? 'Review the warnings before you submit.' : 'Review the file to submit your invoices.'}
+    />
+  );
+}
 
-  // Progress text shown by the inline loader for each in-flight phase.
-  const loadingDescription = (): string => {
-    if (status === 'parsing') return 'Parsing and validating schema…';
-    if (status === 'submitting') return 'Submitting…';
-    return 'Running business validation…';
-  };
+function UploadReview({ uploads }: { uploads: Upload[] }) {
+  const [expanded, setExpanded] = useState<number>();
+  return (
+    <section className="submission-table">
+      <div className="submission-table__heading">
+        <h3>Submissions to create ({uploads.length})</h3>
+      </div>
+      <div className="submission-table__scroll">
+        <table aria-label="Submissions to create">
+          <thead>
+            <tr>
+              <th scope="col">Submission file</th>
+              <th scope="col">Client / location</th>
+              <th scope="col">Invoices</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {uploads.map((upload) => {
+              const open = expanded === upload.id;
+              return (
+                <Fragment key={upload.id}>
+                  <tr>
+                    <th scope="row">
+                      <button
+                        type="button"
+                        className="submission-filename"
+                        aria-expanded={open}
+                        onClick={() => setExpanded(open ? undefined : upload.id)}
+                      >
+                        {open ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
+                        {upload.label}
+                      </button>
+                    </th>
+                    <td>
+                      {upload.fields.submissionClientNumber} / {upload.fields.submissionClientLocnCode}
+                    </td>
+                    <td>{upload.submission?.invoices.length}</td>
+                    <td>
+                      <FileStatus upload={upload} />
+                    </td>
+                  </tr>
+                  {open && (
+                    <tr>
+                      <td colSpan={4} className="submission-details">
+                        <SubmissionPreview upload={upload} readOnly />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+interface PreviewProps {
+  upload: Upload;
+  update?: UpdateUpload;
+  clients?: readonly string[];
+  readOnly: boolean;
+}
+
+function SubmissionPreview({ upload, update, clients, readOnly }: PreviewProps) {
+  const { submission, fields, clientFieldErrors, businessResult, issues = null } = upload;
+  const [expanded, setExpandedRowIds] = useState<Set<string>>();
+  const validationStale = staleVerdict(upload);
 
   // Metadata field issues (submission-level messages that map to a field).
   const fieldIssue = (key: string): { errorText?: string; warningText?: string } => {
@@ -512,46 +561,26 @@ export function UploadSubmissionPage() {
     return { errorText: errorText || undefined, warningText: warningText || undefined };
   };
 
-  const setField = (key: keyof EditableFields, value: string) => {
-    setFields((prev) => ({ ...prev, [key]: value }));
-
+  const setField = (key: keyof SubmissionEdits, value: string) => {
     const next = { ...fields, [key]: value };
-
-    if (revalidationKeyOf(businessEdits(next)) !== revalidationKeyOf(businessEdits(fields))) {
-      revalidateSeq.current += 1;
-    }
-
-    // Re-run the client-side (required/pattern) check for the field being edited,
-    // so its inline error appears or lifts as the user types — matching the report
-    // pages. Only this field's error is read, so the other values in `next`
-    // do not affect the outcome. The others keep whatever Submit last reported;
-    // scoping it this way also means the effect above can treat a standing client
-    // error as "don't bother the server yet".
-    const { fieldErrors } = splitMessages(
-      validateSubmissionMetadata(businessEdits(next), allowedClientNumbers).messages,
-      SUBMISSION_METADATA_KEY_TO_FIELD,
-    );
-    setClientFieldErrors((prev) => ({ ...prev, [key]: fieldErrors[key] ?? '' }));
-    // Drop any server issue routed to this field too, so the red highlight lifts
-    // while they correct it. Submit stays blocked until the debounced
-    // re-validation lands a fresh verdict, which re-surfaces anything still wrong.
-    setIssues((prev) => {
-      if (!prev?.submissionFields[key]) return prev;
-      const submissionFields = { ...prev.submissionFields };
-      delete submissionFields[key];
-      return { ...prev, submissionFields };
-    });
+    update?.(upload.id, { fields: next, clientFieldErrors: fieldErrorsFor(next, clients) });
   };
 
   /**
    * Renders one editable metadata field. Autofilled from the parsed submission
-   * and disabled until a file has parsed. A client-side (required/pattern) error
-   * takes precedence and shows inline red; otherwise any submission-level
-   * validation message mapped to `issueKey` is surfaced (error → warning).
+   * and read-only during review and submission. Show the server's field
+   * message when available, falling back to local metadata checks.
    */
-  const editableField = (id: string, label: string, key: keyof EditableFields, issueKey?: string) => {
-    const serverIssue = issueKey ? fieldIssue(issueKey) : {};
-    const errorText = clientFieldErrors[key] || serverIssue.errorText;
+  const editableField = (id: string, label: string, key: keyof SubmissionEdits, issueKey?: string) => {
+    if (!update)
+      return (
+        <div className="upload-submission-page__field">
+          <strong>{label}</strong>
+          <p>{fields[key] || '—'}</p>
+        </div>
+      );
+    const serverIssue = issueKey && !validationStale ? fieldIssue(issueKey) : {};
+    const errorText = serverIssue.errorText || clientFieldErrors[key];
     const warningText = serverIssue.warningText;
     return (
       <div className="upload-submission-page__field">
@@ -560,7 +589,7 @@ export function UploadSubmissionPage() {
           labelText={label}
           value={fields[key]}
           onChange={(e) => setField(key, e.target.value)}
-          disabled={isBusy}
+          disabled={readOnly}
           invalid={!!errorText}
           invalidText={errorText}
           warn={!errorText && !!warningText}
@@ -585,6 +614,7 @@ export function UploadSubmissionPage() {
     lineItemsByInvoice.set(li.invoiceIndex, group);
   }
 
+  const expandedRowIds = expanded ?? new Set(invoiceRows.map((row) => row.id));
   const expandAllInvoices = () => setExpandedRowIds(new Set(invoiceRows.map((row) => row.id)));
   const collapseAllInvoices = () => setExpandedRowIds(new Set());
 
@@ -624,332 +654,113 @@ export function UploadSubmissionPage() {
     { key: 'totalPieces', header: 'Total Pieces', align: 'right', renderCell: (r) => formatNumber(r.totalPieces) },
   ];
 
-  const renderNetworkError = () => (
-    <InlineNotification
-      kind="error"
-      lowContrast
-      title="Upload failed."
-      subtitle="Could not reach the server. Please try again."
-      onClose={() => setNotificationVisible(false)}
-      className="upload-submission-page__notification"
-    />
-  );
+  if (!submission) return null;
+  return (
+    <div className="submission-preview">
+      {/* Submission Metadata */}
 
-  const renderUploadRefused = () => (
-    <InlineNotification
-      kind="error"
-      lowContrast
-      title="Upload failed."
-      subtitle={uploadRefusalMessage}
-      onClose={() => setNotificationVisible(false)}
-      className="upload-submission-page__notification"
-    />
-  );
+      <section className="upload-submission-page__card">
+        <h2 className="upload-submission-page__card-title">Submission Metadata</h2>
+        <div className="upload-submission-page__field-grid">
+          {editableField('field-email', 'Email Address', 'email')}
+          {editableField('field-telephone', 'Telephone Number', 'telephone', 'telephone')}
+        </div>
+      </section>
 
-  // The save may have committed without a confirmation, so point to History rather than a retry.
-  const renderSubmitUnconfirmed = () => (
-    <ActionableNotification
-      inline
-      kind="warning"
-      lowContrast
-      hideCloseButton
-      title="We could not confirm your submission."
-      subtitle="The server did not confirm the save, so it may have been saved. Check Submission History before you upload this file again."
-      actionButtonLabel="Open Submission History"
-      onActionButtonClick={() => setPageNavigationTarget(ROUTES.SUBMISSION_HISTORY)}
-      className="upload-submission-page__notification"
-    />
-  );
+      {/* Submission Details */}
 
-  // The server refused the save, so nothing was stored; its message says what to correct.
-  const renderSubmitRefused = () => (
-    <InlineNotification
-      kind="error"
-      lowContrast
-      title="Submission was not saved."
-      subtitle={submitRefusalMessage}
-      onClose={() => setNotificationVisible(false)}
-      className="upload-submission-page__notification"
-    />
-  );
+      <section className="upload-submission-page__card">
+        <h2 className="upload-submission-page__card-title">Submission Details</h2>
+        <div className="upload-submission-page__field-grid">
+          {editableField('field-month-complete', 'Month Complete', 'monthComplete', 'monthComplete')}
+          {editableField('field-seller-submission', 'Seller Submission', 'sellerSubmission', 'sellerSubmission')}
+        </div>
+      </section>
 
-  const renderStructuralError = () => {
-    const issueRows = toStructuralIssueRows(structuralErrors);
-    const issueColumns: DataPreviewColumn<StructuralIssueRow>[] = [
-      { key: 'issue', header: 'Issue', renderCell: (r) => r.issue },
-      {
-        key: 'location',
-        header: 'File location',
-        renderCell: (r) => <span className="upload-submission-page__issue-location">{r.location || '—'}</span>,
-      },
-      { key: 'detail', header: 'Detail', renderCell: (r) => r.detail },
-    ];
-    const count = issueRows.length;
-    return (
-      <>
-        <div className="upload-submission-page__notification">
-          <InlineNotification
-            kind="error"
-            lowContrast
-            hideCloseButton
-            title={`${count} issue${count === 1 ? '' : 's'} found in submission`}
-            subtitle="Correct the issues in your source file, then replace the file to continue."
+      {/* Submitter Information */}
+
+      <section className="upload-submission-page__card">
+        <h2 className="upload-submission-page__card-title">Submitter Information</h2>
+        <div className="upload-submission-page__field-grid">
+          {editableField(
+            'field-submission-client-number',
+            'Submission Client Number',
+            'submissionClientNumber',
+            'submissionClientNumber',
+          )}
+          {editableField(
+            'field-submission-client-locn-code',
+            'Submission Client Location Code',
+            'submissionClientLocnCode',
+            'submissionClientLocnCode',
+          )}
+        </div>
+      </section>
+
+      {/* Invoice Details — each invoice expands to reveal its line items. */}
+
+      <section className="upload-submission-page__card">
+        <div className="upload-submission-page__card-header">
+          <div>
+            <h2 className="upload-submission-page__card-title upload-submission-page__card-title--flush">
+              Invoice Details
+            </h2>
+            <p className="upload-submission-page__card-count">
+              {invoiceRows.length} invoice {invoiceRows.length === 1 ? 'entry' : 'entries'} · {lineItemRows.length} line
+              item {lineItemRows.length === 1 ? 'entry' : 'entries'}
+            </p>
+            {invoiceRows.length > 0 && (
+              <div className="upload-submission-page__expand-actions">
+                <Link
+                  href="#"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    expandAllInvoices();
+                  }}
+                >
+                  Expand all
+                </Link>
+                <span aria-hidden="true">|</span>
+                <Link
+                  href="#"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    collapseAllInvoices();
+                  }}
+                >
+                  Collapse all
+                </Link>
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="upload-submission-page__card-table upload-submission-page__invoice-table">
+          <DataPreviewTable
+            rows={invoiceRows}
+            columns={invoiceColumns}
+            emptyMessage={EMPTY_TABLE_MESSAGE}
+            expandable
+            expandedRowIds={expandedRowIds}
+            onExpandedRowIdsChange={setExpandedRowIds}
+            rowClassName={(row) => {
+              // Accent the row by severity, but only once validation has run.
+              if (!businessResult) return undefined;
+              const severity = invoiceSeverity(collectInvoiceIssues(issues, row.index));
+              return severity === 'none' ? undefined : `upload-submission-page__invoice-row--${severity}`;
+            }}
+            renderExpandedContent={(row) => (
+              <InvoiceDetailPanel
+                invoice={row}
+                invoiceNumber={row.invoiceNumber ?? '—'}
+                lineItems={lineItemsByInvoice.get(row.index) ?? []}
+                issuesByRowId={lineIssuesByRowId}
+                issues={collectInvoiceIssues(issues, row.index)}
+                fieldIssues={issues?.invoices[row.index]?.fields ?? {}}
+              />
+            )}
           />
         </div>
-        <section className="upload-submission-page__card">
-          <div className="upload-submission-page__card-header">
-            <h2 className="upload-submission-page__card-title upload-submission-page__card-title--flush">
-              Validation issues ({count})
-            </h2>
-            <Button
-              kind="ghost"
-              size="sm"
-              renderIcon={Download}
-              onClick={() =>
-                downloadBlob(
-                  new Blob([structuralIssuesToCsv(issueRows)], { type: 'text/csv;charset=utf-8;' }),
-                  'validation-issues.csv',
-                )
-              }
-            >
-              Download issues (.csv)
-            </Button>
-          </div>
-          <div className="upload-submission-page__card-table upload-submission-page__issues-table">
-            <DataPreviewTable rows={issueRows} columns={issueColumns} emptyMessage="No issues." />
-          </div>
-        </section>
-      </>
-    );
-  };
-
-  const renderBusinessResult = () => {
-    // The top notification reflects the worst severity actually present across
-    // the whole submission (errors → red, warnings-only → amber, clean → green),
-    // rather than the response's accept/reject flags — so a submission that
-    // parsed with only warnings still reads as a warning, not a pass. It also
-    // carries the submission-level (form) messages that aren't tied to any
-    // invoice; per-invoice and per-line issues are surfaced locally on each
-    // invoice (a severity badge on the row and a list in its expanded panel).
-    const severity = submissionSeverity(issues);
-    const banner = STATUS_BANNER[severity];
-    // Each banner leads with a live, severity-specific title: the clean banner
-    // names the uploaded file ("sub.xml was uploaded with no issues found."),
-    // the warning / error banners lead with the live count ("3 warnings found." /
-    // "2 errors found."). The clean title is self-contained, so it drops the
-    // supporting subtitle the warning / error banners carry.
-    const warnings = countWarnings(issues);
-    const errors = countErrors(issues);
-    let title: string;
-    if (severity === 'warning') title = `${warnings} warning${warnings === 1 ? '' : 's'} found.`;
-    else if (severity === 'error') title = `${errors} error${errors === 1 ? '' : 's'} found.`;
-    else title = `${fileName ?? 'The file'} was uploaded with no issues found.`;
-    let subtitle: string | undefined = severity === 'none' ? undefined : banner.subtitle;
-    if (severity === 'error' && businessResult?.code === INVOICES_REJECTED) subtitle = businessResult.message;
-    return (
-      <div className="upload-submission-page__notification">
-        <InlineNotification kind={banner.kind} lowContrast title={title} subtitle={subtitle} hideCloseButton />
-        {issues?.formIssues.map((issue) => (
-          <InlineNotification
-            key={`form-${issue.type}-${issue.message}`}
-            className="upload-submission-page__issue-banner"
-            kind={issue.type === 'ERROR' ? 'error' : 'warning'}
-            lowContrast
-            hideCloseButton
-            title={issue.message}
-          />
-        ))}
-      </div>
-    );
-  };
-
-  const renderIdle = () => (
-    <InlineNotification
-      kind="info"
-      lowContrast
-      title="No XML file uploaded."
-      subtitle="Please upload a valid XML file to populate the submission form."
-      onClose={() => setNotificationVisible(false)}
-      className="upload-submission-page__notification"
-    />
-  );
-
-  const renderStatus = () => {
-    // Carbon keeps a closed banner closed, so closing unmounts it and the next upload or submit mounts a new one.
-    const dismissed = !notificationVisible;
-    if (status === 'network-error') return dismissed ? null : renderNetworkError();
-    if (status === 'upload-refused') return dismissed ? null : renderUploadRefused();
-    if (status === 'submit-unconfirmed') return renderSubmitUnconfirmed();
-    if (status === 'submit-refused') return dismissed ? null : renderSubmitRefused();
-    if (status === 'structural-error') return renderStructuralError();
-    if (status === 'done' && businessResult) return renderBusinessResult();
-    if (status === 'idle' && notificationVisible) return renderIdle();
-    return null;
-  };
-
-  const statusBlock = renderStatus();
-
-  return (
-    <div className="upload-submission-page">
-      <Grid fullWidth>
-        <PageTitle title="CSP Submission" subtitle="Submit your monthly CSP report in XML format." />
-
-        {/* Upload card */}
-        <Column lg={16} md={8} sm={4} className="upload-submission-page__section">
-          <section className="upload-submission-page__card">
-            <h2 className="upload-submission-page__card-title">Upload XML File</h2>
-            <div className="upload-submission-page__card-body">
-              <FileDropZone accept=".xml" onFileSelected={handleFileSelected} disabled={isBusy} />
-              {(isBusy || fileName) && (
-                <div className="upload-submission-page__upload-status">
-                  {isBusy ? (
-                    <InlineLoading description={loadingDescription()} />
-                  ) : (
-                    <span className="upload-submission-page__file-name">Selected file: {fileName}</span>
-                  )}
-                </div>
-              )}
-            </div>
-          </section>
-        </Column>
-
-        {/* Status notification */}
-        {statusBlock && (
-          <Column lg={16} md={8} sm={4} className="upload-submission-page__section">
-            {statusBlock}
-          </Column>
-        )}
-
-        {/* Everything below only appears once a valid file has parsed. */}
-        {hasSubmission && (
-          <>
-            {/* Submission Metadata */}
-            <Column lg={16} md={8} sm={4} className="upload-submission-page__section">
-              <section className="upload-submission-page__card">
-                <h2 className="upload-submission-page__card-title">Submission Metadata</h2>
-                <div className="upload-submission-page__field-grid">
-                  {editableField('field-email', 'Email Address', 'email')}
-                  {editableField('field-telephone', 'Telephone Number', 'telephone', 'telephone')}
-                </div>
-              </section>
-            </Column>
-
-            {/* Submission Details */}
-            <Column lg={16} md={8} sm={4} className="upload-submission-page__section">
-              <section className="upload-submission-page__card">
-                <h2 className="upload-submission-page__card-title">Submission Details</h2>
-                <div className="upload-submission-page__field-grid">
-                  {editableField('field-month-complete', 'Month Complete', 'monthComplete', 'monthComplete')}
-                  {editableField(
-                    'field-seller-submission',
-                    'Seller Submission',
-                    'sellerSubmission',
-                    'sellerSubmission',
-                  )}
-                </div>
-              </section>
-            </Column>
-
-            {/* Submitter Information */}
-            <Column lg={16} md={8} sm={4} className="upload-submission-page__section">
-              <section className="upload-submission-page__card">
-                <h2 className="upload-submission-page__card-title">Submitter Information</h2>
-                <div className="upload-submission-page__field-grid">
-                  {editableField(
-                    'field-submission-client-number',
-                    'Submission Client Number',
-                    'submissionClientNumber',
-                    'submissionClientNumber',
-                  )}
-                  {editableField(
-                    'field-submission-client-locn-code',
-                    'Submission Client Location Code',
-                    'submissionClientLocnCode',
-                    'submissionClientLocnCode',
-                  )}
-                </div>
-              </section>
-            </Column>
-
-            {/* Invoice Details — each invoice expands to reveal its line items. */}
-            <Column lg={16} md={8} sm={4} className="upload-submission-page__section">
-              <section className="upload-submission-page__card">
-                <div className="upload-submission-page__card-header">
-                  <div>
-                    <h2 className="upload-submission-page__card-title upload-submission-page__card-title--flush">
-                      Invoice Details
-                    </h2>
-                    <p className="upload-submission-page__card-count">
-                      {invoiceRows.length} invoice {invoiceRows.length === 1 ? 'entry' : 'entries'} ·{' '}
-                      {lineItemRows.length} line item {lineItemRows.length === 1 ? 'entry' : 'entries'}
-                    </p>
-                    {invoiceRows.length > 0 && (
-                      <div className="upload-submission-page__expand-actions">
-                        <Link
-                          href="#"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            expandAllInvoices();
-                          }}
-                        >
-                          Expand all
-                        </Link>
-                        <span aria-hidden="true">|</span>
-                        <Link
-                          href="#"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            collapseAllInvoices();
-                          }}
-                        >
-                          Collapse all
-                        </Link>
-                      </div>
-                    )}
-                  </div>
-                  <div className="upload-submission-page__actions">
-                    {/* Explains why Submit is briefly disabled after an edit. */}
-                    {revalidationPending && <InlineLoading description="Re-checking your changes…" />}
-                    <Button kind="tertiary" size="md" onClick={handleClear} disabled={isBusy}>
-                      Clear
-                    </Button>
-                    <Button kind="primary" size="md" onClick={handleSubmit} disabled={isBusy || !canSubmit}>
-                      Submit
-                    </Button>
-                  </div>
-                </div>
-                <div className="upload-submission-page__card-table upload-submission-page__invoice-table">
-                  <DataPreviewTable
-                    rows={invoiceRows}
-                    columns={invoiceColumns}
-                    emptyMessage={EMPTY_TABLE_MESSAGE}
-                    expandable
-                    expandedRowIds={expandedRowIds}
-                    onExpandedRowIdsChange={setExpandedRowIds}
-                    rowClassName={(row) => {
-                      // Accent the row by severity, but only once validation has run.
-                      if (!businessResult) return undefined;
-                      const severity = invoiceSeverity(collectInvoiceIssues(issues, row.index));
-                      return severity === 'none' ? undefined : `upload-submission-page__invoice-row--${severity}`;
-                    }}
-                    renderExpandedContent={(row) => (
-                      <InvoiceDetailPanel
-                        invoice={row}
-                        invoiceNumber={row.invoiceNumber ?? '—'}
-                        lineItems={lineItemsByInvoice.get(row.index) ?? []}
-                        issuesByRowId={lineIssuesByRowId}
-                        issues={collectInvoiceIssues(issues, row.index)}
-                        fieldIssues={issues?.invoices[row.index]?.fields ?? {}}
-                      />
-                    )}
-                  />
-                </div>
-              </section>
-            </Column>
-          </>
-        )}
-      </Grid>
-      {discardPrompt}
+      </section>
     </div>
   );
 }

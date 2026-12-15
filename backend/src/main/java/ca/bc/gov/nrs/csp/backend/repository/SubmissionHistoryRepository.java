@@ -43,7 +43,7 @@ import java.util.Optional;
  * {@code submitter_email} / {@code submitter_phone} columns on
  * {@code csp_submission} (captured at submit time), not from the client's
  * contact info in {@code client_location}. The admin comment is the first
- * non-null {@code reviewer_notes} across the submission's invoices.</p>
+ * visible non-null {@code reviewer_notes} across the submission's invoices.</p>
  *
  * <p>Submitted By and the contact details are shown only to staff and the submitting organization, as in legacy.
  * A client that is only buyer or seller on another organization's submission gets them as null.</p>
@@ -77,7 +77,7 @@ public class SubmissionHistoryRepository {
                    (SELECT COUNT(*)
                       FROM THE.coastal_log_sale ic
                      WHERE ic.csp_submission_id = sub.csp_submission_id
-                       AND ic.reviewer_notes IS NOT NULL%1$s)                                    AS commented_invoice_count
+                       AND %3$s IS NOT NULL%1$s)                                                 AS commented_invoice_count
             FROM   THE.csp_submission sub
             INNER JOIN THE.csp_submission_status_code subStatus
                     ON sub.csp_submission_status_code = subStatus.csp_submission_status_code
@@ -121,7 +121,7 @@ public class SubmissionHistoryRepository {
                    (SELECT cmt.reviewer_notes
                       FROM THE.coastal_log_sale cmt
                      WHERE cmt.csp_submission_id = sub.csp_submission_id
-                       AND cmt.reviewer_notes IS NOT NULL%1$s
+                       AND %6$s IS NOT NULL%1$s
                        AND ROWNUM = 1)                                                         AS admin_comment
             FROM   THE.csp_submission sub
             INNER JOIN THE.csp_submission_status_code subStatus
@@ -168,7 +168,7 @@ public class SubmissionHistoryRepository {
                    inv.log_sale_sort_code                                   AS primary_sort_code,
                    inv.client_primary_sort_code                             AS client_primary_sort_code,
                    inv.submitter_notes                                      AS submitter_notes,
-                   inv.reviewer_notes                                       AS staff_comment,
+                   %s                                                       AS staff_comment,
                    -- Both parties are read; the mapper picks the other party with the invoice page's rule.
                    sub.client_number                                        AS submission_client_number,
                    sub.client_locn_code                                     AS submission_client_locn_code,
@@ -235,7 +235,7 @@ public class SubmissionHistoryRepository {
     private static final String INVOICE_COMMENTS_QUERY = """
             SELECT inv.client_invoice_no                                    AS invoice_number,
                    COALESCE(st.description, inv.log_sale_entry_status_code)  AS status,
-                   inv.reviewer_notes                                       AS comment_text
+                   %s                                                       AS comment_text
             FROM   THE.coastal_log_sale inv
             INNER JOIN THE.csp_submission sub
                     ON inv.csp_submission_id = sub.csp_submission_id
@@ -279,7 +279,7 @@ public class SubmissionHistoryRepository {
         MapSqlParameterSource params = new MapSqlParameterSource();
         String orderBy = buildOrderBy(pageable.getSort());
         String listQuery = LIST_QUERY.formatted(invoiceScopeClause(scope, params, "ic"),
-                ownSubmissionOnly(scope, params, "sub.entry_userid"))
+                ownSubmissionOnly(scope, params, "sub.entry_userid"), visibleReviewerNotes(scope, "ic"))
                 + submissionScopeClause(scope, params);
 
         String dataSql = listQuery
@@ -325,7 +325,8 @@ public class SubmissionHistoryRepository {
                 submissionScopeClause(scope, headerParams),
                 ownSubmissionOnly(scope, headerParams, "sub.entry_userid"),
                 ownSubmissionOnly(scope, headerParams, "sub.submitter_email"),
-                ownSubmissionOnly(scope, headerParams, "sub.submitter_phone"));
+                ownSubmissionOnly(scope, headerParams, "sub.submitter_phone"),
+                visibleReviewerNotes(scope, "cmt"));
 
         SubmissionDetailHeader header;
         try {
@@ -352,7 +353,8 @@ public class SubmissionHistoryRepository {
         MapSqlParameterSource params = new MapSqlParameterSource("id", header.cspSubmissionId());
 
         String invoiceScope = invoiceScopeClause(scope, params, "inv");
-        List<SubmissionInvoiceResponse> invoices = jdbc.query(DETAIL_INVOICES_QUERY.formatted(invoiceScope), params,
+        List<SubmissionInvoiceResponse> invoices = jdbc.query(
+                DETAIL_INVOICES_QUERY.formatted(visibleReviewerNotes(scope, "inv"), invoiceScope), params,
                 (rs, rowNum) -> {
             boolean submittedBySeller = InvoiceSubmitterSide.submittedBySeller(
                     rs.getString("submission_client_number"), rs.getString("submission_client_locn_code"),
@@ -425,7 +427,8 @@ public class SubmissionHistoryRepository {
     /** Per-invoice status + reviewer comment for a submission's expanded "Invoice comments" sub-table. */
     public List<SubmissionInvoiceCommentResponse> findInvoiceComments(Long cspSubmissionId, ClientScope scope) {
         MapSqlParameterSource params = new MapSqlParameterSource("id", cspSubmissionId);
-        String sql = INVOICE_COMMENTS_QUERY.formatted(invoiceScopeClause(scope, params, "inv"));
+        String sql = INVOICE_COMMENTS_QUERY.formatted(visibleReviewerNotes(scope, "inv"),
+                invoiceScopeClause(scope, params, "inv"));
         return jdbc.query(sql, params, (rs, rowNum) ->
                 new SubmissionInvoiceCommentResponse(
                         rs.getString(COL_INVOICE_NUMBER),
@@ -455,6 +458,18 @@ public class SubmissionHistoryRepository {
         }
         return " AND EXISTS (SELECT 1 FROM THE.coastal_log_sale vis WHERE vis.csp_submission_id = sub.csp_submission_id"
                 + invoiceScopeClause(scope, params, "vis") + ")";
+    }
+
+    // ESF publishes electronic invoice rejection reasons to the submitting organization,
+    // even while other invoices are under review. A rejected parent alone is insufficient.
+    // Apply this to the badge, header, expanded history row and invoice detail alike.
+    private static String visibleReviewerNotes(ClientScope scope, String invoiceAlias) {
+        String notes = invoiceAlias + ".reviewer_notes";
+        if (scope.isUnrestricted()) {
+            return notes;
+        }
+        return "CASE WHEN sub.submission_id IS NOT NULL AND sub.client_number IN (:clientNumbers)"
+                + " AND " + invoiceAlias + ".log_sale_entry_status_code = 'REJ' THEN " + notes + " END";
     }
 
     // A submission column only staff and the submitting organization may read; null for anyone else.

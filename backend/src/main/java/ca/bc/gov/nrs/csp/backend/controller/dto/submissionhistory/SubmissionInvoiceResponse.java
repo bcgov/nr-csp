@@ -88,6 +88,6 @@ public record SubmissionInvoiceResponse(
         @Schema(description = "Submitter notes for the invoice (submitter_notes). May be null.")
         String submitterNotes,
 
-        @Schema(description = "Staff/reviewer comment for the invoice (reviewer_notes). May be null.")
+        @Schema(description = "Reviewer comment visible to the caller, or null.")
         String staffComment
 ) {}

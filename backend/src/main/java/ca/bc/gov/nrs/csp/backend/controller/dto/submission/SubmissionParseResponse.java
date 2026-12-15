@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Response for the submission parse endpoint. It combines the structural
@@ -46,7 +47,9 @@ public record SubmissionParseResponse(
             String submissionClientNumber,
             String submissionClientLocnCode,
             List<ParsedInvoice> invoices,
-            List<ParsedLineItem> lineItems
+            List<ParsedLineItem> lineItems,
+            @Schema(description = "Original XML lines keyed by field, invoice/field or invoice/item/field (1-based)")
+            Map<String, Integer> sourceLines
     ) {}
 
     /**

@@ -15,6 +15,7 @@ import {
 } from '@/services/submissionHistory.service';
 import { formatShortDate } from '@/utils/format';
 import { sanitizeNotificationText } from '@/utils/notificationMessages';
+import { awaitingFreshSubmission } from '@/utils/submissionRefresh';
 
 import InvoiceCommentsPanel from './InvoiceCommentsPanel';
 import './index.scss';
@@ -84,8 +85,8 @@ export function SubmissionHistoryPage() {
     sort: sortParam,
   };
 
-  const { data, isSuccess, isFetching, isPaused, isPlaceholderData, isError, error, refetch } =
-    useSubmissionHistoryListQuery(queryParams);
+  const history = useSubmissionHistoryListQuery(queryParams);
+  const { data, isSuccess, isFetching, isPaused, isPlaceholderData, isError, error, refetch } = history;
 
   // A failed lookup shows its error and Retry in place of the table. Until a reply succeeds the table
   // shows loading, also while a request waits offline, so "No submissions found" follows only a
@@ -197,11 +198,11 @@ export function SubmissionHistoryPage() {
               expandable
               expandedRowIds={expandedRowIds}
               onExpandedRowIdsChange={setExpandedRowIds}
-              renderExpandedContent={(row) => (
-                <InvoiceCommentsPanel submissionId={row.cspSubmissionId} enabled={expandedRowIds.has(row.id)} />
-              )}
+              renderExpandedContent={(row) =>
+                expandedRowIds.has(row.id) ? <InvoiceCommentsPanel submissionId={row.cspSubmissionId} /> : null
+              }
               isLoading={!isSuccess}
-              isFetching={isPlaceholderData}
+              isFetching={isPlaceholderData || awaitingFreshSubmission(history)}
               page={currentPage}
               pageSize={pageSize}
               totalItems={totalElements}

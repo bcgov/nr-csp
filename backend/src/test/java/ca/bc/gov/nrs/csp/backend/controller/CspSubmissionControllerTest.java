@@ -38,12 +38,15 @@ import org.springframework.web.multipart.MultipartFile;
 
 import javax.xml.datatype.DatatypeConstants;
 import javax.xml.datatype.DatatypeFactory;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.Month;
 import java.util.List;
 import java.util.Locale;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
@@ -115,6 +118,70 @@ class CspSubmissionControllerTest {
         return new CspSubmissionPersistenceService.PersistedSubmission(cspSubmissionId, cspSubmissionId + 900000L);
     }
 
+    private static MockMultipartFile zipped(byte[] content, String... names) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            for (String name : names) {
+                zip.putNextEntry(new ZipEntry(name));
+                if (!name.endsWith("/")) zip.write(content);
+                zip.closeEntry();
+            }
+        }
+        return new MockMultipartFile("file", "upload.ZIP", "application/zip", bytes.toByteArray());
+    }
+
+    @Test
+    void zipUsesTheSameXmlAndEnvelopeMetadataThroughoutIntake() throws Exception {
+        byte[] xml = esfWithTelephone("2505550100");
+        MockMultipartFile upload = zipped(xml, "folder/", "folder/.DS_Store", "__MACOSX/._test.xml", "folder/test.XML");
+        given(validationService.validateStructural(xml)).willReturn(SubmissionValidationResult.ok());
+        given(validationService.parse(xml)).willReturn(new StructuralValidationService.ValidationOutcome(
+                SubmissionValidationResult.ok(), sampleSubmission()));
+        given(validationService.validateBusiness(any(CSPSubmissionType.class))).willReturn(SubmissionValidationResult.ok());
+        given(persistenceService.persist(any(), any(), any())).willReturn(persisted(11L));
+
+        mockMvc.perform(multipart("/api/submissions/validate/structural").file(upload)).andExpect(status().isOk());
+        mockMvc.perform(multipart("/api/submissions/parse").file(upload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.submission.telephone").value("2505550100"));
+        mockMvc.perform(multipart("/api/submissions/validate/business").file(upload)).andExpect(status().isOk());
+        mockMvc.perform(multipart("/api/submissions/submit").file(upload)
+                        .param("email", "edited@example.com").param("telephone", "2505550101"))
+                .andExpect(status().isOk());
+        verify(persistenceService).persist(any(), eq("edited@example.com"), eq("2505550101"));
+    }
+
+    @Test
+    void expandedZipAcceptsTwentyMegabytesAndRejectsOneExtraByte() throws Exception {
+        // Keep the ratio below 100:1 so this exercises the absolute expanded size limit.
+        byte[] prefix = new byte[512 * 1024];
+        new java.util.Random(1234).nextBytes(prefix);
+        int limit = 20 * 1024 * 1024;
+        MockMultipartFile atLimit = zipped(java.util.Arrays.copyOf(prefix, limit), "invoice.xml");
+        assertThat(SubmissionUpload.readXml(atLimit)).hasSize(limit);
+
+        MockMultipartFile overLimit = zipped(java.util.Arrays.copyOf(prefix, limit + 1), "invoice.xml");
+        mockMvc.perform(multipart("/api/submissions/parse").file(overLimit))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("The ZIP expands too far. Upload the XML directly (maximum 20 MB)."));
+        verify(validationService, never()).parse(any());
+    }
+
+    @Test
+    void rejectsInvalidArchivesBeforeValidationOrPersistence() throws Exception {
+        byte[] bytes = "<xml/>".getBytes();
+        for (MockMultipartFile upload : List.of(
+                file("damaged.zip", bytes), zipped(bytes, "empty/"), zipped(new byte[0], "empty.xml"),
+                zipped(bytes, "one.xml", "two.xml"), zipped(bytes, "extra.txt", "one.xml"),
+                zipped(bytes, "nested.zip"), zipped(bytes, "dir/../one.xml"), zipped(bytes, "/one.xml"),
+                zipped(new byte[1024 * 1024 + 1], "compressed.xml"),
+                zipped(new byte[600000], "__MACOSX/metadata", "one.xml"))) {
+            mockMvc.perform(multipart("/api/submissions/submit").file(upload)).andExpect(status().isBadRequest());
+        }
+        verify(validationService, never()).parse(any());
+        verify(persistenceService, never()).persist(any(), any(), any());
+    }
+
     // ---------- structural endpoint ----------
 
     @Test
@@ -135,9 +202,10 @@ class CspSubmissionControllerTest {
         // ones (refactor doc §3.5 Step B): the parser detail rides in args and the
         // resolved message is locator-prefixed.
         messageSource.addMessage("XSD", Locale.getDefault(), "{0}");
+        messageSource.addMessage("upload.xml.flagValue", Locale.getDefault(), "{0} must be Y or N. You entered “{1}”.");
         SubmissionValidationResult failed = SubmissionValidationResult.failed(List.of(
                 SubmissionValidationError.of("line 5, col 30", "XSD",
-                        new Object[]{"cvc-enumeration-valid: Value 'MAYBE' is not facet-valid"})));
+                        new Object[]{"cvc-enumeration-valid: Value 'MAYBE' is not facet-valid", "sellerSubmission", "MAYBE"})));
         given(validationService.validateStructural(any())).willReturn(failed);
 
         mockMvc.perform(multipart("/api/submissions/validate/structural")
@@ -148,9 +216,9 @@ class CspSubmissionControllerTest {
                 .andExpect(jsonPath("$.errors[0].messageKey").value("XSD"))
                 .andExpect(jsonPath("$.errors[0].type").value("ERROR"))
                 .andExpect(jsonPath("$.errors[0].args[0]")
-                        .value("cvc-enumeration-valid: Value 'MAYBE' is not facet-valid"))
+                        .value("Seller Submission must be Y or N. You entered “MAYBE”."))
                 .andExpect(jsonPath("$.errors[0].message").value(
-                        "line 5, col 30: cvc-enumeration-valid: Value 'MAYBE' is not facet-valid"));
+                        "line 5, col 30: Seller Submission must be Y or N. You entered “MAYBE”."));
     }
 
     @Test
@@ -767,6 +835,31 @@ class CspSubmissionControllerTest {
                 .andExpect(jsonPath("$.submissionNumber").value(998765));
 
         verify(persistenceService).persist(any(), any(), any());
+    }
+
+    @Test
+    void submit_valid_returnsTheWarningsOfTheFinalCheck() throws Exception {
+        // A warning can first appear at save, after an earlier file in the same batch was saved.
+        messageSource.addMessage("invoice.boomnumber.duplicate.warning", Locale.getDefault(),
+                "These boom numbers have already been used. {0}");
+        given(validationService.parse(any())).willReturn(
+                new StructuralValidationService.ValidationOutcome(
+                        SubmissionValidationResult.ok(), sampleSubmission()));
+        given(validationService.validateBusiness(any(CSPSubmissionType.class))).willReturn(
+                new SubmissionValidationResult(true, List.of(SubmissionValidationError.warning("invoice #1 (INV-1)",
+                        "invoice.boomnumber.duplicate.warning", new Object[]{"BM-1"})),
+                        SubmissionValidationResult.ok().acceptance()));
+        given(persistenceService.persist(any(), any(), any())).willReturn(persisted(55L));
+
+        mockMvc.perform(multipart("/api/submissions/submit")
+                        .file(file("submission.xml", "<csp:CSPSubmission/>".getBytes())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(true))
+                .andExpect(jsonPath("$.submissionId").value(55))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].type").value("WARNING"))
+                .andExpect(jsonPath("$.errors[0].message").value(
+                        "invoice #1 (INV-1): These boom numbers have already been used. BM-1"));
     }
 
     @Test

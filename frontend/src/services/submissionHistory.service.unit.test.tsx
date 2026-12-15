@@ -73,7 +73,7 @@ describe('getSubmissionDetail', () => {
 
     const data = await getSubmissionDetail(42);
 
-    expect(apiClient.get).toHaveBeenCalledWith('/submission-history/42');
+    expect(apiClient.get).toHaveBeenCalledWith('/submission-history/42', { signal: undefined });
     expect(data).toEqual(detail);
   });
 });
@@ -85,7 +85,7 @@ describe('getSubmissionInvoiceComments', () => {
 
     const data = await getSubmissionInvoiceComments(42);
 
-    expect(apiClient.get).toHaveBeenCalledWith('/submission-history/42/invoices');
+    expect(apiClient.get).toHaveBeenCalledWith('/submission-history/42/invoices', { signal: undefined });
     expect(data).toEqual(comments);
   });
 });
@@ -154,21 +154,15 @@ describe('useSubmissionDetailQuery', () => {
     const { result } = renderHook(() => useSubmissionDetailQuery('7'), { wrapper: createWrapper() });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(apiClient.get).toHaveBeenCalledWith('/submission-history/7');
+    // The query's signal goes with the request, so leaving the screen cancels it.
+    expect(apiClient.get).toHaveBeenCalledWith('/submission-history/7', { signal: expect.any(AbortSignal) });
     expect(result.current.data).toEqual(detail);
   });
 });
 
 describe('useSubmissionInvoiceCommentsQuery', () => {
-  it('does not fetch for collapsed rows even with an id', async () => {
-    const { result } = renderHook(() => useSubmissionInvoiceCommentsQuery(7, false), { wrapper: createWrapper() });
-
-    await waitFor(() => expect(result.current.fetchStatus).toBe('idle'));
-    expect(apiClient.get).not.toHaveBeenCalled();
-  });
-
-  it('does not fetch when enabled but the id is null', async () => {
-    const { result } = renderHook(() => useSubmissionInvoiceCommentsQuery(null, true), { wrapper: createWrapper() });
+  it('does not fetch when the id is null', async () => {
+    const { result } = renderHook(() => useSubmissionInvoiceCommentsQuery(null), { wrapper: createWrapper() });
 
     await waitFor(() => expect(result.current.fetchStatus).toBe('idle'));
     expect(apiClient.get).not.toHaveBeenCalled();
@@ -178,10 +172,10 @@ describe('useSubmissionInvoiceCommentsQuery', () => {
     const comments = [{ invoiceNumber: 'INV-1', status: 'APP', comment: 'ok' }];
     vi.mocked(apiClient.get).mockResolvedValue({ data: comments });
 
-    const { result } = renderHook(() => useSubmissionInvoiceCommentsQuery(7, true), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useSubmissionInvoiceCommentsQuery(7), { wrapper: createWrapper() });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(apiClient.get).toHaveBeenCalledWith('/submission-history/7/invoices');
+    expect(apiClient.get).toHaveBeenCalledWith('/submission-history/7/invoices', { signal: expect.any(AbortSignal) });
     expect(result.current.data).toEqual(comments);
   });
 });
@@ -199,7 +193,7 @@ describe('submission-history queries under the app-wide aggressive cache', () =>
       seedKey: [...SUBMISSION_HISTORY_QUERY_KEY, 'invoice-comments', 7],
       stale: [{ invoiceNumber: 'INV-1', status: 'APP', comment: null }],
       fresh: [{ invoiceNumber: 'INV-1', status: 'APP', comment: 'Reviewer comment' }],
-      useHook: () => useSubmissionInvoiceCommentsQuery(7, true),
+      useHook: () => useSubmissionInvoiceCommentsQuery(7),
     },
     {
       label: 'submission detail',
@@ -232,7 +226,7 @@ describe('submission-history queries under the app-wide aggressive cache', () =>
     vi.mocked(apiClient.get).mockResolvedValue({ data: stale });
     const { wrapper } = createCachingWrapper();
 
-    const { result } = renderHook(() => useSubmissionInvoiceCommentsQuery(7, true), { wrapper });
+    const { result } = renderHook(() => useSubmissionInvoiceCommentsQuery(7), { wrapper });
     await waitFor(() => expect(result.current.data).toEqual(stale));
 
     // A comment saved in another tab/session while this one sat idle.

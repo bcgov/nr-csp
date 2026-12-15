@@ -23,7 +23,8 @@ laid out like the PDF, with its amounts, volumes and counts stored as numbers.
 - **Start date** and **End date** set the period. Choose a **Time frame** in
   months instead of an end date and CSP fills in **End date**: the last day of
   the month that many months on, counting the start month. Typing an end date
-  clears the time frame.
+  clears the time frame. Press **Tab** after typing a date to close the
+  calendar. Check both dates before you choose **Output format**.
 - Client names suggest clients after two letters; choose one from the list.
   Choosing a name fills the matching number, and the other way round. Each
   client is listed once, at its location `00`.

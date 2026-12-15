@@ -3,9 +3,8 @@ import { type FC } from 'react';
 
 import AvatarImage from '@/components/Layout/AvatarImage';
 import { BCEID_BUSINESS } from '@/context/auth/famRoles';
+import { primaryRole, type Role } from '@/context/auth/permissions';
 import { useAuth } from '@/context/auth/useAuth';
-
-import type { Role } from '@/context/auth/permissions';
 
 import './index.scss';
 
@@ -18,15 +17,6 @@ const ROLE_LABELS: Record<Role, string> = {
   SUBMITTER: 'Submitter',
 };
 
-// A user can hold several privileges; show the highest one, matching the single
-// "Role: …" line in the design.
-const ROLE_PRECEDENCE: Role[] = ['ADMIN', 'APPROVE', 'ENTRY', 'VIEW', 'SUBMITTER'];
-
-const primaryRoleLabel = (privileges: Role[]): string | undefined => {
-  const role = ROLE_PRECEDENCE.find((r) => privileges.includes(r));
-  return role ? ROLE_LABELS[role] : undefined;
-};
-
 export const HeaderPanelProfile: FC = () => {
   const { user, signOut } = useAuth();
 
@@ -35,7 +25,7 @@ export const HeaderPanelProfile: FC = () => {
   // identifier this panel is meant to hide. Prefer the display name, then the IDIR username, then the
   // local part of the email.
   const name = user?.displayName?.trim() || user?.idirUsername?.trim() || user?.email?.split('@')[0] || '';
-  const roleLabel = user ? primaryRoleLabel(user.privileges) : undefined;
+  const role = primaryRole(user?.privileges);
 
   return (
     <div className="header-panel-profile">
@@ -43,7 +33,7 @@ export const HeaderPanelProfile: FC = () => {
         <AvatarImage userName={name} size="large" />
         <div className="header-panel-profile-details">
           <p className="header-panel-profile-name">{name}</p>
-          {roleLabel && <p className="header-panel-profile-meta">Role: {roleLabel}</p>}
+          {role && <p className="header-panel-profile-meta">Role: {ROLE_LABELS[role]}</p>}
           {user?.idirUsername && (
             <p className="header-panel-profile-meta">
               {user.identityProvider === BCEID_BUSINESS ? 'BCeID' : 'IDIR'}: {user.idirUsername}

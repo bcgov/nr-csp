@@ -37,6 +37,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
@@ -73,7 +74,7 @@ public class CspSubmissionController implements CspSubmissionApi {
             "Submission failed validation. No invoices from this file are saved.";
     private static final String CODE_CLIENT_NOT_AUTHORIZED = "CLIENT_NOT_AUTHORIZED";
     private static final String MSG_CLIENT_NOT_AUTHORIZED = "Submission client is not one of your forest clients";
-    private static final String MSG_UPLOAD_MISSING = "file part 'file' is missing or empty";
+    private static final String MSG_UPLOAD_MISSING = "Choose an XML file that is not empty.";
     private static final String MSG_UPLOAD_UNREADABLE = "uploaded file could not be read";
     private static final String LOG_UPLOAD_UNREADABLE = "Could not read uploaded submission file: {}";
     private static final Pattern TELEPHONE_PATTERN = Pattern.compile("[0-9]{10}");
@@ -118,7 +119,7 @@ public class CspSubmissionController implements CspSubmissionApi {
 
         byte[] xml;
         try {
-            xml = file.getBytes();
+            xml = SubmissionUpload.readXml(file);
         } catch (IOException e) {
             log.warn(LOG_UPLOAD_UNREADABLE, e.getMessage());
             return ResponseEntity.badRequest().body(error(CODE_UPLOAD_UNREADABLE, MSG_UPLOAD_UNREADABLE));
@@ -165,7 +166,7 @@ public class CspSubmissionController implements CspSubmissionApi {
 
         byte[] xml;
         try {
-            xml = file.getBytes();
+            xml = SubmissionUpload.readXml(file);
         } catch (IOException e) {
             log.warn(LOG_UPLOAD_UNREADABLE, e.getMessage());
             return ResponseEntity.badRequest().body(
@@ -188,7 +189,7 @@ public class CspSubmissionController implements CspSubmissionApi {
         // Email/telephone live only in the ESF envelope (absent for a bare CSP body).
         SubmissionEnvelopeStripper.SubmissionMetadata metadata = envelopeStripper.extractMetadata(xml);
         SubmissionParseResponse.ParsedSubmission content =
-                toParsedSubmission((CSPSubmissionType) outcome.submission(), metadata);
+                toParsedSubmission((CSPSubmissionType) outcome.submission(), metadata, outcome.sourceLines());
         return ResponseEntity.ok(new SubmissionParseResponse(
                 true, "OK", "Submission parsed", List.of(), content));
     }
@@ -209,7 +210,7 @@ public class CspSubmissionController implements CspSubmissionApi {
 
         byte[] xml;
         try {
-            xml = file.getBytes();
+            xml = SubmissionUpload.readXml(file);
         } catch (IOException e) {
             log.warn(LOG_UPLOAD_UNREADABLE, e.getMessage());
             return ResponseEntity.badRequest().body(
@@ -262,9 +263,11 @@ public class CspSubmissionController implements CspSubmissionApi {
 
         CspSubmissionPersistenceService.PersistedSubmission saved =
                 persistenceService.persist(submission, submitterEmail, submitterPhone);
+        // A warning can first appear here, for example after an earlier file in the same batch was saved.
+        List<ValidationMessageResponse> warnings = result.errors().stream().map(this::toMessageResponse).toList();
         return ResponseEntity.ok(new SubmissionSubmitResponse(
                 true, "OK", "Submission saved.", saved.cspSubmissionId(), saved.submissionNumber(),
-                result.acceptance().accepted(), List.of(), List.of()));
+                result.acceptance().accepted(), List.of(), warnings));
     }
 
     /**
@@ -359,7 +362,8 @@ public class CspSubmissionController implements CspSubmissionApi {
      * the exact invoice/line the locators reference.
      */
     private SubmissionParseResponse.ParsedSubmission toParsedSubmission(
-            CSPSubmissionType submission, SubmissionEnvelopeStripper.SubmissionMetadata metadata) {
+            CSPSubmissionType submission, SubmissionEnvelopeStripper.SubmissionMetadata metadata,
+            Map<String, Integer> sourceLines) {
         CSPSubmitterType submitter = submission.getCSPSubmitter();
 
         List<SubmissionParseResponse.ParsedInvoice> invoices = new ArrayList<>();
@@ -387,7 +391,7 @@ public class CspSubmissionController implements CspSubmissionApi {
                 submitter == null ? null : submitter.getSubmissionClientNumber(),
                 submitter == null ? null : submitter.getSubmissionClientLocnCode(),
                 invoices,
-                lineItems);
+                lineItems, sourceLines);
     }
 
     /** Maps a single parsed invoice onto its form-friendly row. */
@@ -477,7 +481,7 @@ public class CspSubmissionController implements CspSubmissionApi {
 
         byte[] xml;
         try {
-            xml = file.getBytes();
+            xml = SubmissionUpload.readXml(file);
         } catch (IOException e) {
             log.warn(LOG_UPLOAD_UNREADABLE, e.getMessage());
             return ResponseEntity.badRequest().body(
@@ -539,9 +543,18 @@ public class CspSubmissionController implements CspSubmissionApi {
         // Trimmed because the shared line templates end with a channel-label slot
         // this channel deliberately leaves empty (its locator names the line
         // instead), which would otherwise leave the text ending in a space.
-        String text = messageSource.getMessage(err.code(), err.args(), err.code(), Locale.getDefault()).trim();
-        String message = err.path() == null ? text : err.path() + ": " + text;
-        return new ValidationMessageResponse(err.code(), err.args(), type, message);
+        Object[] args = err.args();
+        if ("JAXB".equals(err.code()) || "XSD".equals(err.code())) {
+            args = new Object[] {SubmissionXmlMessage.describe(args, messageSource)};
+        }
+        String key = "XML_PARSE".equals(err.code()) && args != null && args.length == 1
+                ? "upload.xml.closingTag" : "upload." + err.code();
+        String text = messageSource.getMessage(key, args, null, Locale.getDefault());
+        if (text == null) {
+            text = messageSource.getMessage(err.code(), args, err.code(), Locale.getDefault());
+        }
+        String message = err.path() == null ? text.trim() : err.path() + ": " + text.trim();
+        return new ValidationMessageResponse(err.code(), args, type, message);
     }
 
     private SubmissionValidationResponse error(String code, String message) {

@@ -27,7 +27,7 @@ logging in.
    | **Seller submission** | **Yes**: the seller reported it. **No**: the buyer did. |
    | **Maturity** | Old growth, second growth, mixed growth or cants. |
    | **Submitter client number** | Invoices reported by that client. Leading zeros are optional: `99` finds `00000099`. |
-   | **Seller or buyer name** | Invoices where that client is the seller or the buyer. Type two letters and choose the client and location. |
+   | **Seller or buyer name** | Invoices where that client is the seller or the buyer. Type two letters and choose the client and location. Both must match the same party on the invoice. |
 
 3. Select **Search**.
 4. Select an invoice number to open the invoice. See [Invoices](04-invoices.md).

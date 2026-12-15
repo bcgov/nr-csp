@@ -687,6 +687,10 @@ export const STAFF_ROLES = ['ADMIN', 'APPROVE', 'ENTRY', 'VIEW'] as const;
 export const ROLES = [...STAFF_ROLES, 'SUBMITTER'] as const;
 export type Role = (typeof ROLES)[number];
 
+/** My profile and the manual download share the highest role in ROLES order. */
+export const primaryRole = (privileges: readonly Role[] | undefined): Role | undefined =>
+  ROLES.find((role) => privileges?.includes(role));
+
 /** Maps a role constant to its permitted action strings. */
 export const ROLE_PERMISSIONS: Record<Role, Set<string>> = {
   ADMIN: ADMIN_ACTIONS,

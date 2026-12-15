@@ -47,7 +47,7 @@ public record SubmissionDetailResponse(
         @Schema(description = "Seller-submission indicator (Y/N): Y when the submitting client matches the seller on its invoices.")
         String sellerSubmission,
 
-        @Schema(description = "Admin/reviewer comment (first non-null reviewer_notes across the submission's invoices). May be null.")
+        @Schema(description = "First visible reviewer comment, or null if none is available to the caller.")
         String adminComment,
 
         @Schema(description = "Invoices belonging to this submission (Invoice Details table).")

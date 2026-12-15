@@ -161,17 +161,43 @@ describe('LayoutSideNav', () => {
     expect(menu.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Submissions']);
   });
 
-  it('offers the manual for each role under Support, outside the navigation, as a download', () => {
-    arrange(ROUTES.SEARCH, ['APPROVE', 'VIEW']);
+  // The downloads a click on the link starts in code, beyond the link's own.
+  const downloadsStartedBy = (link: HTMLElement) => {
+    const started: (string | null)[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      if (this.hasAttribute('download')) started.push(this.getAttribute('href'));
+    });
+    // jsdom cannot follow the link itself.
+    link.addEventListener('click', (event) => event.preventDefault());
+    fireEvent.click(link);
+    return started;
+  };
+
+  it('offers one User manual link under Support, outside the navigation, as a download', () => {
+    arrange(ROUTES.SEARCH, ['APPROVE']);
     const support = screen.getByRole('group', { name: 'Support' });
     expect(screen.getByRole('navigation', { name: 'Side navigation' })).not.toContainElement(support);
 
-    const manuals = within(support).getAllByRole('link', { name: /^User manual/ });
-    expect(manuals.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-      ['User manual (Approver)', '/manuals/CSP-Approver-User-Manual.pdf'],
-      ['User manual (Viewer)', '/manuals/CSP-Viewer-User-Manual.pdf'],
+    const manual = within(support).getByRole('link', { name: 'User manual' });
+    expect(manual).toHaveAttribute('href', '/manuals/CSP-Approver-User-Manual.pdf');
+    expect(manual).toHaveAttribute('download');
+    expect(downloadsStartedBy(manual)).toEqual([]);
+  });
+
+  it('downloads the manual for every role from the one link when a user has several', () => {
+    arrange(ROUTES.SEARCH, ['VIEW', 'ENTRY', 'APPROVE', 'ADMIN']);
+
+    const manuals = within(screen.getByRole('group', { name: 'Support' })).getAllByRole('link', { name: /manual/i });
+    expect(manuals).toHaveLength(1);
+    expect(manuals[0]).toHaveTextContent(/^User manual$/);
+    expect(manuals[0]).toHaveAttribute('href', '/manuals/CSP-Admin-User-Manual.pdf');
+    expect(downloadsStartedBy(manuals[0])).toEqual([
+      '/manuals/CSP-Approver-User-Manual.pdf',
+      '/manuals/CSP-Data-Entry-User-Manual.pdf',
+      '/manuals/CSP-Viewer-User-Manual.pdf',
     ]);
-    manuals.forEach((link) => expect(link).toHaveAttribute('download'));
+    // The temporary links are gone again.
+    expect(document.querySelectorAll('a[download]')).toHaveLength(1);
   });
 
   it('ends Support with Report an issue, an email to the support team', () => {
@@ -185,7 +211,7 @@ describe('LayoutSideNav', () => {
   });
 
   it('collapses to an icon rail that still names every link, and remembers it', () => {
-    arrange(ROUTES.SEARCH);
+    arrange(ROUTES.SEARCH, ['VIEW', 'APPROVE']);
     const sideNav = document.getElementById('side-navigation');
 
     fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));

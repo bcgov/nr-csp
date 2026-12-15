@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @AutoConfigureTestRestTemplate
 class UploadSizeLimitIT {
 
-    private static final int ELEVEN_MEGABYTES = 11 * 1024 * 1024;
+    private static final int TWENTY_MEGABYTES = 20 * 1024 * 1024;
 
     @MockitoBean(answers = Answers.RETURNS_MOCKS)
     private HikariDataSource hikariDataSource;
@@ -48,8 +48,8 @@ class UploadSizeLimitIT {
 
     // The request cap leaves room for the boundaries and the six metadata fields submit adds.
     @Test
-    void aFileOfExactlyElevenMegabytesWithTheMetadataFieldsIsRead() {
-        ResponseEntity<String> response = upload(ELEVEN_MEGABYTES);
+    void aFileOfExactlyTwentyMegabytesWithTheMetadataFieldsIsRead() {
+        ResponseEntity<String> response = upload(TWENTY_MEGABYTES);
 
         // Not XML, so structural validation refuses it, but only after the whole file was read.
         assertThat(response.getStatusCode().value()).isEqualTo(422);

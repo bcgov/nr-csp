@@ -8,7 +8,7 @@ your invoices as an XML file and follow what happens to them.
 
 | Menu item | Use it to |
 |---|---|
-| **Submissions › Upload Submission** | Upload an XML file of invoices, check it and submit it. |
+| **Submissions › Upload Submission** | Check one or more XML files and submit the ones that pass. |
 | **Submissions › Submission History** | See the files you have submitted, their status and staff comments. |
 
 ## Your access

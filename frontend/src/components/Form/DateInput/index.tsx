@@ -302,7 +302,9 @@ const DateInput: FC<DateInputProps> = ({
     dateFormatRef.current = dateFormat;
     ensureSetDateGuard();
 
+    let typedSinceFocus = false;
     const captureHandler = (e: Event) => {
+      typedSinceFocus = true;
       ensureSetDateGuard();
       e.stopImmediatePropagation();
       flushSync(() => validateValue((e.target as HTMLInputElement).value));
@@ -325,7 +327,15 @@ const DateInput: FC<DateInputProps> = ({
 
     const keyDownHandler = (e: Event) => {
       ensureSetDateGuard();
-      if ((e as KeyboardEvent).key !== 'Enter') return;
+      const { key } = e as KeyboardEvent;
+      // Carbon normally tabs into the calendar. After typing, let native Tab move to
+      // the next field instead, leaving blur to validate the text without rolling it over.
+      if (key === 'Tab' && typedSinceFocus) {
+        e.stopImmediatePropagation();
+        getFlatpickr(el)?.close?.();
+        return;
+      }
+      if (key !== 'Enter') return;
       // Nothing to reject: an empty field leaves Enter alone so Flatpickr can
       // close the calendar, and a value this field accepts is Flatpickr's to
       // commit — that keeps the calendar selection in step with the text.
@@ -347,6 +357,7 @@ const DateInput: FC<DateInputProps> = ({
     };
 
     const blurHandler = (e: Event) => {
+      typedSinceFocus = false;
       ensureSetDateGuard();
       e.stopImmediatePropagation();
       commit();

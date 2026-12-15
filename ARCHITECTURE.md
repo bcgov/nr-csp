@@ -271,36 +271,78 @@ JAXB context path, envelope and body namespaces and root elements) and defaulted
 
 ### XML upload pipeline
 
-The Upload Submission page walks a file through the `/api/submissions` endpoints. `parse`
-runs the structural checks itself, so the page never calls the standalone `validate/structural`.
-`submit` re-parses the file rather than trusting earlier steps, so what was validated is what
-gets saved.
+The upload page accepts multiple XML and ZIP files together. The browser uses
+`@zip.js/zip.js` to read each ZIP in memory. It keeps the archive and entry path
+in the display name and sends each XML's original bytes separately. Each uploaded
+file and each ZIP's combined expanded contents have a 20 MB limit. The entry count
+and expansion ratio also follow LEXIS provincial intake. The API still accepts
+one XML per request, directly or in a single-XML ZIP, with a 21 MB multipart limit.
+
+CSP checks each XML as soon as it is selected. Preview creates no records.
+The XML reader preserves source positions, including inside ESF envelopes.
+The preview returns field lines by invoice and item position. The issues table
+and CSV use these lines and distinguish edits made after upload. The
+user can edit metadata for an individual XML and review all eligible files together.
+An error in any invoice blocks its entire XML. Other XMLs can proceed, including
+those with warnings. Submit checks each XML again and commits one transaction per
+successful XML. Its reply carries the warnings of that final check, which can differ from
+the preview once an earlier XML in the batch is saved. A single-file upload opens its
+numbered receipt. A batch lists the receipt links and distinguishes excluded files, refused
+saves and unconfirmed results. The results are kept in the browser's history entry, without
+the files, so opening a receipt and going back shows them again.
+After a lost response, check Submission History before submitting that XML again.
+
+CSP stores the submitted data and staff decisions. It does not archive the source
+files. This path has no ESF dependency.
 
 ```mermaid
 sequenceDiagram
     participant U as Upload page
     participant B as CSP API
     participant O as Oracle
-    U->>B: POST parse (XML file)
-    B->>B: Strip the ESF envelope, check the XSD, parse
-    B-->>U: Submission preview, or structural errors
-    U->>B: POST validate/business (again after each edit)
-    B->>O: Reference data and the submitter's existing invoices
-    B-->>U: Accepted and rejected invoices, errors, warnings
-    U->>B: POST submit (file + edited metadata)
-    B->>B: Re-parse, apply edits, check ClientScope (403 if out of scope)
-    B->>B: Re-run business validation, refuse unless every invoice is accepted
-    B->>O: One transaction: submission (INB) and its invoices (DFT)
-    B-->>U: Submission number
+    U->>U: Expand ZIPs and list individual XMLs
+    loop Each XML
+        U->>B: POST parse (XML)
+        B->>B: Locate the body in the original XML stream, check the XSD, parse
+        B-->>U: Submission preview or structural errors
+        opt Parsed successfully
+            U->>B: POST validate/business (repeat after relevant edits)
+            B->>O: Reference data and existing invoices
+            B-->>U: Validation result and issues
+        end
+    end
+    U->>U: Review eligible XMLs and confirm Submit
+    loop Each confirmed XML in order
+        U->>B: POST submit (XML and edited metadata)
+        B->>B: Parse, apply edits, check client scope (403 if denied) and invoice rules
+        alt All invoices accepted
+            B->>O: One transaction for submission (INB) and invoices (DFT)
+            alt Committed
+                O-->>B: Saved
+                B-->>U: Submission number
+            else Constraint violation
+                O-->>B: Insert failed
+                B-->>U: Save refused after rollback
+            end
+        else Validation failed
+            B-->>U: Refusal and issues
+        end
+    end
 ```
 
 ### Legacy and modern XML intake
 
-Legacy CSP pulls industry XML from ESF through an Oracle queue and reports status back to ESF.
+ESF queues a validated file as Submitted. Legacy CSP reads the file from the queue,
+validates its invoices and sends an intake result to ESF. An import into the CSP Inbox
+reports In Progress. A validation failure can report Rejected. Legacy staff decisions
+can send further messages, including individual rejection reasons and a final Accepted
+or Rejected outcome. ESF displays the status sent back to it. Check invoice decisions
+in CSP when reconciling a receipt, since the ESF status alone cannot establish approval.
+
 Modern CSP has no queue reader: submitters upload the same ESF-format XML in the app and
 follow it in Submission History. Both apps write the same tables, so legacy keeps importing
 ESF submissions for as long as it runs.
-Modern numbers each upload (`SUBMISSION_ID`) from CSP's own `CSP_ELECTRONIC_SUBMISSION_SEQ` and writes
+Modern numbers each saved XML (`SUBMISSION_ID`) from CSP's own `CSP_ELECTRONIC_SUBMISSION_SEQ` and writes
 nothing to ESF. A manual entry has no number.
 
 ```mermaid

@@ -32,6 +32,6 @@ public record SubmissionSubmitResponse(
         List<String> acceptedInvoices,
         @Schema(description = "Invoice numbers rejected by business validation (blocks the save)")
         List<String> rejectedInvoices,
-        @Schema(description = "Validation messages when the submission was not saved")
+        @Schema(description = "The reasons when the submission was not saved, or the warnings from the final check when it was")
         List<ValidationMessageResponse> errors
 ) {}

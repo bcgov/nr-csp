@@ -14,7 +14,7 @@ screen.
 | **Invoice** | Opens a blank invoice, which you can't save. Open invoices from **Search** instead. | <!-- roles: viewer -->
 | **Table maintenance** | The flat price conversion and sort code tables. See [Table maintenance](05-table-maintenance.md). | <!-- roles: admin, approver, viewer -->
 | **Reports** | Run reports R06 to R13. See [Reports](06-reports.md). | <!-- roles: admin, approver, viewer -->
-| **Submissions** | Upload an XML file and see Submission History. See [Submissions](07-submissions.md). | <!-- roles: admin, approver -->
+| **Submissions** | Upload XML files and see Submission History. See [Submissions](07-submissions.md). | <!-- roles: admin, approver -->
 | **Submissions** | See Submission History. See [Submissions](07-submissions.md). | <!-- roles: viewer -->
 
 ## Common tasks
@@ -49,8 +49,9 @@ again; point to an icon to see its name. CSP remembers your choice in this
 browser. Select **CSP Coast Selling Price System** in the header to return to
 **Invoice search**.
 
-Under **Support**, at the bottom of the menu, **User manual** downloads this
-manual. If you have more than one role, there is a manual for each.
+Under **Support**, select **User manual** to download the guide for your
+role. If you have several roles, it downloads the guide for each one. Your
+browser may ask you to allow more than one download.
 **Report an issue** opens an email to the CSP support team in your email app.
 
 ![The menu with its groups open](images/01-home.png)
@@ -79,7 +80,9 @@ Search pages share these controls.
   characters. Each suggestion shows the client's name and number, then its
   location code, location name, city and province. Choose one from the list.
 - Dates are written as year, month, day (`2026-11-04`). Type them, or pick
-  one from the calendar. A month field takes year and month (`2026-11`).
+  one from the calendar. After typing a date, press **Tab** to close the
+  calendar and move on. To use the calendar by keyboard, press **Tab** in
+  the field before typing. A month field takes year and month (`2026-11`).
 - After a search, **Search by keyword** narrows the results on the page.
 - Select a column heading to sort by it. Select it again to reverse the
   order, and a third time to remove the sort.

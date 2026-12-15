@@ -43,8 +43,13 @@ The page has five cards, one below the other.
 - **Log details**: **Maturity**, **FOB**, **Primary sort code**, the totals,
   **Boom numbers**, **Timber marks**, **Weigh slips** and **Client primary
   sort code**.
-- **Comments**: **Reviewer comment** is the ministry's note; **Submitted
-  comment** is the submitter's note from the XML file, and can't be changed.
+- Under **Comments**, you can see the **Reviewer comment** and the **Submitted comment**.
+  The submitted comment comes from the XML file and cannot be changed.
+
+  The submitting client sees the reviewer comment while an electronic
+  invoice is **Rejected**, even if other invoices still need review. Keep
+  internal information out of rejection reasons. Other comments, including
+  those on cancelled and manual invoices, stay with ministry staff.
 - **Line items**: the line items, grouped.
 
 ![An invoice under review](images/04-invoice.png)

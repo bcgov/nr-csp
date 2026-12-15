@@ -141,7 +141,7 @@ const SEARCH_RESULTS = [
   }));
 
 const INBOX_ROWS = [
-  [1042, '2026-11-18', 'Inbox', 'Electronic', 3, 1, 0, 2, 0],
+  [1042, '2026-11-18', 'Inbox', 'Electronic', 3, 0, 1, 2, 0],
   [null, '2026-11-17', 'Inbox', 'Manual', 1, 0, 0, 1, 0],
   [1039, '2026-11-10', 'Inbox', 'Electronic', 4, 3, 0, 1, 0],
   [1036, '2026-11-03', 'Complete', 'Electronic', 12, 11, 0, 0, 1],
@@ -341,8 +341,24 @@ const PARSED_UPLOAD = {
     sellerSubmission: 'Y',
     submissionClientNumber: OWN_CLIENT,
     submissionClientLocnCode: '00',
+    sourceLines: { '2/invoiceType': 45 },
     invoices: UPLOAD_INVOICES,
     lineItems: UPLOAD_LINES,
+  },
+};
+
+// October's file holds its own invoices, so the batch has no invoice in two files.
+const toOctober = (text: string) => text.replace('EX-241', 'EX-240').replace('2026-11', '2026-10');
+const OCTOBER_UPLOAD = {
+  ...PARSED_UPLOAD,
+  submission: {
+    ...PARSED_UPLOAD.submission,
+    invoices: UPLOAD_INVOICES.map((invoice) => ({
+      ...invoice,
+      invoiceNumber: toOctober(invoice.invoiceNumber),
+      invoiceDate: toOctober(invoice.invoiceDate),
+    })),
+    lineItems: UPLOAD_LINES.map((item) => ({ ...item, invoiceNumber: toOctober(item.invoiceNumber) })),
   },
 };
 
@@ -357,7 +373,8 @@ const UPLOAD_CHECK = {
       messageKey: 'invoice.type.not.saleorpurchase.warning',
       args: ['ADJ'],
       type: 'WARNING',
-      message: 'invoice #2 (EX-24108): The Invoice Type is ADJ.',
+      message:
+        'invoice #2 (EX-24108): The invoice type is ADJ. Check that you intended to submit an invoice other than a sale or purchase.',
     },
   ],
 };
@@ -397,7 +414,7 @@ const HISTORY_COMMENTS = [
 const SUBMISSION_DECISIONS: Record<string, string> = {
   'EX-24107': 'Processing',
   'EX-24108': 'Processing',
-  'EX-24109': 'Approved',
+  'EX-24109': 'Rejected',
 };
 
 const detailInvoiceId = (invoiceNumber: string) =>
@@ -446,7 +463,7 @@ const SUBMISSION_DETAIL = {
     timberMarks: invoice.timberMarks,
     weighSlips: null,
     submitterNotes: null,
-    staffComment: invoice.invoiceNumber === 'EX-24109' ? 'Approved. Prices confirmed against the contract.' : null,
+    staffComment: invoice.invoiceNumber === 'EX-24109' ? 'Please correct the volume and resubmit this invoice.' : null,
   })),
   lineItems: UPLOAD_LINES.map((l) => ({
     coastalLogSaleId: detailInvoiceId(l.invoiceNumber),
@@ -478,9 +495,32 @@ export const resolveManualApi = (
   body: string | null,
 ): ManualResponse | undefined => {
   void scenario;
-  void body;
-  if (method === 'POST' && apiPath === '/submissions/parse') return { body: PARSED_UPLOAD };
-  if (method === 'POST' && apiPath === '/submissions/validate/business') return { body: UPLOAD_CHECK };
+  if (method === 'POST' && apiPath === '/submissions/parse') {
+    if (body?.includes('missing-invoice.xml')) {
+      return {
+        status: 422,
+        body: {
+          valid: false,
+          code: 'XSD',
+          message: 'Submission failed structural validation',
+          submission: null,
+          errors: [
+            {
+              messageKey: 'XSD',
+              type: 'ERROR',
+              message: 'line 14, col 6: Add at least one invoice to this submission.',
+              args: [],
+            },
+          ],
+        },
+      };
+    }
+    return { body: body?.includes('october.xml') ? OCTOBER_UPLOAD : PARSED_UPLOAD };
+  }
+  if (method === 'POST' && apiPath === '/submissions/validate/business') {
+    if (!body?.includes('october.xml')) return { body: UPLOAD_CHECK };
+    return { body: { ...UPLOAD_CHECK, acceptedInvoices: UPLOAD_CHECK.acceptedInvoices.map(toOctober), errors: [] } };
+  }
   if (method !== 'GET') return undefined;
   if (LOOKUPS[apiPath]) return { body: LOOKUPS[apiPath] };
   if (apiPath === '/health') return { body: { status: 'UP' } };
