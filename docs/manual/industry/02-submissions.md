@@ -96,6 +96,12 @@ Select **Clear** to start again with another file.
 > **Tip** If an invoice has an error, CSP saves no invoices from that XML.
 > Correct the error and upload that XML again.
 
+CSP scans each XML for viruses before checking it and again when you
+select **Submit**. If you see **File did not pass the security scan**,
+check that file with your antivirus software or get a clean copy.
+If **Virus scanning is unavailable** appears, upload the file again later.
+CSP saves nothing from that file. Other files that pass can still be submitted.
+
 If CSP doesn't answer when you select **Submit**, for example because the
 connection drops, you see **We could not confirm your submission.** Your
 invoices may have been saved, so the file is blocked. Select **Open Submission

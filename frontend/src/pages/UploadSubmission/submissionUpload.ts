@@ -100,8 +100,26 @@ function verdict(result: SubmissionValidationResponse, status: Status = 'done'):
   return { status, businessResult: result, issues: mapSubmissionIssues(result.errors) };
 }
 
-function httpStatus(error: unknown) {
-  return (error as { response?: { status?: number } })?.response?.status;
+function errorResponse(error: unknown) {
+  return (error as { response?: { status?: number; data?: { code?: string } } })?.response;
+}
+
+// Only these explicit scan replies prove the server stopped before parsing or saving.
+// Discard any earlier preview so a failed recheck cannot leave this file ready to submit.
+function scanRefusal(error: unknown, status: 'upload-refused' | 'submit-refused'): Partial<Upload> | undefined {
+  const response = errorResponse(error);
+  if (
+    (response?.status === 422 && response.data?.code === 'VIRUS_DETECTED') ||
+    (response?.status === 503 && response.data?.code === 'VIRUS_SCAN_UNAVAILABLE')
+  ) {
+    return {
+      status,
+      error: extractApiErrorMessage(error),
+      submission: undefined,
+      businessResult: undefined,
+      issues: undefined,
+    };
+  }
 }
 
 export async function checkBusiness(file: File, fields: SubmissionEdits, edited = false): Promise<Partial<Upload>> {
@@ -112,8 +130,10 @@ export async function checkBusiness(file: File, fields: SubmissionEdits, edited 
       : await validateSubmissionBusiness(file);
     return { ...verdict(result), validatedEditsKey };
   } catch (error) {
+    const refusal = scanRefusal(error, 'upload-refused');
+    if (refusal) return refusal;
     const body = submissionErrorBody<SubmissionValidationResponse>(error);
-    return body && body.valid === false && (httpStatus(error) ?? 422) < 500
+    return body && body.valid === false && (errorResponse(error)?.status ?? 422) < 500
       ? { ...verdict(body), validatedEditsKey }
       : { status: 'network-error', validatedEditsKey };
   }
@@ -126,9 +146,11 @@ export async function validateUpload(upload: Upload, update: UpdateUpload, clien
   try {
     parsed = await parseSubmission(file);
   } catch (error) {
+    const refusal = scanRefusal(error, 'upload-refused');
+    if (refusal) return update(id, refusal);
     const body = submissionErrorBody<SubmissionParseResponse>(error);
     if (body) return update(id, { status: 'structural-error', structuralErrors: body.errors });
-    if ((httpStatus(error) ?? 500) < 500)
+    if ((errorResponse(error)?.status ?? 500) < 500)
       return update(id, { status: 'upload-refused', error: extractApiErrorMessage(error) });
     return update(id, { status: 'network-error' });
   }
@@ -145,11 +167,11 @@ export async function validateUpload(upload: Upload, update: UpdateUpload, clien
 }
 
 function refusalReason(error: unknown): string {
-  const code = (error as { response?: { data?: { code?: string } } })?.response?.data?.code;
-  if (code === 'DATA_INTEGRITY_ERROR') {
+  const response = errorResponse(error);
+  if (response?.data?.code === 'DATA_INTEGRITY_ERROR') {
     return 'CSP could not save this file. Check the client numbers and locations. If they are correct, report an issue and include the filename.';
   }
-  if (httpStatus(error) === 413) return 'The file must be 20 MB or smaller.';
+  if (response?.status === 413) return 'The file must be 20 MB or smaller.';
   return extractApiErrorMessage(error);
 }
 
@@ -162,7 +184,9 @@ export async function saveUpload({ file, fields }: Upload): Promise<Partial<Uplo
       ? { ...verdict(result, 'saved'), submissionNumber: result.submissionNumber }
       : verdict(result, 'submit-rejected');
   } catch (error) {
-    const status = httpStatus(error);
+    const refusal = scanRefusal(error, 'submit-refused');
+    if (refusal) return refusal;
+    const status = errorResponse(error)?.status;
     if (status !== undefined && status >= 500) return { status: 'submit-unconfirmed' };
     const body = submissionErrorBody<SubmissionSubmitResponse>(error);
     if (body && body.valid === false) return verdict(body, 'submit-rejected');

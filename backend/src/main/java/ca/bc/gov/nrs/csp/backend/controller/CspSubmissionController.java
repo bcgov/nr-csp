@@ -42,9 +42,8 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /**
- * CSP XML submission intake endpoints. Read-only: they parse/validate the
- * uploaded XML but persist nothing. The two validation phases are exposed
- * separately:
+ * Each intake request checks the uploaded bytes before parsing. Only submit
+ * can persist a submission, after a new scan and validation.
  *
  * <ul>
  *   <li>{@code POST /api/submissions/validate/structural} — format / ESF
@@ -54,12 +53,14 @@ import java.util.regex.Pattern;
  *       the parsed document (so the form can re-validate an edited field).</li>
  *   <li>{@code POST /api/submissions/parse} — structural validation plus the
  *       parsed submission content used to populate the upload form.</li>
+ *   <li>{@code POST /api/submissions/submit} — final validation and save.</li>
  * </ul>
  *
  * <p>Each returns 200 with {@code valid: true} on success, 422 with the
  * collected messages on failure, and 400 when the file part is missing or
  * unreadable. Business validation and submit return 403 for a client the caller
- * may not act for.
+ * may not act for. The scanner returns a file-level refusal for a detection
+ * (422) or an unavailable scan (503).
  */
 @RestController
 public class CspSubmissionController implements CspSubmissionApi {
@@ -76,9 +77,10 @@ public class CspSubmissionController implements CspSubmissionApi {
     private static final String MSG_CLIENT_NOT_AUTHORIZED = "Submission client is not one of your forest clients";
     private static final String MSG_UPLOAD_MISSING = "Choose an XML file that is not empty.";
     private static final String MSG_UPLOAD_UNREADABLE = "uploaded file could not be read";
-    private static final String LOG_UPLOAD_UNREADABLE = "Could not read uploaded submission file: {}";
+    private static final String LOG_UPLOAD_UNREADABLE = "Could not read uploaded submission file: failureType={}";
     private static final Pattern TELEPHONE_PATTERN = Pattern.compile("[0-9]{10}");
 
+    private final SubmissionUpload submissionUpload;
     private final SubmissionValidationService validationService;
     private final SubmissionEnvelopeStripper envelopeStripper;
     private final CspSubmissionPersistenceService persistenceService;
@@ -88,7 +90,8 @@ public class CspSubmissionController implements CspSubmissionApi {
     public CspSubmissionController(SubmissionValidationService validationService,
             SubmissionEnvelopeStripper envelopeStripper,
             CspSubmissionPersistenceService persistenceService, SubmitterResolver submitterResolver,
-            MessageSource messageSource) {
+            MessageSource messageSource, SubmissionUpload submissionUpload) {
+        this.submissionUpload = submissionUpload;
         this.validationService = validationService;
         this.envelopeStripper = envelopeStripper;
         this.persistenceService = persistenceService;
@@ -119,9 +122,9 @@ public class CspSubmissionController implements CspSubmissionApi {
 
         byte[] xml;
         try {
-            xml = SubmissionUpload.readXml(file);
+            xml = submissionUpload.readXml(file);
         } catch (IOException e) {
-            log.warn(LOG_UPLOAD_UNREADABLE, e.getMessage());
+            log.warn(LOG_UPLOAD_UNREADABLE, e.getClass().getSimpleName());
             return ResponseEntity.badRequest().body(error(CODE_UPLOAD_UNREADABLE, MSG_UPLOAD_UNREADABLE));
         }
 
@@ -166,9 +169,9 @@ public class CspSubmissionController implements CspSubmissionApi {
 
         byte[] xml;
         try {
-            xml = SubmissionUpload.readXml(file);
+            xml = submissionUpload.readXml(file);
         } catch (IOException e) {
-            log.warn(LOG_UPLOAD_UNREADABLE, e.getMessage());
+            log.warn(LOG_UPLOAD_UNREADABLE, e.getClass().getSimpleName());
             return ResponseEntity.badRequest().body(
                     parseError(CODE_UPLOAD_UNREADABLE, MSG_UPLOAD_UNREADABLE));
         }
@@ -210,9 +213,9 @@ public class CspSubmissionController implements CspSubmissionApi {
 
         byte[] xml;
         try {
-            xml = SubmissionUpload.readXml(file);
+            xml = submissionUpload.readXml(file);
         } catch (IOException e) {
-            log.warn(LOG_UPLOAD_UNREADABLE, e.getMessage());
+            log.warn(LOG_UPLOAD_UNREADABLE, e.getClass().getSimpleName());
             return ResponseEntity.badRequest().body(
                     submitError(CODE_UPLOAD_UNREADABLE, MSG_UPLOAD_UNREADABLE));
         }
@@ -481,9 +484,9 @@ public class CspSubmissionController implements CspSubmissionApi {
 
         byte[] xml;
         try {
-            xml = SubmissionUpload.readXml(file);
+            xml = submissionUpload.readXml(file);
         } catch (IOException e) {
-            log.warn(LOG_UPLOAD_UNREADABLE, e.getMessage());
+            log.warn(LOG_UPLOAD_UNREADABLE, e.getClass().getSimpleName());
             return ResponseEntity.badRequest().body(
                     error(CODE_UPLOAD_UNREADABLE, MSG_UPLOAD_UNREADABLE));
         }

@@ -99,6 +99,10 @@ those headers, so they mean nothing when mock auth is off. Four independent thin
 
 ### Transport and network
 
+- The backend sends each upload to the cluster-internal ClamAV service on TCP 3310.
+  Only a complete clean scan permits XML parsing. Detections, timeouts and unexpected
+  replies stop the file before persistence. Logs and responses omit signature details.
+  See [shared scanner setup](README.md#openshift-deployment).
 - Oracle is reached over **TCPS**. An init container fetches the Oracle wallet into a shared
   volume and the entrypoint merges it into the JVM trust store at startup.
 - The backend has **no Route**. All `/api/*` traffic goes through the frontend's Caddy reverse
