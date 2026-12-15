@@ -109,7 +109,8 @@ export function issuesForUpload(upload: Upload): UploadIssue[] {
  * The same invoice in more than one file. CSP checks every file before it saves any of them,
  * so an invoice repeated across files would otherwise pass without a warning.
  */
-export function duplicateInvoiceIssues(uploads: Upload[]): UploadIssue[] {
+export function findDuplicateInvoices(uploads: Upload[]) {
+  const repeatedKeys = new Set<string>();
   const firstFile = new Map<string, Upload>();
   const issues: UploadIssue[] = [];
   for (const upload of uploads) {
@@ -122,6 +123,8 @@ export function duplicateInvoiceIssues(uploads: Upload[]): UploadIssue[] {
       if (!earlier) {
         firstFile.set(key, upload);
       } else if (earlier.id !== upload.id) {
+        // Review counts distinct invoices. Upload and the CSV identify every extra copy.
+        repeatedKeys.add(key);
         issues.push({
           file: upload.label,
           severity: 'Warning',
@@ -132,7 +135,7 @@ export function duplicateInvoiceIssues(uploads: Upload[]): UploadIssue[] {
       }
     }
   }
-  return issues;
+  return { invoiceCount: repeatedKeys.size, issues };
 }
 
 export const ISSUE_HEADERS = ['Submission file', 'Severity', 'Invoice or field', 'XML location', 'Detail'];

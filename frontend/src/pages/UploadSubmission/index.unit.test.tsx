@@ -1586,6 +1586,19 @@ describe('multiple XML submissions', () => {
     expect(screen.queryByText(/in more than one file/)).not.toBeInTheDocument();
   });
 
+  it('counts one invoice across four files on Review and keeps each extra copy in the issues table', async () => {
+    mockParse.mockResolvedValue(makeParse());
+    mockValidate.mockResolvedValue(makeValidation());
+    const { container } = renderPage();
+    choose(container, xml('first'), xml('second'), xml('third'), xml('fourth'));
+    const issues = within(await screen.findByRole('table', { name: 'Validation issues (3)' }));
+    expect(issues.getAllByText(/This invoice is also in first.xml/)).toHaveLength(3);
+    fireEvent.click(button('Review 4 files'));
+    expect(screen.getByText('1 invoice appears in more than one file.')).toBeInTheDocument();
+    expect(button('Submit 4 files')).toBeEnabled();
+    expect(mockSubmit).not.toHaveBeenCalled();
+  });
+
   it('keeps metadata and delayed rechecks with the edited XML, and excludes a different unauthorized client', async () => {
     signInAs(['SUBMITTER'], ['12345678']);
     mockParse.mockImplementation(async (file) =>
