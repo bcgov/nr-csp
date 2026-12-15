@@ -1,5 +1,6 @@
 import { View, Chat } from '@carbon/icons-react';
 import { ActionableNotification, Grid, Column, IconButton, Link, Loading } from '@carbon/react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { Link as RouterLink, useLinkClickHandler } from 'react-router';
 
@@ -9,6 +10,7 @@ import ResultsTable, { type ResultsTableColumn } from '@/components/Form/Results
 import { usePersistentState, setSerializer } from '@/hooks/usePersistentState';
 import { ROUTES, submissionDetailLinkProps } from '@/routes/routePaths';
 import {
+  SUBMISSION_COMMENTS_QUERY_KEY,
   type SubmissionHistoryListParams,
   type SubmissionHistoryRowResponse,
   useSubmissionHistoryListQuery,
@@ -85,14 +87,15 @@ export function SubmissionHistoryPage() {
     sort: sortParam,
   };
 
+  const queryClient = useQueryClient();
   const history = useSubmissionHistoryListQuery(queryParams);
   const { data, isSuccess, isFetching, isPaused, isPlaceholderData, isError, error, refetch } = history;
 
-  // A failed lookup shows its error and Retry in place of the table. Until a reply succeeds the table
-  // shows loading, also while a request waits offline, so "No submissions found" follows only a
-  // successful empty reply.
-  const showLoadFailure = isError && !isFetching;
-  const apiErrorMessage = (error as { response?: { data?: { message?: string } } } | null)?.response?.data?.message;
+  // A failed background refresh keeps an existing page readable. A cached empty
+  // list must never look like evidence that a submission wasn't saved.
+  const response = (error as { response?: { status?: number; data?: { message?: string } } } | null)?.response;
+  const canKeepRows = !!data?.content.length && response?.status !== 401 && response?.status !== 403;
+  const showLoadFailure = isError && !isFetching && !isPaused;
 
   // Retry hides its own button while the request runs. If that retry fails, focus goes back to Retry so a
   // keyboard user keeps their place; a failure nobody asked to retry leaves focus where it is.
@@ -111,9 +114,15 @@ export function SubmissionHistoryPage() {
 
   // The list owns the status and visible comment count. The expanded panel can
   // contain only a subset of the invoices, so it cannot determine the parent status.
+  const refreshHistory = () => {
+    void refetch();
+    // The new panel fetches on mount. Refresh only the panels already open.
+    void queryClient.refetchQueries({ queryKey: SUBMISSION_COMMENTS_QUERY_KEY, type: 'active' });
+  };
+
   const changeExpandedRows = (next: Set<string>) => {
+    if ([...next].some((id) => !expandedRowIds.has(id))) refreshHistory();
     setExpandedRowIds(next);
-    if ([...next].some((id) => !expandedRowIds.has(id))) void refetch();
   };
 
   // Keep the toggle and invoice link in place if the panel answers before the list.
@@ -126,12 +135,12 @@ export function SubmissionHistoryPage() {
     {
       key: 'submissionStatus',
       header: 'Status',
-      renderCell: (row) =>
-        refreshingSummary(row) ? (
-          <Loading small withOverlay={false} description="Updating submission status" />
-        ) : (
-          <SubmissionStatusTag status={row.submissionStatus} />
-        ),
+      renderCell: (row) => {
+        if (refreshingSummary(row))
+          return <Loading small withOverlay={false} description="Updating submission status" />;
+        if (showLoadFailure && expandedRowIds.has(row.id)) return 'Unavailable';
+        return <SubmissionStatusTag status={row.submissionStatus} />;
+      },
     },
     {
       key: 'invoiceCount',
@@ -148,7 +157,7 @@ export function SubmissionHistoryPage() {
                 {invoiceLabel}
               </Link>
             )}
-            {!refreshingSummary(row) && row.commentedInvoiceCount > 0 && (
+            {!showLoadFailure && !refreshingSummary(row) && row.commentedInvoiceCount > 0 && (
               <span
                 className="submission-history-page__comment-badge"
                 title={`${row.commentedInvoiceCount} invoice(s) with comments`}
@@ -181,7 +190,7 @@ export function SubmissionHistoryPage() {
           breadCrumbs={[{ name: 'Submission history', path: ROUTES.SUBMISSION_HISTORY }]}
         />
 
-        {showLoadFailure ? (
+        {showLoadFailure && (
           <Column lg={16} md={8} sm={4} className="submission-history-page__error-col">
             <div ref={loadFailureRef}>
               <ActionableNotification
@@ -191,17 +200,22 @@ export function SubmissionHistoryPage() {
                 hideCloseButton
                 hasFocus={false}
                 role="alert"
-                title="Failed to load submissions."
-                subtitle={sanitizeNotificationText(apiErrorMessage ?? 'Please try again.')}
+                title={canKeepRows ? 'Could not refresh submissions.' : 'Failed to load submissions.'}
+                subtitle={
+                  canKeepRows
+                    ? 'The list may be out of date. Select Retry to refresh statuses and comment counts.'
+                    : sanitizeNotificationText(response?.data?.message ?? 'Please try again.')
+                }
                 actionButtonLabel="Retry"
                 onActionButtonClick={() => {
                   retryRequestedRef.current = true;
-                  void refetch();
+                  refreshHistory();
                 }}
               />
             </div>
           </Column>
-        ) : (
+        )}
+        {(!showLoadFailure || canKeepRows) && (
           <Column lg={16} md={8} sm={4} className="submission-history-page__table-col">
             <ResultsTable
               rows={rows}
@@ -216,7 +230,7 @@ export function SubmissionHistoryPage() {
               renderExpandedContent={(row) =>
                 expandedRowIds.has(row.id) ? <InvoiceCommentsPanel submissionId={row.cspSubmissionId} /> : null
               }
-              isLoading={!isSuccess}
+              isLoading={!isSuccess && !canKeepRows}
               isFetching={isPlaceholderData || awaitingFreshSubmission(history)}
               page={currentPage}
               pageSize={pageSize}

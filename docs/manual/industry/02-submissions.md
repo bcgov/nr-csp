@@ -181,10 +181,10 @@ access doesn't cover. See [Your access](01-getting-started.md#your-access).
 4. Select the invoice count or **View submission** to open an electronic
    submission. For manual entries, expand the row to see invoice statuses.
 
-Opening a submission or expanding a row checks for the latest decisions.
-If the row is already open, collapse it and expand it again to refresh the
-submission status, comment count and invoice details. If you are offline,
-reconnect to load the results.
+Expanding a row refreshes submission statuses, comment counts and the
+invoices in all open rows. To refresh an open row, collapse and expand it.
+If you see **Could not refresh submissions.**, the list may be out of date.
+Select **Retry** to check again. If you are offline, reconnect first.
 
 ![Submission History with a submission's comments open](images/02-submission-history.png)
 

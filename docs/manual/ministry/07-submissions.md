@@ -113,10 +113,10 @@ on the upload page to see why.
 3. Select the invoice count, or the eye icon (**View submission**), to open
    the submission and its invoices.
 
-Opening a submission or expanding a row checks for the latest decisions.
-If the row is already open, collapse it and expand it again to refresh the
-submission status, comment count and invoice details. If you are offline,
-reconnect to load the results.
+Expanding a row refreshes submission statuses, comment counts and the
+invoices in all open rows. To refresh an open row, collapse and expand it.
+If you see **Could not refresh submissions.**, the list may be out of date.
+Select **Retry** to check again. If you are offline, reconnect first.
 
 For manual submissions, find the invoice with [Search](02-search.md).
 

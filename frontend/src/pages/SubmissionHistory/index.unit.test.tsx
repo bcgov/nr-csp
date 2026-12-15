@@ -14,7 +14,8 @@ import { SubmissionHistoryPage } from './index';
 
 // ── Service mocks ─────────────────────────────────────────────────────────────
 
-vi.mock('@/services/submissionHistory.service', () => ({
+vi.mock('@/services/submissionHistory.service', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/submissionHistory.service')>()),
   useSubmissionDetailQuery: () => ({ isLoading: true }),
   useSubmissionHistoryListQuery: vi.fn(),
   useSubmissionInvoiceCommentsQuery: vi.fn(),
@@ -382,12 +383,16 @@ describe('SubmissionHistoryPage', () => {
     expect(screen.queryByRole('link', { name: /view submission/i })).not.toBeInTheDocument();
   });
 
-  it('refreshes the server status and visible badge on open and reopen without losing the active page', async () => {
+  const useLiveHistoryQueries = async () => {
     const actual = await vi.importActual<typeof import('@/services/submissionHistory.service')>(
       '@/services/submissionHistory.service',
     );
     mockListQuery.mockImplementation(actual.useSubmissionHistoryListQuery);
     mockCommentsQuery.mockImplementation(actual.useSubmissionInvoiceCommentsQuery);
+  };
+
+  it('refreshes the server status and visible badge on open and reopen without losing the active page', async () => {
+    await useLiveHistoryQueries();
     window.sessionStorage.setItem('csp.table.submissionHistory.v1.page', '2');
     window.sessionStorage.setItem('csp.table.submissionHistory.v1.sort', JSON.stringify('submissionDate,desc'));
     const params = { page: 1, size: 10, sort: 'submissionDate,desc' };
@@ -439,6 +444,98 @@ describe('SubmissionHistoryPage', () => {
     expect(listReads).toBe(3);
     expect(apiClient.post).not.toHaveBeenCalled();
     expect(screen.getByRole('columnheader', { name: /submission date/i })).toHaveAttribute('aria-sort', 'descending');
+  });
+
+  it('refreshes an already open panel when another row opens, even if the first comment is removed', async () => {
+    await useLiveHistoryQueries();
+    let changed = false;
+    let finishPanel!: () => void;
+    const other = { ...sampleRow, cspSubmissionId: 1235, submissionId: null, clientName: 'Second client' };
+    vi.mocked(apiClient.get).mockImplementation(async (url) => {
+      if (url === '/submission-history') {
+        const first = {
+          ...sampleRow,
+          submissionStatus: changed ? 'Complete' : 'Inbox',
+          commentedInvoiceCount: changed ? 0 : 1,
+        };
+        return { data: { content: [first, other], totalElements: 2 } };
+      }
+      if (url === '/submission-history/1235/invoices')
+        return { data: [{ invoiceNumber: 'INV-2', status: 'Draft', comment: null }] };
+      if (!changed) return { data: [{ invoiceNumber: 'INV-1', status: 'Processing', comment: 'Previous note' }] };
+      await new Promise<void>((resolve) => {
+        finishPanel = resolve;
+      });
+      return { data: [{ invoiceNumber: 'INV-1', status: 'Approved', comment: null }] };
+    });
+    renderPage();
+    const [first, second] = await screen.findAllByLabelText(/expand current row/i);
+    fireEvent.click(first);
+    await screen.findByText('Previous note');
+    changed = true;
+    fireEvent.click(second);
+    await screen.findByText('INV-2');
+    await waitFor(() => expect(within(first.closest('tr')!).getByText('Complete')).toBeInTheDocument());
+    expect(screen.queryByText('Previous note')).toBeNull();
+    expect(screen.queryByTitle('1 invoice(s) with comments')).toBeNull();
+    expect(first).toHaveAttribute('aria-expanded', 'true');
+    act(finishPanel);
+    await screen.findByText('Approved');
+    expect(screen.getByText('INV-2')).toBeInTheDocument();
+    expect(vi.mocked(apiClient.get).mock.calls.filter(([url]) => url.endsWith('/invoices'))).toHaveLength(3);
+  });
+
+  it('keeps the loaded table and comments on a failed list refresh and retries without collapsing', async () => {
+    await useLiveHistoryQueries();
+    let reads = 0;
+    vi.mocked(apiClient.get).mockImplementation(async (url) => {
+      if (url.endsWith('/invoices'))
+        return { data: [{ invoiceNumber: 'INV-1', status: 'Rejected', comment: 'Current reason' }] };
+      reads++;
+      if (reads === 2) throw new Error('offline');
+      return {
+        data: {
+          content: [
+            {
+              ...sampleRow,
+              submissionStatus: reads === 1 ? 'Inbox' : 'Complete',
+              commentedInvoiceCount: reads === 1 ? 0 : 1,
+            },
+          ],
+          totalElements: 1,
+        },
+      };
+    });
+    renderPage();
+    const toggle = await screen.findByLabelText(/expand current row/i);
+    fireEvent.click(toggle);
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    expect(screen.getByText('Could not refresh submissions.')).toBeInTheDocument();
+    expect(screen.getByText('Current reason')).toBeInTheDocument();
+    expect(screen.getByText('CANFOR CORPORATION (00001234)')).toBeInTheDocument();
+    expect(screen.queryByText('Inbox')).toBeNull();
+    expect(screen.queryByText(/No submissions found/)).toBeNull();
+    fireEvent.click(retry);
+    await screen.findByText('Complete');
+    expect(await screen.findByText('Current reason')).toBeInTheDocument();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTitle('1 invoice(s) with comments')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it.each([401, 403])('does not keep cached rows after an access failure (%i)', async (status) => {
+    await useLiveHistoryQueries();
+    let reads = 0;
+    vi.mocked(apiClient.get).mockImplementation(async (url) => {
+      if (url.endsWith('/invoices')) return { data: [] };
+      if (++reads > 1) throw { response: { status } };
+      return { data: { content: [sampleRow], totalElements: 1 } };
+    });
+    renderPage();
+    fireEvent.click(await screen.findByLabelText(/expand current row/i));
+    expect(await screen.findByText('Failed to load submissions.')).toBeInTheDocument();
+    expect(screen.queryByText('CANFOR CORPORATION (00001234)')).toBeNull();
+    expect(screen.queryByText('No submissions found')).toBeNull();
   });
 
   it('refreshes only on opening a row, including a manual submission with another row already open', () => {
