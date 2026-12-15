@@ -71,9 +71,10 @@ on the upload page to see why.
    multiple XML files. CSP checks each XML separately. Nothing is saved yet.
 2. Read **Validation issues**. The table lists errors and warnings from
    all the files. **Download issues (.csv)** saves the same list. For an XML
-   in a ZIP, look for the archive name and the path inside it. If the same
-   invoice is in more than one file, a warning names the other file. Remove
-   a file you added twice.
+   in a ZIP, look for the archive name and the path inside it. If an
+   invoice appears in several files, each extra copy has a warning that
+   names the first file. **Review** counts each repeated invoice once.
+   Remove any files you added twice.
 3. Use **XML location** to find the field in the original XML. For example,
    **Invoice EX-24108, item 2** means the second line item of that invoice.
    **line 45** means line 45 in the XML. If a field is missing, CSP may
@@ -112,8 +113,10 @@ on the upload page to see why.
 3. Select the invoice count, or the eye icon (**View submission**), to open
    the submission and its invoices.
 
-CSP loads the latest decisions and comments each time you open a submission
-or expand a History row. If you are offline, reconnect to load the results.
+Opening a submission or expanding a row checks for the latest decisions.
+If the row is already open, collapse it and expand it again to refresh the
+submission status, comment count and invoice details. If you are offline,
+reconnect to load the results.
 
 For manual submissions, find the invoice with [Search](02-search.md).
 

@@ -37,7 +37,7 @@ import {
   type Upload,
   type UpdateUpload,
 } from './submissionUpload';
-import { duplicateInvoiceIssues, issuesForUpload } from './uploadIssues';
+import { findDuplicateInvoices, issuesForUpload } from './uploadIssues';
 import { UploadList, UploadProgress, FileStatus, ValidationIssues, type UploadStep } from './UploadList';
 import { UploadResults } from './UploadResults';
 
@@ -196,8 +196,8 @@ export function UploadSubmissionPage() {
     ({ status }) => status !== 'queued' && status !== 'parsing' && status !== 'validating',
   ).length;
   // Only the files that would be submitted are compared with each other.
-  const duplicates = duplicateInvoiceIssues(ready);
-  const issues = !checking && step === 'edit' ? [...uploads.flatMap(issuesForUpload), ...duplicates] : [];
+  const duplicates = findDuplicateInvoices(ready);
+  const issues = !checking && step === 'edit' ? [...uploads.flatMap(issuesForUpload), ...duplicates.issues] : [];
   const heading = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef(step);
   useEffect(() => {
@@ -343,14 +343,14 @@ export function UploadSubmissionPage() {
                   subtitle="Only the files below will be submitted. Select Back to make changes."
                 />
               )}
-              {duplicates.length > 0 && (
+              {duplicates.invoiceCount > 0 && (
                 <InlineNotification
                   kind="warning"
                   lowContrast
                   hideCloseButton
                   title={
-                    duplicates.length +
-                    (duplicates.length === 1 ? ' invoice appears' : ' invoices appear') +
+                    duplicates.invoiceCount +
+                    (duplicates.invoiceCount === 1 ? ' invoice appears' : ' invoices appear') +
                     ' in more than one file.'
                   }
                   subtitle="Select Back to see which ones. Remove a file if you added it twice."

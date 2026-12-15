@@ -39,13 +39,16 @@ const sampleRow = {
 };
 
 function setListData(content: unknown[]) {
+  const refetch = vi.fn();
   mockListQuery.mockReturnValue({
     data: { content, totalElements: content.length },
     isSuccess: true,
     isLoading: false,
     isError: false,
+    refetch,
     error: null,
   } as unknown as ReturnType<typeof useSubmissionHistoryListQuery>);
+  return refetch;
 }
 
 function setComments(comments: unknown[]) {
@@ -377,6 +380,80 @@ describe('SubmissionHistoryPage', () => {
     expect(screen.queryByRole('link', { name: /12 invoices/i })).not.toBeInTheDocument();
     expect(screen.getByText(/12 invoices/i)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /view submission/i })).not.toBeInTheDocument();
+  });
+
+  it('refreshes the server status and visible badge on open and reopen without losing the active page', async () => {
+    const actual = await vi.importActual<typeof import('@/services/submissionHistory.service')>(
+      '@/services/submissionHistory.service',
+    );
+    mockListQuery.mockImplementation(actual.useSubmissionHistoryListQuery);
+    mockCommentsQuery.mockImplementation(actual.useSubmissionInvoiceCommentsQuery);
+    window.sessionStorage.setItem('csp.table.submissionHistory.v1.page', '2');
+    window.sessionStorage.setItem('csp.table.submissionHistory.v1.sort', JSON.stringify('submissionDate,desc'));
+    const params = { page: 1, size: 10, sort: 'submissionDate,desc' };
+    const parent = (submissionStatus: string, commentedInvoiceCount: number) => ({
+      data: {
+        content: [{ ...sampleRow, submissionStatus, commentedInvoiceCount, invoiceCount: 1 }],
+        totalElements: 11,
+      },
+    });
+    let listReads = 0;
+    let finishRefresh!: () => void;
+    vi.mocked(apiClient.get).mockImplementation(async (url, config) => {
+      if (url === '/submission-history') {
+        expect(config?.params).toEqual(params);
+        listReads++;
+        if (listReads === 1) return parent('Inbox', 0);
+        if (listReads === 2)
+          await new Promise<void>((resolve) => {
+            finishRefresh = resolve;
+          });
+        // The caller may see only one invoice in a submission. Never infer its parent's status.
+        return listReads === 2 ? parent('Complete', 1) : parent('Rejected', 0);
+      }
+      expect(url).toBe('/submission-history/1234/invoices');
+      return {
+        data: [{ invoiceNumber: 'INV-1', status: 'Rejected', comment: listReads < 3 ? 'Public reason' : null }],
+      };
+    });
+    renderPage();
+    const row = (await screen.findByText('CANFOR CORPORATION (00001234)')).closest('tr')!;
+    const toggle = within(row).getByLabelText(/expand current row/i);
+    toggle.focus();
+    fireEvent.click(toggle);
+    await screen.findByText('Public reason');
+    expect(within(row).queryByText('Inbox')).toBeNull();
+    expect(listReads).toBe(2);
+    act(finishRefresh);
+    await within(row).findByText('Complete');
+    expect(within(row).getByTitle('1 invoice(s) with comments')).toBeInTheDocument();
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(toggle);
+    expect(listReads).toBe(2);
+    fireEvent.click(toggle);
+    await within(row).findByText('Rejected');
+    expect(await screen.findByText('Invoice comments (0 of 1 have comments)')).toBeInTheDocument();
+    expect(screen.queryByText('Public reason')).toBeNull();
+    expect(within(row).queryByTitle(/with comments/)).toBeNull();
+    expect(listReads).toBe(3);
+    expect(apiClient.post).not.toHaveBeenCalled();
+    expect(screen.getByRole('columnheader', { name: /submission date/i })).toHaveAttribute('aria-sort', 'descending');
+  });
+
+  it('refreshes only on opening a row, including a manual submission with another row already open', () => {
+    const refetch = setListData([sampleRow, { ...sampleRow, cspSubmissionId: 1235, submissionId: null }]);
+    renderPage();
+    const [electronic, manual] = screen.getAllByLabelText(/expand current row/i);
+    fireEvent.click(electronic);
+    expect(refetch).toHaveBeenCalledTimes(1);
+    fireEvent.click(manual);
+    expect(screen.getByTestId('invoice-comments-panel-1234')).toBeInTheDocument();
+    expect(screen.getByTestId('invoice-comments-panel-1235')).toBeInTheDocument();
+    expect(refetch).toHaveBeenCalledTimes(2);
+    fireEvent.click(electronic);
+    expect(screen.queryByTestId('invoice-comments-panel-1234')).toBeNull();
+    expect(refetch).toHaveBeenCalledTimes(2);
   });
 
   it('waits for the current decision every time a comment row reopens', async () => {

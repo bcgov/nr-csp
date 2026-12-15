@@ -1,5 +1,5 @@
 import { View, Chat } from '@carbon/icons-react';
-import { ActionableNotification, Grid, Column, IconButton, Link } from '@carbon/react';
+import { ActionableNotification, Grid, Column, IconButton, Link, Loading } from '@carbon/react';
 import { useEffect, useRef } from 'react';
 import { Link as RouterLink, useLinkClickHandler } from 'react-router';
 
@@ -109,6 +109,16 @@ export function SubmissionHistoryPage() {
   const rows: SubmissionRow[] = (data?.content ?? []).map((r, index) => toSubmissionRow(r, index));
   const totalElements = data?.totalElements ?? 0;
 
+  // The list owns the status and visible comment count. The expanded panel can
+  // contain only a subset of the invoices, so it cannot determine the parent status.
+  const changeExpandedRows = (next: Set<string>) => {
+    setExpandedRowIds(next);
+    if ([...next].some((id) => !expandedRowIds.has(id))) void refetch();
+  };
+
+  // Keep the toggle and invoice link in place if the panel answers before the list.
+  const refreshingSummary = (row: SubmissionRow) => expandedRowIds.has(row.id) && (isFetching || isPaused);
+
   const columns: ResultsTableColumn<SubmissionRow>[] = [
     { key: 'submissionDate', header: 'Submission Date' },
     { key: 'submittedBy', header: 'Submitted By' },
@@ -116,7 +126,12 @@ export function SubmissionHistoryPage() {
     {
       key: 'submissionStatus',
       header: 'Status',
-      renderCell: (row) => <SubmissionStatusTag status={row.submissionStatus} />,
+      renderCell: (row) =>
+        refreshingSummary(row) ? (
+          <Loading small withOverlay={false} description="Updating submission status" />
+        ) : (
+          <SubmissionStatusTag status={row.submissionStatus} />
+        ),
     },
     {
       key: 'invoiceCount',
@@ -133,7 +148,7 @@ export function SubmissionHistoryPage() {
                 {invoiceLabel}
               </Link>
             )}
-            {row.commentedInvoiceCount > 0 && (
+            {!refreshingSummary(row) && row.commentedInvoiceCount > 0 && (
               <span
                 className="submission-history-page__comment-badge"
                 title={`${row.commentedInvoiceCount} invoice(s) with comments`}
@@ -197,7 +212,7 @@ export function SubmissionHistoryPage() {
               hasSearched
               expandable
               expandedRowIds={expandedRowIds}
-              onExpandedRowIdsChange={setExpandedRowIds}
+              onExpandedRowIdsChange={changeExpandedRows}
               renderExpandedContent={(row) =>
                 expandedRowIds.has(row.id) ? <InvoiceCommentsPanel submissionId={row.cspSubmissionId} /> : null
               }
