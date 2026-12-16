@@ -145,6 +145,8 @@ objects:
               env:
                 - name: SERVER_PORT
                   value: "8080"
+                - name: CSP_VIRUS_SCAN_REQUIRED
+                  value: "true"
                 - name: LOGGING_LEVEL_CA_BC_GOV_NRS_CSP
                   value: ${APP_LOG_LEVEL}
                 - name: LOGGING_LEVEL_ROOT

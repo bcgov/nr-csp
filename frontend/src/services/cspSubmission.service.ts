@@ -171,10 +171,8 @@ export const submitSubmission = (file: File, edits: SubmissionEdits): Promise<Su
 
 /**
  * Extracts a {@link SubmissionParseResponse} / {@link SubmissionValidationResponse}
- * from an Axios error body. The validate/parse endpoints return their normal
- * envelope on a 422, so a rejected submission surfaces as a thrown error whose
- * `response.data` is the envelope. Returns null for non-envelope errors (e.g. a
- * network failure or a 401).
+ * from an Axios validation error. File-level scan refusals use a separate
+ * code and message without an errors array, even for a 422.
  */
 export const submissionErrorBody = <T extends { errors?: ValidationMessageResponse[] }>(error: unknown): T | null => {
   const data = (error as { response?: { data?: unknown } })?.response?.data;

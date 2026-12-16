@@ -138,6 +138,7 @@ Open `.env` and fill in the values:
 | `AUTH_MOCK_IDENTITY_PROVIDER` | no | Mock user's identity provider: `idir` (default) or `bceidbusiness` |
 | `AUTH_MOCK_ROLES` | no | Mock user's FAM codes, comma-separated (`ADMIN`, `APPROVE`, `ENTRY`, `VIEW` are shorthand for `CSP_*`). Default `ADMIN` |
 | `API_DOCS_ENABLED` | for local dev | `true` serves Swagger UI and the OpenAPI document. Off by default, and never set in deployed environments |
+| `CSP_VIRUS_SCAN_HOST` | optional locally | Set a reachable ClamAV host to scan local uploads. `CSP_VIRUS_SCAN_PORT` defaults to `3310` and `CSP_VIRUS_SCAN_TIMEOUT` to `10s`. |
 | `JAVA_OPTS` | no | JVM flags for the backend container; defaults to container-aware heap sizing |
 
 > Use single quotes if a value contains special characters: `PASSWORD='p@ss!'`
@@ -601,6 +602,24 @@ environment and register these on the CSS PROD client:
 
 The backend pod uses an init container (`ghcr.io/bcgov/nr-forest-client/common:prod`) that runs before the app starts. It connects to the Oracle host on port 1543 (TCPS) using `KEYSTORE_SECRET` to fetch and write an Oracle wallet into a shared volume (`/cert`). The main container mounts this volume and the entrypoint script merges the wallet cert into the JVM trust store at startup.
 
+**Shared ClamAV service**
+
+Before deploying, set `CLAMAV_NAMESPACE` in each GitHub Environment and have the
+scanner owner allow TCP 3310 from the corresponding CSP namespace in the scanner's
+ingress NetworkPolicy. Use the same shared service as LEXIS. Check that it accepts
+and scans streams up to CSP's 20 MB limit. CSP deploys no scanner workload.
+
+The init job constructs `clamav.<CLAMAV_NAMESPACE>.svc` in the backend Secret.
+OpenShift sets `CSP_VIRUS_SCAN_REQUIRED=true`, so a missing host stops startup.
+An unreachable scanner blocks uploads while the rest of CSP stays available.
+Keep [ClamAV's INSTREAM connection](https://docs.clamav.net/manual/Usage/ClamdProtocol.html#instream)
+inside the cluster. The protocol has no built-in authentication or encryption.
+
+To verify in an authorized test environment, add a clean XML and the standard
+EICAR antivirus test file named `check.xml` to **Upload Submission**. Only the
+clean XML should reach **Review**. Confirm that the rejected file reports
+`VIRUS_DETECTED` on the parse request. Clear the selection without submitting.
+
 **GitHub Secrets & Variables**
 
 Deployment settings live in the `dev`, `test` and `prod` GitHub Environments. PR deploys, PR
@@ -620,6 +639,7 @@ repository secrets, because the analysis jobs attach no environment. Every deplo
 | Secret | Description |
 |---|---|
 | `OC_NAMESPACE` | That environment's namespace, ending in `-dev`, `-test` or `-prod` |
+| `CLAMAV_NAMESPACE` | Shared scanner namespace only, ending in the matching `-dev`, `-test` or `-prod` suffix |
 | `OC_TOKEN` | Service account token for that namespace |
 | `SPRING_DATASOURCE_URL` | Full JDBC URL (TCPS descriptor form) |
 | `SPRING_DATASOURCE_USERNAME` | Oracle username |

@@ -143,6 +143,13 @@ const makeSubmit = (over: Partial<SubmissionSubmitResponse> = {}): SubmissionSub
 // An axios-style thrown 422 with the envelope on response.data.
 const envelopeError = (body: unknown) => ({ response: { data: body } });
 
+const infected = {
+  response: { status: 422, data: { code: 'VIRUS_DETECTED', message: 'File did not pass the security scan.' } },
+};
+const scanUnavailable = {
+  response: { status: 503, data: { code: 'VIRUS_SCAN_UNAVAILABLE', message: 'Virus scanning is unavailable.' } },
+};
+
 // The page debounces re-validation by 600ms; these give the real timers room.
 const DEBOUNCE_SETTLE_MS = 900;
 const TIMEOUT = 3000;
@@ -1230,6 +1237,30 @@ describe('UploadSubmissionPage', () => {
     expect(discardDialog()).not.toBeInTheDocument();
   });
 
+  it('drops the earlier preview when the scan fails on recheck', async () => {
+    mockParse.mockResolvedValue(makeParse());
+    mockValidate.mockResolvedValueOnce(makeValidation()).mockRejectedValueOnce(scanUnavailable);
+    await uploadAndSettle();
+    await screen.findByText(VALID_PREVIEW);
+    fireEvent.change(screen.getByLabelText('Telephone Number'), { target: { value: '2505550100' } });
+    await screen.findByText(scanUnavailable.response.data.message, {}, { timeout: 2500 });
+    expect(screen.queryByLabelText('Telephone Number')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
+    expect(mockSubmit).not.toHaveBeenCalled();
+  });
+
+  it('blocks a file that fails the final scan even after a clean preview', async () => {
+    mockParse.mockResolvedValue(makeParse());
+    mockValidate.mockResolvedValue(makeValidation());
+    mockSubmit.mockRejectedValue(infected);
+    await uploadAndSettle();
+    await screen.findByText(VALID_PREVIEW);
+    reviewAndSubmit();
+    await screen.findByText('Submission was not saved.');
+    expect(screen.getByText(infected.response.data.message)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
+  });
+
   it('a server error on submit is unconfirmed too, so Submit stays off and History is offered', async () => {
     mockParse.mockResolvedValue(makeParse());
     mockValidate.mockResolvedValue(makeValidation());
@@ -1547,6 +1578,37 @@ describe('multiple XML submissions', () => {
     await screen.findByText('3 of 3 submissions saved');
     expect(mockSubmit.mock.calls.map(([file]) => file.name)).toEqual(['a.xml', 'b.xml', 'loose.xml']);
     expect(await mockSubmit.mock.calls[1][0].text()).toBe('folder/b.xml');
+  });
+
+  it('isolates scan failures within a ZIP and distinguishes an unavailable scanner from a lost reply', async () => {
+    const writer = new ZipWriter(new Uint8ArrayWriter(), { useWebWorkers: false });
+    for (const name of ['folder/blocked.xml', 'unavailable.xml', 'unknown.xml']) {
+      await writer.add(name, new TextReader(name));
+    }
+    const zip = new File([await writer.close()], 'batch.zip');
+    mockParse.mockRejectedValueOnce(infected).mockResolvedValue(makeParse());
+    mockValidate.mockResolvedValue(makeValidation());
+    mockSubmit
+      .mockRejectedValueOnce(scanUnavailable)
+      .mockRejectedValueOnce({ response: { status: 503 } })
+      .mockResolvedValueOnce(makeSubmit({ submissionNumber: 9004 }));
+    const { container } = renderPage();
+    choose(container, zip, xml('clean'));
+    await screen.findByText('3 of 4 ready to submit');
+    const report = screen.getByRole('table', { name: /Validation issues/ });
+    expect(report).toHaveTextContent('batch.zip / folder/blocked.xml');
+    expect(report).toHaveTextContent(infected.response.data.message);
+    expect(mockValidate).toHaveBeenCalledTimes(3);
+    fireEvent.click(button('Review 3 files'));
+    fireEvent.click(button('Submit 3 files'));
+    await screen.findByText('1 of 3 submissions saved');
+    expect(mockSubmit.mock.calls.map(([file]) => file.name)).toEqual(['unavailable.xml', 'unknown.xml', 'clean.xml']);
+    expect(screen.getByRole('table', { name: 'Excluded' })).toHaveTextContent('batch.zip / folder/blocked.xml');
+    const refused = screen.getByRole('table', { name: 'Not saved' });
+    expect(refused).toHaveTextContent('batch.zip / unavailable.xml');
+    expect(refused).toHaveTextContent(scanUnavailable.response.data.message);
+    expect(screen.getByRole('table', { name: 'Unconfirmed' })).toHaveTextContent('batch.zip / unknown.xml');
+    expect(screen.getByRole('table', { name: 'Saved' })).toHaveTextContent('Submission 9004');
   });
 
   it('warns before submitting when two files hold the same invoice', async () => {

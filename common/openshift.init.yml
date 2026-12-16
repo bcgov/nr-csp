@@ -8,6 +8,9 @@ parameters:
     description: Deployment zone, e.g. pr-### or prod
     required: true
   # ── Backend secrets ───────────────────────────────────────
+  - name: CLAMAV_NAMESPACE
+    description: Namespace of the shared ClamAV service
+    required: true
   - name: SPRING_DATASOURCE_URL
     description: "Full Oracle JDBC URL in TCPS descriptor form, e.g. jdbc:oracle:thin:@(DESCRIPTION=(ADDRESS=(PROTOCOL=TCPS)(HOST=host)(PORT=1543))(CONNECT_DATA=(SERVICE_NAME=SERVICE)))"
     required: true
@@ -74,6 +77,7 @@ objects:
         app: ${NAME}-${ZONE}
     type: Opaque
     stringData:
+      CSP_VIRUS_SCAN_HOST: clamav.${CLAMAV_NAMESPACE}.svc
       SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL}
       SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME}
       SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD}

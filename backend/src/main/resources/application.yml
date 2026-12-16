@@ -43,6 +43,12 @@ management:
 # SubmissionValidationProperties; listed here for visibility/override.
 # ===================================================================
 csp:
+  # A host enables scanning. OpenShift also requires one, including for PR previews.
+  virus-scan:
+    required: ${CSP_VIRUS_SCAN_REQUIRED:false}
+    host: ${CSP_VIRUS_SCAN_HOST:}
+    port: ${CSP_VIRUS_SCAN_PORT:3310}
+    timeout: ${CSP_VIRUS_SCAN_TIMEOUT:10s}
   submission:
     validation:
       schema-classpath-root: schemas/csp/

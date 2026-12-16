@@ -1,5 +1,6 @@
 package ca.bc.gov.nrs.csp.backend.controller.api;
 
+import ca.bc.gov.nrs.csp.backend.controller.dto.error.ApiError;
 import ca.bc.gov.nrs.csp.backend.controller.dto.submission.SubmissionParseResponse;
 import ca.bc.gov.nrs.csp.backend.controller.dto.submission.SubmissionSubmitResponse;
 import ca.bc.gov.nrs.csp.backend.controller.dto.submission.SubmissionValidationResponse;
@@ -15,7 +16,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.multipart.MultipartFile;
 
 @Tag(name = "CSP Submissions",
-        description = "Upload one CSP XML document, either directly or inside a ZIP file.")
+        description = "Upload one CSP XML document directly or inside a ZIP. Each request is scanned "
+                + "before parsing. A detection returns 422 VIRUS_DETECTED (ApiError) instead of a validation result.")
+@ApiResponse(responseCode = "503", description = "VIRUS_SCAN_UNAVAILABLE. The file was not processed or saved.",
+        content = @Content(schema = @Schema(implementation = ApiError.class)))
 @RequestMapping("/api/submissions")
 public interface CspSubmissionApi {
 
@@ -27,8 +31,8 @@ public interface CspSubmissionApi {
                     + "structurally valid, or 422 with the collected errors when it is not.")
     @ApiResponse(responseCode = "200", description = "Submission is structurally valid",
             content = @Content(schema = @Schema(implementation = SubmissionValidationResponse.class)))
-    @ApiResponse(responseCode = "422", description = "Submission failed format/envelope/schema validation",
-            content = @Content(schema = @Schema(implementation = SubmissionValidationResponse.class)))
+    @ApiResponse(responseCode = "422", description = "Structural validation failed or VIRUS_DETECTED",
+            content = @Content(schema = @Schema(anyOf = {SubmissionValidationResponse.class, ApiError.class})))
     @ApiResponse(responseCode = "400", description = "Missing or unreadable file part",
             content = @Content(schema = @Schema(implementation = SubmissionValidationResponse.class)))
     @PostMapping(value = "/validate/structural", consumes = "multipart/form-data")
@@ -44,8 +48,8 @@ public interface CspSubmissionApi {
                     + "with the structural errors when it is not.")
     @ApiResponse(responseCode = "200", description = "Submission parsed; content returned",
             content = @Content(schema = @Schema(implementation = SubmissionParseResponse.class)))
-    @ApiResponse(responseCode = "422", description = "Submission failed format/envelope/schema validation",
-            content = @Content(schema = @Schema(implementation = SubmissionParseResponse.class)))
+    @ApiResponse(responseCode = "422", description = "Structural validation failed or VIRUS_DETECTED",
+            content = @Content(schema = @Schema(anyOf = {SubmissionParseResponse.class, ApiError.class})))
     @ApiResponse(responseCode = "400", description = "Missing or unreadable file part",
             content = @Content(schema = @Schema(implementation = SubmissionParseResponse.class)))
     @PostMapping(value = "/parse", consumes = "multipart/form-data")
@@ -67,8 +71,8 @@ public interface CspSubmissionApi {
                     + "(422), since business rules cannot run on an unparseable document.")
     @ApiResponse(responseCode = "200", description = "Submission passed business validation",
             content = @Content(schema = @Schema(implementation = SubmissionValidationResponse.class)))
-    @ApiResponse(responseCode = "422", description = "Submission failed business rules (or failed to parse)",
-            content = @Content(schema = @Schema(implementation = SubmissionValidationResponse.class)))
+    @ApiResponse(responseCode = "422", description = "Business or structural validation failed or VIRUS_DETECTED",
+            content = @Content(schema = @Schema(anyOf = {SubmissionValidationResponse.class, ApiError.class})))
     @ApiResponse(responseCode = "400", description = "Missing or unreadable file part",
             content = @Content(schema = @Schema(implementation = SubmissionValidationResponse.class)))
     @PostMapping(value = "/validate/business", consumes = "multipart/form-data")
@@ -94,8 +98,8 @@ public interface CspSubmissionApi {
                     + "rejected the submission is NOT saved and the validation messages are returned (422).")
     @ApiResponse(responseCode = "200", description = "Submission saved; submissionId returned",
             content = @Content(schema = @Schema(implementation = SubmissionSubmitResponse.class)))
-    @ApiResponse(responseCode = "422", description = "Submission failed validation and was not saved",
-            content = @Content(schema = @Schema(implementation = SubmissionSubmitResponse.class)))
+    @ApiResponse(responseCode = "422", description = "Validation failed or VIRUS_DETECTED. Nothing was saved.",
+            content = @Content(schema = @Schema(anyOf = {SubmissionSubmitResponse.class, ApiError.class})))
     @ApiResponse(responseCode = "400", description = "Missing or unreadable file part",
             content = @Content(schema = @Schema(implementation = SubmissionSubmitResponse.class)))
     @PostMapping(value = "/submit", consumes = "multipart/form-data")

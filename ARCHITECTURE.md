@@ -35,6 +35,7 @@ flowchart LR
     Route --> Frontend["Caddy frontend pod<br/>serves the SPA, security headers,<br/>proxies /api/*"]
     Frontend -->|/api/*| Backend["Spring Boot API pods<br/>2 in TEST, 3 in PROD"]
     Backend -.->|JWKS signing keys| Css
+    Backend -->|"Upload bytes over TCP 3310"| Scanner["Shared ClamAV service"]
     Backend -->|"JDBC over TCPS<br/>(Oracle wallet)"| Oracle[("Shared Oracle THE schema<br/>tables + CSP_SP_RPT_* packages")]
 ```
 
@@ -278,6 +279,13 @@ file and each ZIP's combined expanded contents have a 20 MB limit. The entry cou
 and expansion ratio also follow LEXIS provincial intake. The API still accepts
 one XML per request, directly or in a single-XML ZIP, with a 21 MB multipart limit.
 
+The deployed backend scans each request before it reads the XML. Parse, structural
+validation, business validation (including edits) and submit each receive new bytes.
+Each needs its own clean reply from the shared ClamAV service. For direct ZIP requests
+the backend scans the archive before extraction and the extracted XML before parsing.
+Detection (`422 VIRUS_DETECTED`) and scanner failure (`503 VIRUS_SCAN_UNAVAILABLE`)
+both stop that file before any save. A generic 503 on submit still means the outcome is unknown.
+
 CSP checks each XML as soon as it is selected. Preview creates no records.
 The XML reader preserves source positions, including inside ESF envelopes.
 The preview returns field lines by invoice and item position. The issues table
@@ -299,14 +307,18 @@ files. This path has no ESF dependency.
 sequenceDiagram
     participant U as Upload page
     participant B as CSP API
+    participant C as Shared ClamAV
     participant O as Oracle
     U->>U: Expand ZIPs and list individual XMLs
+    Note over B,C: Each request needs a clean scan to continue
     loop Each XML
         U->>B: POST parse (XML)
+        B->>C: Scan original bytes
         B->>B: Locate the body in the original XML stream, check the XSD, parse
         B-->>U: Submission preview or structural errors
         opt Parsed successfully
             U->>B: POST validate/business (repeat after relevant edits)
+            B->>C: Scan this request's bytes
             B->>O: Reference data and existing invoices
             B-->>U: Validation result and issues
         end
@@ -314,6 +326,7 @@ sequenceDiagram
     U->>U: Review eligible XMLs and confirm Submit
     loop Each confirmed XML in order
         U->>B: POST submit (XML and edited metadata)
+        B->>C: Scan this request's bytes
         B->>B: Parse, apply edits, check client scope (403 if denied) and invoice rules
         alt All invoices accepted
             B->>O: One transaction for submission (INB) and invoices (DFT)

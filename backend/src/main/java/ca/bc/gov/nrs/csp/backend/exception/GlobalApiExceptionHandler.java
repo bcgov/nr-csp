@@ -187,6 +187,15 @@ public class GlobalApiExceptionHandler {
                         + "Please verify the client numbers, locations, and codes."));
     }
 
+    @ExceptionHandler(VirusScanException.class)
+    public ResponseEntity<ApiError> handleVirusScan(VirusScanException ex) {
+        return ex.isInfected()
+                ? ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+                        .body(new ApiError("VIRUS_DETECTED", ex.getMessage()))
+                : ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                        .body(new ApiError("VIRUS_SCAN_UNAVAILABLE", ex.getMessage()));
+    }
+
     // Thrown while parsing the multipart body, before any controller runs.
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ApiError> handleUploadTooLarge(MaxUploadSizeExceededException ex, HttpServletRequest request) {

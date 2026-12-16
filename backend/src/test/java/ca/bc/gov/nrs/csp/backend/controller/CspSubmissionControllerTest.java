@@ -2,6 +2,7 @@ package ca.bc.gov.nrs.csp.backend.controller;
 
 import ca.bc.gov.nrs.csp.backend.controller.dto.submission.SubmissionValidationResponse;
 import ca.bc.gov.nrs.csp.backend.exception.GlobalApiExceptionHandler;
+import ca.bc.gov.nrs.csp.backend.exception.VirusScanException;
 import ca.bc.gov.nrs.csp.backend.invoice.submission.SubmissionValidationService;
 import ca.bc.gov.nrs.csp.backend.invoice.submission.business.support.SubmitterResolver;
 import ca.bc.gov.nrs.csp.backend.invoice.submission.generated.CSPInvoiceDetailsType;
@@ -17,6 +18,7 @@ import ca.bc.gov.nrs.csp.backend.invoice.submission.structural.StructuralValidat
 import ca.bc.gov.nrs.csp.backend.invoice.submission.structural.SubmissionValidationProperties;
 import ca.bc.gov.nrs.csp.backend.invoice.submission.structural.parser.SubmissionEnvelopeStripper;
 import ca.bc.gov.nrs.csp.backend.service.CspSubmissionPersistenceService;
+import ca.bc.gov.nrs.csp.backend.service.scan.ClamAvVirusScanService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,9 +56,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -76,6 +82,7 @@ class CspSubmissionControllerTest {
     SubmissionEnvelopeStripper envelopeStripper = new SubmissionEnvelopeStripper(new SubmissionValidationProperties());
 
     @Mock CspSubmissionPersistenceService persistenceService;
+    @Mock ClamAvVirusScanService virusScanService;
 
     MockMvc mockMvc;
 
@@ -83,8 +90,7 @@ class CspSubmissionControllerTest {
     void setUp() {
         signIn("ADMIN");
         mockMvc = MockMvcBuilders
-                .standaloneSetup(new CspSubmissionController(
-                        validationService, envelopeStripper, persistenceService, new SubmitterResolver(), messageSource))
+                .standaloneSetup(controller())
                 .setControllerAdvice(new GlobalApiExceptionHandler(new StaticMessageSource()))
                 .build();
     }
@@ -130,6 +136,44 @@ class CspSubmissionControllerTest {
         return new MockMultipartFile("file", "upload.ZIP", "application/zip", bytes.toByteArray());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"parse", "validate/structural", "validate/business", "submit"})
+    void refusesInfectedOrUnscannedFilesBeforeParsing(String endpoint) throws Exception {
+        byte[] xml = esfWithTelephone("2505550100");
+        doThrow(VirusScanException.infected(), VirusScanException.unavailable())
+                .when(virusScanService).assertClean(xml);
+
+        mockMvc.perform(multipart("/api/submissions/" + endpoint).file(file("invoice.xml", xml)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("VIRUS_DETECTED"))
+                .andExpect(jsonPath("$.message").value(VirusScanException.infected().getMessage()));
+        mockMvc.perform(multipart("/api/submissions/" + endpoint).file(file("invoice.xml", xml)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("VIRUS_SCAN_UNAVAILABLE"))
+                .andExpect(jsonPath("$.message").value(VirusScanException.unavailable().getMessage()));
+
+        verifyNoInteractions(validationService, persistenceService);
+    }
+
+    @Test
+    void refusesAnInfectedArchiveBeforeOpeningItAndChecksTheXmlInsideACleanArchive() throws Exception {
+        byte[] damaged = "not a zip".getBytes();
+        byte[] xml = esfWithTelephone("2505550100");
+        MockMultipartFile archive = zipped(xml, "folder/invoice.xml");
+        doThrow(VirusScanException.infected()).when(virusScanService).assertClean(damaged);
+        doNothing().when(virusScanService).assertClean(archive.getBytes());
+        doThrow(VirusScanException.infected()).when(virusScanService).assertClean(xml);
+
+        mockMvc.perform(multipart("/api/submissions/parse").file(file("archive.zip", damaged)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("VIRUS_DETECTED"));
+        mockMvc.perform(multipart("/api/submissions/submit").file(archive))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("VIRUS_DETECTED"));
+
+        verifyNoInteractions(validationService, persistenceService);
+    }
+
     @Test
     void zipUsesTheSameXmlAndEnvelopeMetadataThroughoutIntake() throws Exception {
         byte[] xml = esfWithTelephone("2505550100");
@@ -149,6 +193,8 @@ class CspSubmissionControllerTest {
                         .param("email", "edited@example.com").param("telephone", "2505550101"))
                 .andExpect(status().isOk());
         verify(persistenceService).persist(any(), eq("edited@example.com"), eq("2505550101"));
+        verify(virusScanService, times(4)).assertClean(upload.getBytes());
+        verify(virusScanService, times(4)).assertClean(xml);
     }
 
     @Test
@@ -158,7 +204,7 @@ class CspSubmissionControllerTest {
         new java.util.Random(1234).nextBytes(prefix);
         int limit = 20 * 1024 * 1024;
         MockMultipartFile atLimit = zipped(java.util.Arrays.copyOf(prefix, limit), "invoice.xml");
-        assertThat(SubmissionUpload.readXml(atLimit)).hasSize(limit);
+        assertThat(new SubmissionUpload(virusScanService).readXml(atLimit)).hasSize(limit);
 
         MockMultipartFile overLimit = zipped(java.util.Arrays.copyOf(prefix, limit + 1), "invoice.xml");
         mockMvc.perform(multipart("/api/submissions/parse").file(overLimit))
@@ -254,9 +300,7 @@ class CspSubmissionControllerTest {
         given(file.isEmpty()).willReturn(false);
         given(file.getBytes()).willThrow(new IOException("boom"));
 
-        ResponseEntity<SubmissionValidationResponse> resp =
-                new CspSubmissionController(validationService, envelopeStripper, persistenceService, new SubmitterResolver(), messageSource)
-                        .validateStructural(file);
+        ResponseEntity<SubmissionValidationResponse> resp = controller().validateStructural(file);
 
         assertThat(resp.getStatusCode().value()).isEqualTo(400);
         assertThat(resp.getBody()).isNotNull();
@@ -1172,7 +1216,8 @@ class CspSubmissionControllerTest {
 
     private CspSubmissionController controller() {
         return new CspSubmissionController(
-                validationService, envelopeStripper, persistenceService, new SubmitterResolver(), messageSource);
+                validationService, envelopeStripper, persistenceService, new SubmitterResolver(), messageSource,
+                new SubmissionUpload(virusScanService));
     }
 
     @Test

@@ -2,14 +2,18 @@ package ca.bc.gov.nrs.csp.backend.controller;
 
 import ca.bc.gov.nrs.csp.backend.config.UploadSizeConfig;
 import ca.bc.gov.nrs.csp.backend.exception.BadRequestException;
+import ca.bc.gov.nrs.csp.backend.service.scan.ClamAvVirusScanService;
+import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /** Read the same XML for preview, metadata, validation and submission. Never extract files to disk. */
+@Component
 final class SubmissionUpload {
 
     // Same archive limits as LEXIS provincial intake.
@@ -20,19 +24,32 @@ final class SubmissionUpload {
     private static final String ONE_XML = "The ZIP must contain exactly one XML file and no other documents.";
     private static final String DAMAGED = "The ZIP file cannot be read. Create it again without encryption.";
 
-    private SubmissionUpload() {}
+    private final ClamAvVirusScanService virusScanService;
 
-    static byte[] readXml(MultipartFile file) throws IOException {
+    SubmissionUpload(ClamAvVirusScanService virusScanService) {
+        this.virusScanService = virusScanService;
+    }
+
+    byte[] readXml(MultipartFile file) throws IOException {
+        byte[] upload = file.getBytes();
+        virusScanService.assertClean(upload);
         String name = file.getOriginalFilename();
         if (name == null || !name.toLowerCase(Locale.ROOT).endsWith(".zip")) {
-            return file.getBytes();
+            return upload;
         }
 
+        // Direct API clients can send a ZIP. Do not rely on clamd's archive extraction settings.
+        byte[] xml = extractXml(upload);
+        virusScanService.assertClean(xml);
+        return xml;
+    }
+
+    private static byte[] extractXml(byte[] upload) {
         // Bound the bytes actually inflated, including directories and ignored metadata.
-        long ratioLimit = Math.max(RATIO_THRESHOLD, file.getSize() * MAX_RATIO);
+        long ratioLimit = Math.max(RATIO_THRESHOLD, upload.length * MAX_RATIO);
         int remaining = Math.toIntExact(Math.min(UploadSizeConfig.MAX_UPLOAD_SIZE.toBytes(), ratioLimit));
         byte[] xml = null;
-        try (ZipInputStream zip = new ZipInputStream(file.getInputStream())) {
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(upload))) {
             int count = 0;
             ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null) {
