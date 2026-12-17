@@ -1,42 +1,35 @@
-import { useState, useCallback, useRef } from 'react';
-import { usePersistentState } from '@/hooks/usePersistentState';
-import {
-  Button,
-  Column,
-  DatePicker,
-  DatePickerInput,
-  Grid,
-  Loading,
-  MenuButton,
-  MenuItem,
-  TextInput,
-} from '@carbon/react';
 import { Add } from '@carbon/icons-react';
+import { Button, Column, Grid, Loading, MenuButton, MenuItem, TextInput } from '@carbon/react';
+import { useState, useCallback, useRef } from 'react';
 
-import { usePermission } from '@/context/auth/usePermission';
+import { ActionResultNotification } from '@/components/core/ActionResultNotification';
+import { AppNotification } from '@/components/core/AppNotification';
+import ConfirmationModal from '@/components/core/ConfirmationModal';
+import DetailSidePanel from '@/components/core/DetailSidePanel';
+import PageTitle from '@/components/core/PageTitle';
+import TableResultsToolbar from '@/components/core/TableResultsToolbar';
+import TableRowActions from '@/components/core/TableRowActions';
+import DateInput from '@/components/Form/DateInput';
+import RequiredFieldsLegend from '@/components/Form/RequiredFieldsLegend';
+import RequiredLabel from '@/components/Form/RequiredLabel';
 import { PROD_SORT_CODE_ADD_NEW_ROW, PROD_SORT_CODE_DELETE } from '@/context/auth/permissions';
+import { usePermission } from '@/context/auth/usePermission';
+import { useDiscardChangesPrompt } from '@/hooks/useDiscardChangesPrompt';
+import { usePersistentState } from '@/hooks/usePersistentState';
 import {
   useListSortCodesQuery,
   useExportSortCodesMutation,
   type SortCodeResponse,
   extractApiErrorMessage,
 } from '@/services/sortcode.service';
+import { formatDisplayDate, formDateValue } from '@/utils/format';
 import { downloadBlob, type TableExportFormat } from '@/utils/report';
 import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
-import { formatDisplayDate } from '@/utils/format';
+
 import ResultsTable, { type ResultsTableColumn } from '../../components/Form/ResultsTable';
-import { ActionResultNotification } from '@/components/core/ActionResultNotification';
-import { AppNotification } from '@/components/core/AppNotification';
-import ConfirmationModal from '@/components/core/ConfirmationModal';
-import DetailSidePanel from '@/components/core/DetailSidePanel';
-import RequiredFieldsLegend from '@/components/Form/RequiredFieldsLegend';
-import RequiredLabel from '@/components/Form/RequiredLabel';
-import PageTitle from '@/components/core/PageTitle';
-import TableResultsToolbar from '@/components/core/TableResultsToolbar';
-import TableRowActions from '@/components/core/TableRowActions';
-import { useDiscardChangesPrompt } from '@/hooks/useDiscardChangesPrompt';
-import { useSortCodeForm } from './useSortCodeForm';
+
 import { useSortCodeDelete } from './useSortCodeDelete';
+import { useSortCodeForm } from './useSortCodeForm';
 
 import type { ActionResult } from '@/utils/actionResult';
 
@@ -99,44 +92,26 @@ function SortCodeFormFields({ form, mode }: { form: ReturnType<typeof useSortCod
           invalid={!!errors.description}
           invalidText={errors.description}
         />
-        <DatePicker
-          datePickerType="single"
-          dateFormat="Y-m-d"
-          value={values.effectiveDate}
+        <DateInput
+          id={`${mode}-effective-date-input`}
+          labelText={<RequiredLabel>Effective date</RequiredLabel>}
+          required
+          value={values.effectiveDate || undefined}
+          onChange={(dates, typedText) => setValue('effectiveDate', formDateValue(dates, typedText))}
           readOnly={isSaving}
           invalid={!!errors.effectiveDate}
-          onChange={(_dates, dateStr) => setValue('effectiveDate', dateStr)}
-        >
-          <DatePickerInput
-            id={`${mode}-effective-date-input`}
-            labelText={<RequiredLabel>Effective date</RequiredLabel>}
-            aria-required="true"
-            placeholder="YYYY-MM-DD"
-            helperText="year-month-day"
-            invalid={!!errors.effectiveDate}
-            invalidText={errors.effectiveDate}
-            onChange={set('effectiveDate')}
-          />
-        </DatePicker>
-        <DatePicker
-          datePickerType="single"
-          dateFormat="Y-m-d"
-          value={values.expiryDate}
+          invalidText={errors.effectiveDate}
+        />
+        <DateInput
+          id={`${mode}-expiry-date-input`}
+          labelText={<RequiredLabel>Expiry date</RequiredLabel>}
+          required
+          value={values.expiryDate || undefined}
+          onChange={(dates, typedText) => setValue('expiryDate', formDateValue(dates, typedText))}
           readOnly={isSaving}
           invalid={!!errors.expiryDate}
-          onChange={(_dates, dateStr) => setValue('expiryDate', dateStr)}
-        >
-          <DatePickerInput
-            id={`${mode}-expiry-date-input`}
-            labelText={<RequiredLabel>Expiry date</RequiredLabel>}
-            aria-required="true"
-            placeholder="YYYY-MM-DD"
-            helperText="year-month-day"
-            invalid={!!errors.expiryDate}
-            invalidText={errors.expiryDate}
-            onChange={set('expiryDate')}
-          />
-        </DatePicker>
+          invalidText={errors.expiryDate}
+        />
       </div>
     </>
   );

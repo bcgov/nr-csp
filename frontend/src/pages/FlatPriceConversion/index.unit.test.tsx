@@ -1,14 +1,15 @@
-import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider, useMutation } from '@tanstack/react-query';
+import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
+import PageTitleProvider from '@/context/pageTitle/PageTitleProvider';
 import * as service from '@/services/flatPriceConversion.service';
 import * as lookup from '@/services/lookup.service';
-import PageTitleProvider from '@/context/pageTitle/PageTitleProvider';
 import { downloadBlob } from '@/utils/report';
 import { openOrDownloadPdf } from '@/utils/reportDelivery';
+
 import { FlatPriceConversionPage } from './index';
 
 vi.mock('@/utils/report', async (importActual) => ({
@@ -336,7 +337,9 @@ describe('FlatPriceConversionPage', () => {
     expect(router.state.location.pathname).toBe('/flat-price-conversion');
     expect(screen.getByRole('heading', { name: /^edit flat price conversion$/i })).toBeInTheDocument();
     // Technical error text is replaced with the generic message, as in LEXIS.
-    expect(screen.getByText('Something went wrong. Please try again. If the problem persists, contact your administrator.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Something went wrong. Please try again. If the problem persists, contact your administrator.'),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
     expect(screen.queryByText('Inbox page')).not.toBeInTheDocument();
   });
@@ -375,6 +378,45 @@ describe('FlatPriceConversionPage', () => {
     }
     expect(document.querySelector('#edit-flat-price-conversion')).not.toHaveAttribute('readonly');
     expect(document.querySelector('#edit-flat-price-conversion')).toHaveValue(100);
+  });
+
+  it('keeps a typed date and saves it', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    clickSearch();
+    await user.click(screen.getAllByRole('button', { name: /^edit flat price conversion/i })[0]);
+    const effective = document.querySelector<HTMLInputElement>('#edit-effective-date')!;
+    await user.clear(effective);
+    await user.type(effective, '2099-02-01');
+    await user.tab();
+
+    expect(effective).toHaveValue('2099-02-01');
+    await user.click(screen.getByRole('button', { name: 'Save flat price conversion' }));
+    expect(
+      vi.mocked(service.useUpdateFlatPriceConversionMutation).mock.results.at(-1)!.value.mutate,
+    ).toHaveBeenCalledWith(
+      {
+        id: 1,
+        req: { revisionCount: 0, details: expect.objectContaining({ effectiveDate: '2099-02-01', expiryDate: null }) },
+      },
+      expect.any(Object),
+    );
+  });
+
+  it('refuses a typed expiry date that is not a real date, rather than saving it as none', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    clickSearch();
+    await user.click(screen.getAllByRole('button', { name: /^edit flat price conversion/i })[0]);
+    const expiry = document.querySelector<HTMLInputElement>('#edit-expiry-date')!;
+    await user.type(expiry, '2099-02-30');
+    await user.tab();
+    await user.click(screen.getByRole('button', { name: 'Save flat price conversion' }));
+
+    expect(expiry).toHaveValue('2099-02-30');
+    expect(screen.getByText('Expiry date must be a valid date (YYYY-MM-DD).')).toBeInTheDocument();
+    const updateMutation = vi.mocked(service.useUpdateFlatPriceConversionMutation).mock.results.at(-1)!.value;
+    expect(updateMutation.mutate).not.toHaveBeenCalled();
   });
 
   it('opens delete modal when Delete is clicked', () => {

@@ -76,6 +76,14 @@ export const formatIsoDate = (date: Date): string => {
   return `${y}-${m}-${d}`;
 };
 
+// A form's value for a DateInput: the date as yyyy-MM-dd, or the typed text when it isn't a date.
+export const formDateValue = (dates: Date[], typedText: string): string =>
+  dates[0] ? formatIsoDate(dates[0]) : typedText.trim();
+
+// True for a real calendar date written as yyyy-MM-dd.
+export const isIsoDate = (value: string): boolean =>
+  /^\d{4}-\d{2}-\d{2}$/.test(value) && formatIsoDate(new Date(`${value}T00:00`)) === value;
+
 /**
  * Format a `yyyy-MM-dd` date string as a short human-readable date, e.g. "Dec 9, 2025".
  * Constructs the Date from parts to avoid UTC timezone shifts.

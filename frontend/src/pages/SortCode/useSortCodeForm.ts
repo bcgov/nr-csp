@@ -1,11 +1,14 @@
 import { useState, useEffect } from 'react';
-import type React from 'react';
+
 import {
   useCreateSortCodeMutation,
   useUpdateSortCodeMutation,
   extractApiErrorMessage,
   type SortCodeResponse,
 } from '@/services/sortcode.service';
+import { isIsoDate } from '@/utils/format';
+
+import type React from 'react';
 
 interface FormValues {
   sortCode: string;
@@ -31,7 +34,9 @@ function validate(values: FormValues, mode: 'add' | 'edit'): FormErrors {
   }
   if (!values.description.trim()) errors.description = 'Description is required.';
   if (!values.effectiveDate) errors.effectiveDate = 'Effective date is required.';
+  else if (!isIsoDate(values.effectiveDate)) errors.effectiveDate = 'Effective date must be a valid date (YYYY-MM-DD).';
   if (!values.expiryDate) errors.expiryDate = 'Expiry date is required.';
+  else if (!isIsoDate(values.expiryDate)) errors.expiryDate = 'Expiry date must be a valid date (YYYY-MM-DD).';
   if (!errors.effectiveDate && !errors.expiryDate && values.effectiveDate && values.expiryDate) {
     if (values.effectiveDate > values.expiryDate) {
       errors.expiryDate = 'Expiry date must not be before effective date.';

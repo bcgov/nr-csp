@@ -1,18 +1,27 @@
-import { useState, useCallback, useRef } from 'react';
-import { usePersistentState } from '@/hooks/usePersistentState';
-import {
-  Button,
-  Column,
-  DatePicker,
-  DatePickerInput,
-  Grid,
-  Loading,
-  MenuButton,
-  MenuItem,
-  TextInput,
-} from '@carbon/react';
 import { Add, Search as SearchIcon } from '@carbon/icons-react';
+import { Button, Column, Grid, Loading, MenuButton, MenuItem, TextInput } from '@carbon/react';
+import { useState, useCallback, useRef } from 'react';
 
+import { ActionResultNotification } from '@/components/core/ActionResultNotification';
+import { AppNotification } from '@/components/core/AppNotification';
+import ConfirmationModal from '@/components/core/ConfirmationModal';
+import DetailSidePanel from '@/components/core/DetailSidePanel';
+import PageTitle from '@/components/core/PageTitle';
+import TableResultsToolbar from '@/components/core/TableResultsToolbar';
+import TableRowActions from '@/components/core/TableRowActions';
+import DateInput from '@/components/Form/DateInput';
+import RequiredFieldsLegend from '@/components/Form/RequiredFieldsLegend';
+import RequiredLabel from '@/components/Form/RequiredLabel';
+import ResultsTable, { type ResultsTableColumn } from '@/components/Form/ResultsTable';
+import SearchableSelect from '@/components/Form/SearchableSelect';
+import {
+  PROD_FLAT_PRICE_CONV_DELETE,
+  PROD_FLAT_PRICE_CONV_EDIT,
+  PROD_FLAT_PRICE_CONV_ADD_NEW_ROW,
+} from '@/context/auth/permissions';
+import { usePermission } from '@/context/auth/usePermission';
+import { useDiscardChangesPrompt } from '@/hooks/useDiscardChangesPrompt';
+import { usePersistentState } from '@/hooks/usePersistentState';
 import {
   useSearchFlatPriceConversionsQuery,
   useExportFlatPriceConversionsMutation,
@@ -20,9 +29,6 @@ import {
   type FlatPriceConversionResponse,
   type SearchFlatPriceConversionParams,
 } from '@/services/flatPriceConversion.service';
-import { downloadBlob, type TableExportFormat } from '@/utils/report';
-import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
-import { formatDisplayDate } from '@/utils/format';
 import {
   useMaturityCodesQuery,
   useSortCodesLookupQuery,
@@ -31,26 +37,12 @@ import {
   useGradesBySpeciesLookupQuery,
   type LookupItemResponse,
 } from '@/services/lookup.service';
-import ResultsTable, { type ResultsTableColumn } from '@/components/Form/ResultsTable';
-import { ActionResultNotification } from '@/components/core/ActionResultNotification';
-import { AppNotification } from '@/components/core/AppNotification';
-import ConfirmationModal from '@/components/core/ConfirmationModal';
-import DetailSidePanel from '@/components/core/DetailSidePanel';
-import RequiredFieldsLegend from '@/components/Form/RequiredFieldsLegend';
-import RequiredLabel from '@/components/Form/RequiredLabel';
-import PageTitle from '@/components/core/PageTitle';
-import TableResultsToolbar from '@/components/core/TableResultsToolbar';
-import TableRowActions from '@/components/core/TableRowActions';
-import { useDiscardChangesPrompt } from '@/hooks/useDiscardChangesPrompt';
-import SearchableSelect from '@/components/Form/SearchableSelect';
-import { usePermission } from '@/context/auth/usePermission';
-import {
-  PROD_FLAT_PRICE_CONV_DELETE,
-  PROD_FLAT_PRICE_CONV_EDIT,
-  PROD_FLAT_PRICE_CONV_ADD_NEW_ROW,
-} from '@/context/auth/permissions';
-import { useFlatPriceConversionForm } from './useFlatPriceConversionForm';
+import { formatDisplayDate, formDateValue } from '@/utils/format';
+import { downloadBlob, type TableExportFormat } from '@/utils/report';
+import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
+
 import { useFlatPriceConversionDelete } from './useFlatPriceConversionDelete';
+import { useFlatPriceConversionForm } from './useFlatPriceConversionForm';
 
 import type { ActionResult } from '@/utils/actionResult';
 
@@ -178,43 +170,25 @@ function FlatPriceConversionFormFields({
           invalid={!!errors.flatPriceConversion}
           invalidText={errors.flatPriceConversion}
         />
-        <DatePicker
-          datePickerType="single"
-          dateFormat="Y-m-d"
-          value={values.effectiveDate}
+        <DateInput
+          id={`${mode}-effective-date`}
+          labelText={<RequiredLabel>Effective date</RequiredLabel>}
+          required
+          value={values.effectiveDate || undefined}
+          onChange={(dates, typedText) => setValue('effectiveDate', formDateValue(dates, typedText))}
           readOnly={isSaving}
           invalid={!!errors.effectiveDate}
-          onChange={(_dates, dateStr) => setValue('effectiveDate', dateStr)}
-        >
-          <DatePickerInput
-            id={`${mode}-effective-date`}
-            labelText={<RequiredLabel>Effective date</RequiredLabel>}
-            aria-required="true"
-            placeholder="YYYY-MM-DD"
-            helperText="year-month-day"
-            invalid={!!errors.effectiveDate}
-            invalidText={errors.effectiveDate}
-            onChange={set('effectiveDate')}
-          />
-        </DatePicker>
-        <DatePicker
-          datePickerType="single"
-          dateFormat="Y-m-d"
-          value={values.expiryDate}
+          invalidText={errors.effectiveDate}
+        />
+        <DateInput
+          id={`${mode}-expiry-date`}
+          labelText="Expiry date"
+          value={values.expiryDate || undefined}
+          onChange={(dates, typedText) => setValue('expiryDate', formDateValue(dates, typedText))}
           readOnly={isSaving}
           invalid={!!errors.expiryDate}
-          onChange={(_dates, dateStr) => setValue('expiryDate', dateStr)}
-        >
-          <DatePickerInput
-            id={`${mode}-expiry-date`}
-            labelText="Expiry date"
-            placeholder="YYYY-MM-DD"
-            helperText="year-month-day"
-            invalid={!!errors.expiryDate}
-            invalidText={errors.expiryDate}
-            onChange={set('expiryDate')}
-          />
-        </DatePicker>
+          invalidText={errors.expiryDate}
+        />
       </div>
     </>
   );

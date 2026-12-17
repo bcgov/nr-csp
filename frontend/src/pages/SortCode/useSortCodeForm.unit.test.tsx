@@ -1,9 +1,10 @@
-import { renderHook, act } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { renderHook, act } from '@testing-library/react';
 import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import * as service from '@/services/sortcode.service';
+
 import { useSortCodeForm } from './useSortCodeForm';
 
 vi.mock('@/services/sortcode.service', async (importOriginal) => {
@@ -102,6 +103,21 @@ describe('useSortCodeForm', () => {
       result.current.handleSubmit();
     });
     expect(result.current.errors.expiryDate).toBe('Expiry date must not be before effective date.');
+  });
+
+  it('refuses typed dates that are not real dates', () => {
+    const { result } = renderHook(() => useSortCodeForm(true, 'add', undefined, vi.fn()), { wrapper });
+    act(() => {
+      result.current.set('sortCode')({ target: { value: 'A' } } as any);
+      result.current.set('description')({ target: { value: 'Lumber' } } as any);
+      result.current.setValue('effectiveDate', '2099-02');
+      result.current.setValue('expiryDate', '2099-02-30');
+    });
+    act(() => {
+      result.current.handleSubmit();
+    });
+    expect(result.current.errors.effectiveDate).toBe('Effective date must be a valid date (YYYY-MM-DD).');
+    expect(result.current.errors.expiryDate).toBe('Expiry date must be a valid date (YYYY-MM-DD).');
   });
 
   it('calls createMutation with uppercased sort code', () => {

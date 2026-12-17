@@ -1,11 +1,14 @@
 import { useState, useEffect } from 'react';
-import type React from 'react';
+
 import {
   useCreateFlatPriceConversionMutation,
   useUpdateFlatPriceConversionMutation,
   extractApiErrorMessage,
   type FlatPriceConversionResponse,
 } from '@/services/flatPriceConversion.service';
+import { isIsoDate } from '@/utils/format';
+
+import type React from 'react';
 
 export interface FormValues {
   species: string;
@@ -55,8 +58,12 @@ export function validateFlatPriceConversionForm(values: FormValues): FormErrors 
   }
 
   if (!values.effectiveDate) errors.effectiveDate = 'Effective date is required.';
+  else if (!isIsoDate(values.effectiveDate)) errors.effectiveDate = 'Effective date must be a valid date (YYYY-MM-DD).';
 
-  if (values.expiryDate && !errors.effectiveDate && values.effectiveDate > values.expiryDate) {
+  // Expiry is optional, but only an empty field means none: text that isn't a date is refused, not saved as none.
+  if (values.expiryDate && !isIsoDate(values.expiryDate)) {
+    errors.expiryDate = 'Expiry date must be a valid date (YYYY-MM-DD).';
+  } else if (values.expiryDate && !errors.effectiveDate && values.effectiveDate > values.expiryDate) {
     errors.expiryDate = 'Expiry date must not be before effective date.';
   }
 
