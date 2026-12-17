@@ -1,16 +1,6 @@
 import { useState, useCallback, useRef } from 'react';
 import { usePersistentState } from '@/hooks/usePersistentState';
-import {
-  Button,
-  Column,
-  DatePicker,
-  DatePickerInput,
-  Grid,
-  Loading,
-  MenuButton,
-  MenuItem,
-  TextInput,
-} from '@carbon/react';
+import { Button, Column, Grid, Loading, MenuButton, MenuItem, TextInput } from '@carbon/react';
 import { Add, Search as SearchIcon } from '@carbon/icons-react';
 
 import {
@@ -22,7 +12,7 @@ import {
 } from '@/services/flatPriceConversion.service';
 import { downloadBlob, type TableExportFormat } from '@/utils/report';
 import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
-import { formatDisplayDate } from '@/utils/format';
+import { formatDisplayDate, formatIsoDate } from '@/utils/format';
 import {
   useMaturityCodesQuery,
   useSortCodesLookupQuery,
@@ -41,6 +31,7 @@ import RequiredLabel from '@/components/Form/RequiredLabel';
 import PageTitle from '@/components/core/PageTitle';
 import TableResultsToolbar from '@/components/core/TableResultsToolbar';
 import TableRowActions from '@/components/core/TableRowActions';
+import DateInput from '@/components/Form/DateInput';
 import { useDiscardChangesPrompt } from '@/hooks/useDiscardChangesPrompt';
 import SearchableSelect from '@/components/Form/SearchableSelect';
 import { usePermission } from '@/context/auth/usePermission';
@@ -178,43 +169,25 @@ function FlatPriceConversionFormFields({
           invalid={!!errors.flatPriceConversion}
           invalidText={errors.flatPriceConversion}
         />
-        <DatePicker
-          datePickerType="single"
-          dateFormat="Y-m-d"
-          value={values.effectiveDate}
+        <DateInput
+          id={`${mode}-effective-date`}
+          labelText={<RequiredLabel>Effective date</RequiredLabel>}
+          required
+          value={values.effectiveDate || undefined}
+          onChange={(dates) => setValue('effectiveDate', dates[0] ? formatIsoDate(dates[0]) : '')}
           readOnly={isSaving}
           invalid={!!errors.effectiveDate}
-          onChange={(_dates, dateStr) => setValue('effectiveDate', dateStr)}
-        >
-          <DatePickerInput
-            id={`${mode}-effective-date`}
-            labelText={<RequiredLabel>Effective date</RequiredLabel>}
-            aria-required="true"
-            placeholder="YYYY-MM-DD"
-            helperText="year-month-day"
-            invalid={!!errors.effectiveDate}
-            invalidText={errors.effectiveDate}
-            onChange={set('effectiveDate')}
-          />
-        </DatePicker>
-        <DatePicker
-          datePickerType="single"
-          dateFormat="Y-m-d"
-          value={values.expiryDate}
+          invalidText={errors.effectiveDate}
+        />
+        <DateInput
+          id={`${mode}-expiry-date`}
+          labelText="Expiry date"
+          value={values.expiryDate || undefined}
+          onChange={(dates) => setValue('expiryDate', dates[0] ? formatIsoDate(dates[0]) : '')}
           readOnly={isSaving}
           invalid={!!errors.expiryDate}
-          onChange={(_dates, dateStr) => setValue('expiryDate', dateStr)}
-        >
-          <DatePickerInput
-            id={`${mode}-expiry-date`}
-            labelText="Expiry date"
-            placeholder="YYYY-MM-DD"
-            helperText="year-month-day"
-            invalid={!!errors.expiryDate}
-            invalidText={errors.expiryDate}
-            onChange={set('expiryDate')}
-          />
-        </DatePicker>
+          invalidText={errors.expiryDate}
+        />
       </div>
     </>
   );

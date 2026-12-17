@@ -18,6 +18,8 @@ interface DateInputProps {
   invalid?: boolean;
   invalidText?: string;
   disabled?: boolean;
+  required?: boolean;
+  readOnly?: boolean;
 }
 
 type ParseResult = Date | 'invalid' | null;
@@ -142,6 +144,8 @@ const DateInput: FC<DateInputProps> = ({
   invalid,
   invalidText,
   disabled,
+  required,
+  readOnly,
 }: DateInputProps): React.ReactElement => {
   const [inputInvalid, setInputInvalid] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -395,6 +399,7 @@ const DateInput: FC<DateInputProps> = ({
         invalid={showInvalid}
         onChange={handleCalendarChange}
         disabled={disabled}
+        readOnly={readOnly}
       >
         <DatePickerInput
           id={id}
@@ -406,6 +411,7 @@ const DateInput: FC<DateInputProps> = ({
           style={{ width: '100%', maxWidth: '100%' }}
           invalidText={resolvedInvalidText}
           disabled={disabled}
+          aria-required={required || undefined}
         />
       </DatePicker>
     </div>

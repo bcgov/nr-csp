@@ -377,6 +377,29 @@ describe('FlatPriceConversionPage', () => {
     expect(document.querySelector('#edit-flat-price-conversion')).toHaveValue(100);
   });
 
+  it('keeps a typed date and saves it', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    clickSearch();
+    await user.click(screen.getAllByRole('button', { name: /^edit flat price conversion/i })[0]);
+    const effective = document.querySelector<HTMLInputElement>('#edit-effective-date')!;
+    await user.clear(effective);
+    await user.type(effective, '2099-02-01');
+    await user.tab();
+
+    expect(effective).toHaveValue('2099-02-01');
+    await user.click(screen.getByRole('button', { name: 'Save flat price conversion' }));
+    expect(
+      vi.mocked(service.useUpdateFlatPriceConversionMutation).mock.results.at(-1)!.value.mutate,
+    ).toHaveBeenCalledWith(
+      {
+        id: 1,
+        req: { revisionCount: 0, details: expect.objectContaining({ effectiveDate: '2099-02-01', expiryDate: null }) },
+      },
+      expect.any(Object),
+    );
+  });
+
   it('opens delete modal when Delete is clicked', () => {
     renderPage();
     clickSearch();

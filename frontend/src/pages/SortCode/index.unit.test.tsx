@@ -303,6 +303,28 @@ describe('SortCodePage', () => {
     expect(document.querySelector('#edit-description-input')).toHaveValue('Lumber - Cedar');
   });
 
+  it('keeps typed dates and saves them', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole('button', { name: /^add sort code$/i }));
+    await user.type(document.querySelector('#add-sort-code-input')!, 'z');
+    await user.type(document.querySelector('#add-description-input')!, 'Test sort');
+    const effective = document.querySelector<HTMLInputElement>('#add-effective-date-input')!;
+    const expiry = document.querySelector<HTMLInputElement>('#add-expiry-date-input')!;
+    await user.type(effective, '2099-02-01');
+    await user.type(expiry, '2099-12-31');
+    await user.tab();
+
+    expect(effective).toHaveValue('2099-02-01');
+    expect(expiry).toHaveValue('2099-12-31');
+    expect(effective).toHaveAttribute('aria-required', 'true');
+    await user.click(panel().getByRole('button', { name: 'Save sort code' }));
+    expect(vi.mocked(service.useCreateSortCodeMutation).mock.results.at(-1)!.value.mutate).toHaveBeenCalledWith(
+      { sortCode: 'Z', description: 'Test sort', effectiveDate: '2099-02-01', expiryDate: '2099-12-31' },
+      expect.any(Object),
+    );
+  });
+
   it('disables the add button and row actions while the panel is open', () => {
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: /^add sort code$/i }));
