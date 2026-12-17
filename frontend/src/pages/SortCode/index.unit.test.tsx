@@ -1,14 +1,15 @@
-import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider, useMutation } from '@tanstack/react-query';
+import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-import * as service from '@/services/sortcode.service';
-import PageTitleProvider from '@/context/pageTitle/PageTitleProvider';
 import { usePermission } from '@/context/auth/usePermission';
+import PageTitleProvider from '@/context/pageTitle/PageTitleProvider';
+import * as service from '@/services/sortcode.service';
 import { downloadBlob } from '@/utils/report';
 import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
+
 import { SortCodePage } from './index';
 
 vi.mock('@/context/auth/usePermission', () => ({ usePermission: vi.fn() }));
@@ -31,7 +32,6 @@ vi.mock('@/utils/reportDelivery', async (importActual) => ({
   ...(await importActual<typeof import('@/utils/reportDelivery')>()),
   openOrDownloadPdf: vi.fn(),
 }));
-
 
 const mockMutation = () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null, reset: vi.fn() });
 
@@ -426,7 +426,9 @@ describe('SortCodePage', () => {
     await waitFor(() => expect(blockerState(router)).toBe('unblocked'));
     expect(router.state.location.pathname).toBe('/sort-code');
     // Technical error text is replaced with the generic message, as in LEXIS.
-    expect(panel().getByText('Something went wrong. Please try again. If the problem persists, contact your administrator.')).toBeInTheDocument();
+    expect(
+      panel().getByText('Something went wrong. Please try again. If the problem persists, contact your administrator.'),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
     expect(description).not.toHaveAttribute('readonly');
     expect(description).toHaveValue('Cedar lumber');

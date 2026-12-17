@@ -1,14 +1,15 @@
-import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider, useMutation } from '@tanstack/react-query';
+import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
+import PageTitleProvider from '@/context/pageTitle/PageTitleProvider';
 import * as service from '@/services/flatPriceConversion.service';
 import * as lookup from '@/services/lookup.service';
-import PageTitleProvider from '@/context/pageTitle/PageTitleProvider';
 import { downloadBlob } from '@/utils/report';
 import { openOrDownloadPdf } from '@/utils/reportDelivery';
+
 import { FlatPriceConversionPage } from './index';
 
 vi.mock('@/utils/report', async (importActual) => ({
@@ -336,7 +337,9 @@ describe('FlatPriceConversionPage', () => {
     expect(router.state.location.pathname).toBe('/flat-price-conversion');
     expect(screen.getByRole('heading', { name: /^edit flat price conversion$/i })).toBeInTheDocument();
     // Technical error text is replaced with the generic message, as in LEXIS.
-    expect(screen.getByText('Something went wrong. Please try again. If the problem persists, contact your administrator.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Something went wrong. Please try again. If the problem persists, contact your administrator.'),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
     expect(screen.queryByText('Inbox page')).not.toBeInTheDocument();
   });

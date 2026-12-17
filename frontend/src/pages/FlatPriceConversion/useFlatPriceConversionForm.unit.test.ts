@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
+
 import { validateFlatPriceConversionForm } from './useFlatPriceConversionForm';
+
 import type { FormValues } from './useFlatPriceConversionForm';
 
 const valid: FormValues = {
