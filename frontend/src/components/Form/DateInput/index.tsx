@@ -14,7 +14,8 @@ interface DateInputProps {
   hideLabel?: boolean;
   size?: 'sm' | 'md' | 'lg';
   value?: string | Date | Array<string | Date>;
-  onChange?: (dates: Date[]) => void;
+  // typedText is the field's text, so a form can refuse text that isn't a date rather than read it as empty.
+  onChange?: (dates: Date[], typedText: string) => void;
   invalid?: boolean;
   invalidText?: string;
   disabled?: boolean;
@@ -169,9 +170,9 @@ const DateInput: FC<DateInputProps> = ({
   // reported "no date" — otherwise a page clearing a value it set itself would
   // look like an echo and be ignored.
   const [lastReportedKey, setLastReportedKey] = useState<string | null>(null);
-  const report = useCallback((dates: Date[]) => {
+  const report = useCallback((dates: Date[], typedText: string) => {
     setLastReportedKey(keyOfReport(dates));
-    onChangeRef.current?.(dates);
+    onChangeRef.current?.(dates, typedText);
   }, []);
 
   // Carbon hands whatever `value` it is given straight to Flatpickr, which
@@ -250,7 +251,7 @@ const DateInput: FC<DateInputProps> = ({
     (val: string) => {
       if (!val) {
         setInputInvalid(false);
-        report([]);
+        report([], val);
         return;
       }
 
@@ -258,7 +259,7 @@ const DateInput: FC<DateInputProps> = ({
 
       if (parsed === 'invalid') {
         setInputInvalid(true);
-        report([]);
+        report([], val);
         return;
       }
 
@@ -266,11 +267,11 @@ const DateInput: FC<DateInputProps> = ({
 
       if (!parsed) {
         // Unrecognised / incomplete (e.g. mid-typing) — clear without warning.
-        report([]);
+        report([], val);
         return;
       }
 
-      report([parsed]);
+      report([parsed], val);
 
       // If the value arrived in a non-native shape (e.g. browser autofill gave
       // a slash-separated date), redisplay it in the field's own dash format.
@@ -377,9 +378,9 @@ const DateInput: FC<DateInputProps> = ({
     };
   }, [validateValue, dateFormat, ensureSetDateGuard]);
 
-  const handleCalendarChange = (dates: Date[]) => {
+  const handleCalendarChange = (dates: Date[], dateStr: string) => {
     setInputInvalid(false);
-    report(dates);
+    report(dates, dateStr);
   };
 
   // A value the field can't parse is an error, not an advisory: it is never

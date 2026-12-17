@@ -7,6 +7,8 @@ import {
   formatIsoDate,
   formatNumber,
   formatUsername,
+  formDateValue,
+  isIsoDate,
 } from './format';
 
 // ── formatNumber ────────────────────────────────────────────────────────────
@@ -80,6 +82,27 @@ describe('formatDisplayDate', () => {
     expect(formatDisplayDate(null)).toBe('—');
     expect(formatDisplayDate(undefined)).toBe('—');
     expect(formatDisplayDate('')).toBe('—');
+  });
+});
+
+describe('formDateValue', () => {
+  it('gives the date as yyyy-MM-dd, or the trimmed text when there is no date', () => {
+    expect(formDateValue([new Date(2099, 1, 1)], '2099/2/1')).toBe('2099-02-01');
+    expect(formDateValue([], ' 2099-02-30 ')).toBe('2099-02-30');
+    expect(formDateValue([], '')).toBe('');
+  });
+});
+
+describe('isIsoDate', () => {
+  it('accepts a real yyyy-MM-dd date', () => {
+    expect(isIsoDate('2099-02-01')).toBe(true);
+    expect(isIsoDate('2028-02-29')).toBe(true);
+  });
+
+  it('refuses impossible dates, other shapes and partial text', () => {
+    for (const text of ['2099-02-30', '2099-13-01', '2027-02-29', '2099-2-1', '2099/02/01', '2099-02', 'abc', '']) {
+      expect(isIsoDate(text)).toBe(false);
+    }
   });
 });
 

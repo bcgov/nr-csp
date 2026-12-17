@@ -98,4 +98,10 @@ describe('validateFlatPriceConversionForm', () => {
     const errors = validateFlatPriceConversionForm({ ...valid, expiryDate: '' });
     expect(errors.expiryDate).toBeUndefined();
   });
+
+  it('refuses typed dates that are not real dates, rather than saving an expiry as none', () => {
+    const errors = validateFlatPriceConversionForm({ ...valid, effectiveDate: '2024-01', expiryDate: '2099-02-30' });
+    expect(errors.effectiveDate).toBe('Effective date must be a valid date (YYYY-MM-DD).');
+    expect(errors.expiryDate).toBe('Expiry date must be a valid date (YYYY-MM-DD).');
+  });
 });

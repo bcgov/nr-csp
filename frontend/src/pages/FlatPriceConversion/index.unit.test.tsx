@@ -400,6 +400,22 @@ describe('FlatPriceConversionPage', () => {
     );
   });
 
+  it('refuses a typed expiry date that is not a real date, rather than saving it as none', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    clickSearch();
+    await user.click(screen.getAllByRole('button', { name: /^edit flat price conversion/i })[0]);
+    const expiry = document.querySelector<HTMLInputElement>('#edit-expiry-date')!;
+    await user.type(expiry, '2099-02-30');
+    await user.tab();
+    await user.click(screen.getByRole('button', { name: 'Save flat price conversion' }));
+
+    expect(expiry).toHaveValue('2099-02-30');
+    expect(screen.getByText('Expiry date must be a valid date (YYYY-MM-DD).')).toBeInTheDocument();
+    const updateMutation = vi.mocked(service.useUpdateFlatPriceConversionMutation).mock.results.at(-1)!.value;
+    expect(updateMutation.mutate).not.toHaveBeenCalled();
+  });
+
   it('opens delete modal when Delete is clicked', () => {
     renderPage();
     clickSearch();

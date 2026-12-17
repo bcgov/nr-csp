@@ -12,7 +12,7 @@ import {
 } from '@/services/flatPriceConversion.service';
 import { downloadBlob, type TableExportFormat } from '@/utils/report';
 import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
-import { formatDisplayDate, formatIsoDate } from '@/utils/format';
+import { formatDisplayDate, formDateValue } from '@/utils/format';
 import {
   useMaturityCodesQuery,
   useSortCodesLookupQuery,
@@ -174,7 +174,7 @@ function FlatPriceConversionFormFields({
           labelText={<RequiredLabel>Effective date</RequiredLabel>}
           required
           value={values.effectiveDate || undefined}
-          onChange={(dates) => setValue('effectiveDate', dates[0] ? formatIsoDate(dates[0]) : '')}
+          onChange={(dates, typedText) => setValue('effectiveDate', formDateValue(dates, typedText))}
           readOnly={isSaving}
           invalid={!!errors.effectiveDate}
           invalidText={errors.effectiveDate}
@@ -183,7 +183,7 @@ function FlatPriceConversionFormFields({
           id={`${mode}-expiry-date`}
           labelText="Expiry date"
           value={values.expiryDate || undefined}
-          onChange={(dates) => setValue('expiryDate', dates[0] ? formatIsoDate(dates[0]) : '')}
+          onChange={(dates, typedText) => setValue('expiryDate', formDateValue(dates, typedText))}
           readOnly={isSaving}
           invalid={!!errors.expiryDate}
           invalidText={errors.expiryDate}

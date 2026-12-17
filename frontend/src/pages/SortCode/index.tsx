@@ -13,7 +13,7 @@ import {
 } from '@/services/sortcode.service';
 import { downloadBlob, type TableExportFormat } from '@/utils/report';
 import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
-import { formatDisplayDate, formatIsoDate } from '@/utils/format';
+import { formatDisplayDate, formDateValue } from '@/utils/format';
 import ResultsTable, { type ResultsTableColumn } from '../../components/Form/ResultsTable';
 import { ActionResultNotification } from '@/components/core/ActionResultNotification';
 import { AppNotification } from '@/components/core/AppNotification';
@@ -95,7 +95,7 @@ function SortCodeFormFields({ form, mode }: { form: ReturnType<typeof useSortCod
           labelText={<RequiredLabel>Effective date</RequiredLabel>}
           required
           value={values.effectiveDate || undefined}
-          onChange={(dates) => setValue('effectiveDate', dates[0] ? formatIsoDate(dates[0]) : '')}
+          onChange={(dates, typedText) => setValue('effectiveDate', formDateValue(dates, typedText))}
           readOnly={isSaving}
           invalid={!!errors.effectiveDate}
           invalidText={errors.effectiveDate}
@@ -105,7 +105,7 @@ function SortCodeFormFields({ form, mode }: { form: ReturnType<typeof useSortCod
           labelText={<RequiredLabel>Expiry date</RequiredLabel>}
           required
           value={values.expiryDate || undefined}
-          onChange={(dates) => setValue('expiryDate', dates[0] ? formatIsoDate(dates[0]) : '')}
+          onChange={(dates, typedText) => setValue('expiryDate', formDateValue(dates, typedText))}
           readOnly={isSaving}
           invalid={!!errors.expiryDate}
           invalidText={errors.expiryDate}

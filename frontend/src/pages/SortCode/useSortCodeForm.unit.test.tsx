@@ -104,6 +104,21 @@ describe('useSortCodeForm', () => {
     expect(result.current.errors.expiryDate).toBe('Expiry date must not be before effective date.');
   });
 
+  it('refuses typed dates that are not real dates', () => {
+    const { result } = renderHook(() => useSortCodeForm(true, 'add', undefined, vi.fn()), { wrapper });
+    act(() => {
+      result.current.set('sortCode')({ target: { value: 'A' } } as any);
+      result.current.set('description')({ target: { value: 'Lumber' } } as any);
+      result.current.setValue('effectiveDate', '2099-02');
+      result.current.setValue('expiryDate', '2099-02-30');
+    });
+    act(() => {
+      result.current.handleSubmit();
+    });
+    expect(result.current.errors.effectiveDate).toBe('Effective date must be a valid date (YYYY-MM-DD).');
+    expect(result.current.errors.expiryDate).toBe('Expiry date must be a valid date (YYYY-MM-DD).');
+  });
+
   it('calls createMutation with uppercased sort code', () => {
     const mutate = vi.fn();
     vi.mocked(service.useCreateSortCodeMutation).mockReturnValue(mockMutation({ mutate }) as any);
