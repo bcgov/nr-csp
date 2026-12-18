@@ -5,7 +5,7 @@
  * rebuilt from a fresh extract these may move: `preflight/anchors.setup.ts` fails fast with one
  * clear message so you re-ground HERE rather than chasing mid-suite reds.
  *
- * Seed image: ghcr.io/cgi-bc/nr-mof-oracle-csp-real-test-data-seeded:2026-09-23
+ * Seed image: nr-mof-oracle-csp-real-test-data-seeded:2026-09-23
  *   50 submissions / 2,273 invoices / 15,122 line items (AUTO seed = busiest 50 submissions).
  */
 
@@ -96,7 +96,7 @@ export const inboxColumnHeaders = [
  * make a later run pass or fail for the wrong reason.
  *
  * Measured 2026-09-23 against
- * ghcr.io/cgi-bc/nr-mof-oracle-csp-real-test-data-seeded:2026-09-23.
+ * nr-mof-oracle-csp-real-test-data-seeded:2026-09-23.
  *
  * WHEN ONE OF THESE FAILS: either the DB drifted (reset it — `./scripts/reset-db.sh`) or the image
  * was rebuilt from a fresh extract (re-measure and update these numbers; that is a re-ground event).

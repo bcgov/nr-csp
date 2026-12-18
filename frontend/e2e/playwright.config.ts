@@ -24,9 +24,9 @@ import { defineBddConfig } from 'playwright-bdd';
  * NOT cosmetic, and not paranoia about IPv6 — this is worth ~10 seconds PER API CALL on a
  * corporate-VPN machine. Playwright's `APIRequestContext` resolves a bare hostname through the
  * system resolver rather than short-circuiting on /etc/hosts the way glibc (so curl, and the
- * browser) does. Under WSL on the CGI network, /etc/resolv.conf carries six `search` domains, and
+ * browser) does. Under WSL on the corporate network, /etc/resolv.conf carries six `search` domains, and
  * `localhost` has no dots — so each one gets appended and queried against the VPN nameserver
- * (`localhost.ent.cginet`, `localhost.cgi-utilities.com`, …) before the bare name resolves.
+ * (`localhost.<search-domain>`) before the bare name resolves.
  *
  * Measured on this stack, same endpoint, backend responding in 4 ms:
  *   http://localhost:3000   -> 10320 ms      <- the DNS search-domain walk

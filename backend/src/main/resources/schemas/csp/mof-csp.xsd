@@ -26,7 +26,7 @@ elementFormDefault="qualified" version="1">
         </xs:documentation>
     </xs:annotation>
     <xs:import namespace="http://www.for.gov.bc.ca/schema/base" schemaLocation="mof-simpleTypes.xsd"/>
-    <!-- This line will allow an XML file to validate using Eclipse, for CGI DEV only, must be commented out for ESF upload -->
+    <!-- This line will allow an XML file to validate using Eclipse, for local DEV only, must be commented out for ESF upload -->
     <!-- xs:import namespace="http://www.for.gov.bc.ca/schema/base" schemaLocation="file:C:/dev/kepler/cspWkspc/csp/resources/esf/esfSchema/xsd/mof-simpleTypes.xsd"/ -->
 
 

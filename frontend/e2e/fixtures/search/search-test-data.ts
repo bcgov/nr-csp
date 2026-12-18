@@ -2,7 +2,7 @@
  * SEARCH domain (UC-SRCH-001 / 002) — anchors pinned from the SEEDED database, discovered through
  * the app's own `/api/search` and `/api/invoices/{id}` endpoints.
  *
- * Seed image: ghcr.io/cgi-bc/nr-mof-oracle-csp-real-test-data-seeded:2026-09-23
+ * Seed image: nr-mof-oracle-csp-real-test-data-seeded:2026-09-23
  *
  * ---------------------------------------------------------------------------
  * WHY THIS PARTICULAR SLICE OF DATA — it is immune to every other scenario
