@@ -232,12 +232,13 @@ current data.
 
 **Option B — local seeded Oracle in Docker.** No VPN required. A published image carries a
 real-data snapshot (50 submissions / 2,273 invoices / 15,122 line items), which is enough for
-most feature work and is what the e2e suite runs against.
+most feature work and is what the e2e suite runs against. Set `DB_IMAGE` to the default image
+address in [`reset-db.sh`](frontend/e2e/scripts/reset-db.sh), then:
 
 ```bash
 docker login ghcr.io -u <your-github-username>    # PAT with read:packages (private package)
 docker run -d --name real-data-seeded-csp-db -p 1525:1521 \
-  ghcr.io/cgi-bc/nr-mof-oracle-csp-real-test-data-seeded:latest
+  "$DB_IMAGE"
 ```
 
 Service `DBDOCK_01`, user/password `THE`/`default`. Allow **~40 seconds** — `docker ps` reports
@@ -416,14 +417,14 @@ still returns 200.
 
 ### Weekly TEST regression
 
-The `Regression` workflow runs a read-only Playwright suite against TEST on Thursdays and by manual
-dispatch, on `main` only. It signs in as a real IDIR that holds `CSP_ADMIN` (the same account as
-LEXIS, which runs on Wednesdays), opens every administrator page and runs a few searches. Writes are
-blocked in the browser. It reads the IDIR credentials from the GitHub `test` environment's secrets,
-and its reporter keeps sensitive output out of the public logs. Business BCeID is deliberately not
-covered, because repeated automated sign-ins can lock the TEST account. See
-[`frontend/e2e/README.md`](frontend/e2e/README.md#weekly-test-regression) for the checks, the
-required secrets and how to run it locally.
+The `Regression` workflow runs a read-only Playwright suite against TEST on Thursdays and by
+manual dispatch, on `main` only. It signs in as a real IDIR that holds `CSP_ADMIN` (an account
+shared with another app's regression, which runs on Wednesdays), opens every administrator page
+and runs a few searches. Writes are blocked in the browser. It reads the IDIR credentials from the
+GitHub `test` environment's secrets, and its reporter keeps sensitive output out of the public
+logs. Business BCeID is deliberately not covered, because repeated automated sign-ins can lock the
+TEST account. See [`frontend/e2e/README.md`](frontend/e2e/README.md#weekly-test-regression) for
+the checks, the required secrets and how to run it locally.
 
 ## Working outside containers
 
@@ -606,7 +607,7 @@ The backend pod uses an init container (`ghcr.io/bcgov/nr-forest-client/common:p
 
 Before deploying, set `CLAMAV_NAMESPACE` in each GitHub Environment and have the
 scanner owner allow TCP 3310 from the corresponding CSP namespace in the scanner's
-ingress NetworkPolicy. Use the same shared service as LEXIS. Check that it accepts
+ingress NetworkPolicy. Use the existing shared service. Check that it accepts
 and scans streams up to CSP's 20 MB limit. CSP deploys no scanner workload.
 
 The init job constructs `clamav.<CLAMAV_NAMESPACE>.svc` in the backend Secret.

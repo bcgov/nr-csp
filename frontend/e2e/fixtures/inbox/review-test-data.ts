@@ -4,7 +4,7 @@
  * Kept separate from `inbox-test-data.ts` (which pins the search/smoke anchors) so the two concerns
  * can drift independently.
  *
- * Seed image: ghcr.io/cgi-bc/nr-mof-oracle-csp-real-test-data-seeded:2026-09-23
+ * Seed image: nr-mof-oracle-csp-real-test-data-seeded:2026-09-23
  *
  * ---------------------------------------------------------------------------
  * WHY THIS POOL EXISTS — the constraint that shapes the whole approve slice

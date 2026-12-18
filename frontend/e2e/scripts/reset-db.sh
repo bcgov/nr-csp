@@ -23,7 +23,7 @@
 #
 # SETUP: nothing to configure. Config comes from .env / the environment:
 #     DB_CONTAINER  (default real-data-seeded-csp-db)
-#     DB_IMAGE      (default ghcr.io/cgi-bc/nr-mof-oracle-csp-real-test-data-seeded:latest)
+#     DB_IMAGE      (default set below — the published seeded image)
 #     DB_PORT       (default 1525 — the host port Oracle's 1521 maps to)
 #
 #   Usage:  ./scripts/reset-db.sh

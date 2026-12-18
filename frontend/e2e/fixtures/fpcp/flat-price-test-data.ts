@@ -1,7 +1,7 @@
 /**
  * FPCP domain (UC-FPCP-001) — Production Flat Price Conversion table maintenance.
  *
- * Seed image: ghcr.io/cgi-bc/nr-mof-oracle-csp-real-test-data-seeded:2026-09-23
+ * Seed image: nr-mof-oracle-csp-real-test-data-seeded:2026-09-23
  *
  * ---------------------------------------------------------------------------
  * WHY THIS SCENARIO CREATES ITS OWN ROW INSTEAD OF BORROWING ONE

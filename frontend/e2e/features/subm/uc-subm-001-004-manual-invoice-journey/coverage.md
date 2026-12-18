@@ -18,7 +18,7 @@ Sources reconciled (csp-bmad `_bmad-output/`):
 
 Test data (real, discovered 2026-09-25): pinned in `fixtures/subm/invoice-test-data.ts`, with the
 discovery command in the comment above each value. Seed image
-`ghcr.io/cgi-bc/nr-mof-oracle-csp-real-test-data-seeded:2026-09-23`.
+`nr-mof-oracle-csp-real-test-data-seeded:2026-09-23`.
 
 **SCOPE OF THIS PASS — the four S01 happy-path slices only**, as requested. Between them,
 UC-SUBM-001..004 hold **81 slices** (22 / 21 / 16 / 22). The other 77 are **not authored** and are

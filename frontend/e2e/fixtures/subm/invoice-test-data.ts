@@ -5,7 +5,7 @@ import { daysAgo } from '../common/dates';
  * from the app's own reference-data endpoints. Nothing here is invented: every code and client was
  * read back from the running stack, with the discovery command in the comment above it.
  *
- * Seed image: ghcr.io/cgi-bc/nr-mof-oracle-csp-real-test-data-seeded:2026-09-23
+ * Seed image: nr-mof-oracle-csp-real-test-data-seeded:2026-09-23
  *
  * If the image is rebuilt from a fresh extract these may move. `preflight/anchors.setup.ts` asserts
  * the reference-table counts, and the SUBM anchors below are re-asserted there too, so a drift

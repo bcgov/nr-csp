@@ -7,7 +7,7 @@ Sources reconciled: `UC-INBOX-001-S01..S10.feature` (csp-bmad
 (`pages/Inbox/index.tsx` → `services/inbox.service` → `InboxController` → `InboxRepository`).
 
 Test data (real, 2026-09-23): pinned in `fixtures/inbox/inbox-test-data.ts` (finding queries in the
-comments there). Seed image `ghcr.io/cgi-bc/nr-mof-oracle-csp-real-test-data-seeded:2026-09-23`.
+comments there). Seed image `nr-mof-oracle-csp-real-test-data-seeded:2026-09-23`.
 
 **SCOPE OF THIS PASS — skeleton only.** Exactly one slice is authored, deliberately: a connection
 smoke scenario that proves the stack serves real seeded data. The other nine slices of UC-INBOX-001
