@@ -8,7 +8,7 @@ nothing is `CLOSED` here. Everything below was found while authoring the scenari
 running stack on **2026-09-25**, and every behavioural claim was reproduced against the API or read
 from the source.
 
-Stack: seeded DB `ghcr.io/cgi-bc/nr-mof-oracle-csp-real-test-data-seeded:2026-09-23` on
+Stack: seeded DB `nr-mof-oracle-csp-real-test-data-seeded:2026-09-23` on
 `localhost:1525` → `csp-backend-e2e` on `:8080` → Vite on `:3001`.
 
 ---

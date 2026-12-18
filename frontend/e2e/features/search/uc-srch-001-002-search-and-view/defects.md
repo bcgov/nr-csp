@@ -7,7 +7,7 @@ Nothing in this file is a triaged defect yet. **BA/QA own triage** — no `JIRA-
 nothing is `CLOSED` here. Everything below was found while authoring against the running stack on
 **2026-09-25**, and every behavioural claim was reproduced against the API or measured in the DOM.
 
-Stack: seeded DB `ghcr.io/cgi-bc/nr-mof-oracle-csp-real-test-data-seeded:2026-09-23` on
+Stack: seeded DB `nr-mof-oracle-csp-real-test-data-seeded:2026-09-23` on
 `localhost:1525` → `csp-backend-e2e` on `:8080` → Vite on `:3001`.
 
 ---

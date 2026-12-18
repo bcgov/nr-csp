@@ -15,8 +15,8 @@ values are pinned to the *new* app and the *seeded* DB.
 ## CSP quick start (this app's actual coordinates)
 
 Everything below the divider is the skill's generic guidance. This section is what **actually works
-for CSP on a CGI-network machine**, discovered by standing the stack up and running the suite. Read
-this first; treat the generic sections as background.
+for CSP on a corporate-network machine**, discovered by standing the stack up and running the suite.
+Read this first; treat the generic sections as background.
 
 ### 0. One-time: let `npx playwright install` through the TLS proxy
 
@@ -25,7 +25,7 @@ npx playwright install chromium            # FAILS: UNABLE_TO_GET_ISSUER_CERT_LO
 NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt npx playwright install chromium   # works
 ```
 
-The CGI network re-signs TLS (CGI gateway + Zscaler CAs). `npm` and `git` work because they use the
+The corporate network re-signs TLS (gateway + Zscaler CAs). `npm` and `git` work because they use the
 system trust store; **Node uses its own bundled CA list and ignores it**, so Playwright's CDN download
 fails. `~/.npmrc` also sets `playwright_skip_browser_download=1`, so `npm install` never fetches
 browsers — you must run the install above explicitly. Export `NODE_EXTRA_CA_CERTS` in your shell
@@ -33,10 +33,12 @@ profile to avoid re-discovering this.
 
 ### 1. Seeded database
 
+Set `DB_IMAGE` to the default image address in [`reset-db.sh`](scripts/reset-db.sh), then:
+
 ```bash
 docker login ghcr.io -u <your-github-username>      # PAT with read:packages (private package)
 docker run -d --name real-data-seeded-csp-db -p 1525:1521 \
-  ghcr.io/cgi-bc/nr-mof-oracle-csp-real-test-data-seeded:latest
+  "$DB_IMAGE"
 ```
 
 Service `DBDOCK_01`, user/password `THE`/`default`. **Allow ~40 s**: `docker ps` reports `Up` well
@@ -166,15 +168,16 @@ delivery is a remote server, the seeded one is a local container on 1525.
 #### One-time
 
 ```bash
-# 1. Let Node through the corporate TLS proxy (CGI re-signs TLS; Node ignores the system store).
+# 1. Let Node through the corporate TLS proxy (it re-signs TLS; Node ignores the system store).
 #    Put this in your shell profile — without it `playwright install` fails with
 #    UNABLE_TO_GET_ISSUER_CERT_LOCALLY, which does not read like a certificate problem.
 export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
 
 # 2. Pull the seeded DB image (private package -> PAT with read:packages).
+#    Set DB_IMAGE to the default image address in scripts/reset-db.sh first.
 docker login ghcr.io -u <your-github-username>
 docker run -d --name real-data-seeded-csp-db -p 1525:1521 \
-  ghcr.io/cgi-bc/nr-mof-oracle-csp-real-test-data-seeded:latest
+  "$DB_IMAGE"
 
 # 3. Install the suite and point it at :3001.
 cd frontend/e2e
@@ -312,8 +315,8 @@ by design — local mock auth auto-authenticates, so the anonymous welcome scree
 
 ### Weekly TEST regression
 
-`regression/` signs in to TEST as a real IDIR and checks some basic administrator work. It is ported
-from the LEXIS regression and uses the same account, which holds `CSP_ADMIN` in FAM TEST. It is
+`regression/` signs in to TEST as a real IDIR and checks some basic administrator work. It uses
+an account shared with another app's regression, which holds `CSP_ADMIN` in FAM TEST. It is
 read-only: it searches, lists and opens records, but never saves, submits or changes a status. The
 checks are:
 
@@ -331,8 +334,8 @@ guard.
 
 - The `Regression` workflow runs it on Thursdays at 11:00 UTC, and by manual dispatch, on `main`
   only. It reads `E2E_IDIR_USER`, `E2E_IDIR_PASSWORD` and `E2E_IDIR_TOTP_SECRET` from the `test`
-  environment's secrets, with the same values as nr-lexis. LEXIS runs on Wednesdays. Don't schedule
-  the two together, because Microsoft accepts each sign-in code only once.
+  environment's secrets, with the same values as the other app's. That regression runs on Wednesdays.
+  Don't schedule the two together, because Microsoft accepts each sign-in code only once.
 - Sign-in goes from the welcome page's IDIR button, through CSS, to Microsoft. The helper types the
   credentials and the authenticator code on `login.microsoftonline.com` only. The code comes from
   `E2E_IDIR_TOTP_SECRET`, following BC Gov SSO's
@@ -426,15 +429,16 @@ and env flags as **defaults to adjust for your app** — override them via `.env
    that already contains the **real extracted test data** — no repo checkout, `docker compose`, or manual
    load step is needed.
 
-   The image lives in a **private** GitHub Packages registry under the
-   [CGI-BC](https://github.com/CGI-BC) org, so steps 1 and 2 are a one-time authorization per machine.
+   The image lives in a **private** GitHub Packages registry, so steps 1 and 2 are a
+   one-time authorization per machine. The owning org is the first path segment of the default
+   `DB_IMAGE` in [`reset-db.sh`](scripts/reset-db.sh); use it for `<IMAGE-OWNER>` below.
    Skip them and the `docker pull` in step 3 is simply refused — and a registry denial does not always
    read like one, so it is easy to mistake for a bad image tag.
 
-   **Step 1 — create a PAT** for the GitHub account you use for [CGI-BC](https://github.com/CGI-BC). The
-   packages themselves are listed at <https://github.com/orgs/CGI-BC/packages>.
+   **Step 1 — create a PAT** for the GitHub account that has access to that org. The
+   packages themselves are listed on the org's **Packages** page.
    - **Classic token:** tick at least the **`read:packages`** scope.
-   - **Fine-grained token:** grant **Packages: Read-only** for the **CGI-BC** organisation.
+   - **Fine-grained token:** grant **Packages: Read-only** for that organisation.
 
    Read-only is genuinely all that is needed here — this is a pull, never a push.
 
@@ -448,7 +452,7 @@ and env flags as **defaults to adjust for your app** — override them via `.env
    **Step 3 — pull and run the image** (map the Oracle listener to host port **1525**):
    ```bash
    docker run -d --name real-data-seeded-<APP-NAME>-db -p 1525:1521 \
-     ghcr.io/cgi-bc/nr-mof-oracle-<APP-NAME>-real-test-data-seeded:latest
+     ghcr.io/<IMAGE-OWNER>/nr-mof-oracle-<APP-NAME>-real-test-data-seeded:latest
    ```
    - **Oracle service / user / password** — as published by your image (the scaffold defaults assume
      service `DBDOCK_01`, user/password `THE`/`default`; **JDBC URL**
@@ -503,7 +507,7 @@ The process:
    **(run the `docker` commands one at a time)**:
    ```bash
    SEEDED_NAME=<your-seeded-local-container-name>
-   DEST_IMAGE=ghcr.io/cgi-bc/nr-mof-oracle-<APP-NAME>-real-test-data-seeded
+   DEST_IMAGE=ghcr.io/<IMAGE-OWNER>/nr-mof-oracle-<APP-NAME>-real-test-data-seeded
 
    docker stop -t 120 "$SEEDED_NAME"                          # clean checkpoint BEFORE commit (avoids a fuzzy snapshot)
    docker commit "$SEEDED_NAME" "$DEST_IMAGE:latest"          # may take a few minutes
@@ -512,7 +516,7 @@ The process:
    docker push "$DEST_IMAGE:$(date +%F)"
    ```
    Restart the local container afterward (`docker start "$SEEDED_NAME"`) if you still need it running.
-   *(SCS image: `ghcr.io/cgi-bc/nr-mof-oracle-scs-real-test-data-seeded`.)*
+   *(SCS image: `nr-mof-oracle-scs-real-test-data-seeded`.)*
 4. **Consume**: developers `docker run -p 1525:1521 <image>` (step 1) and apply the seed patches
    per-container (step 2). Patches are **not** baked into the image — re-apply them on each fresh
    container, or re-snapshot *with* them to bake them in.
@@ -531,7 +535,7 @@ Set your disks to sparse, so `wsl --shutdown` can reclaim the space back to your
 auto-sourced by `scripts/apply-patches.sh` / `teardown-patches.sh`.
 
 > **CSP:** read the [CSP quick start](#csp-quick-start-this-apps-actual-coordinates) above instead —
-> the paths and the `playwright install` command below both differ on a CGI-network machine
+> the paths and the `playwright install` command below both differ on a corporate-network machine
 > (`cd frontend/e2e`, and the browser download needs `NODE_EXTRA_CA_CERTS`).
 
 ```bash

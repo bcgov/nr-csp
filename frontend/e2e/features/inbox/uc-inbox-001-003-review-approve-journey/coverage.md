@@ -18,7 +18,7 @@ Sources reconciled (csp-bmad `_bmad-output/`):
 
 Test data (real, discovered 2026-09-25): pinned in `fixtures/inbox/review-test-data.ts`, with the
 discovery query in the comment above each value. Seed image
-`ghcr.io/cgi-bc/nr-mof-oracle-csp-real-test-data-seeded:2026-09-23`.
+`nr-mof-oracle-csp-real-test-data-seeded:2026-09-23`.
 
 **SCOPE OF THIS PASS — the three S01 happy-path slices only**, as requested. Everything else across
 these UCs (reject, cancel, the entry-user rule, missing conversion factors, filter/pagination/sort

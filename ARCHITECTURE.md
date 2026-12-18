@@ -275,9 +275,10 @@ JAXB context path, envelope and body namespaces and root elements) and defaulted
 The upload page accepts multiple XML and ZIP files together. The browser uses
 `@zip.js/zip.js` to read each ZIP in memory. It keeps the archive and entry path
 in the display name and sends each XML's original bytes separately. Each uploaded
-file and each ZIP's combined expanded contents have a 20 MB limit. The entry count
-and expansion ratio also follow LEXIS provincial intake. The API still accepts
-one XML per request, directly or in a single-XML ZIP, with a 21 MB multipart limit.
+file and each ZIP's combined expanded contents have a 20 MB limit. A ZIP can
+hold at most 64 entries and expand to at most 100 times its size (or 1 MB, if that is larger).
+The API still accepts one XML per request, directly or in a single-XML ZIP, with a 21 MB
+multipart limit.
 
 The deployed backend scans each request before it reads the XML. Parse, structural
 validation, business validation (including edits) and submit each receive new bytes.
@@ -621,11 +622,11 @@ because ending the Keycloak session doesn't end the SiteMinder session behind Bu
 30-minute inactivity limit and cross-tab activity/logout messages; temporary SSO/network
 renewal failures preserve the session, while expired/revoked refresh tokens end it.
 
-**Idle warning.** As in LEXIS, `IdleTimeoutWatcher` opens a "You're about to be logged out"
-dialog five minutes before the idle sign-out, with a countdown. While it is open, activity in
-that tab no longer counts: only **Stay logged in** (a forced token renewal, then a "You're still
-logged in" toast, the app's only toast) or activity in another tab keeps the session. A
-renewal that SSO rejects ends the session; a temporary failure keeps it.
+**Idle warning.** `IdleTimeoutWatcher` opens a "You're about to be logged out" dialog five minutes
+before the idle sign-out, with a countdown. While it is open, activity in that tab no longer
+counts: only **Stay logged in** (a forced token renewal, then a "You're still logged in" toast,
+the app's only toast) or activity in another tab keeps the session. A renewal that SSO rejects
+ends the session; a temporary failure keeps it.
 
 ```mermaid
 stateDiagram-v2
