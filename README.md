@@ -528,7 +528,7 @@ All workflows live in `.github/workflows/`.
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `pr-open.yml` | PR opened/updated | Builds backend + frontend images to GHCR, tests the release scripts, scans both images and tests the Oracle initializer, deploys a PR-specific OpenShift environment, runs the reusable test suite |
+| `pr-open.yml` | PR opened/updated | Builds backend + frontend images to GHCR, tests the release scripts, scans both images, deploys a PR-specific OpenShift environment, runs the reusable test suite |
 | `pr-validate.yml` | PR opened/updated | Validates the PR title against Conventional Commits |
 | `analysis.yml` | Push, PR, schedule | Backend tests (Maven) and frontend tests, SonarCloud analysis for both, Trivy security scan with results uploaded as CodeQL SARIF |
 | `reusable-tests.yml` | Called by PR/merge | Backend integration tests, API integration tests (`common/tests/integration`), and the Playwright e2e suite, uploading reports as artifacts |
@@ -601,26 +601,7 @@ environment and register these on the CSS PROD client:
 
 **Oracle init container**
 
-The backend pod runs `backend/initialize-oracle-truststore.sh` in an init container using the
-same tested backend image digest. The script preserves the retired Forest Client helper's
-certificate-fetch/import behavior: it reads Oracle's server certificate on port 1543 (TCPS),
-imports it into a truststore protected by `KEYSTORE_SECRET`, and publishes `/cert/jssecacerts`
-only after success. The main container merges that certificate into the JVM trust store at
-startup. Initialization stops if no certificate is received or the import fails; a handshake that
-fails after the certificate arrives is tolerated. There is no separate helper image or mutable
-helper tag to release.
-
-The initializer has a smoke test using synthetic TLS servers, with no database connection or
-real credentials. `pr-open.yml` runs it on every PR image; to run it locally:
-
-```bash
-docker build -t nr-csp-backend-init-test backend
-docker run --rm --network none --read-only --cap-drop ALL \
-  --security-opt no-new-privileges --user 1001230000:0 \
-  --tmpfs /cert:uid=1001230000,mode=0700 --tmpfs /tmp:uid=1001230000,mode=0700 \
-  --mount "type=bind,src=$PWD/backend/src/test/sh/verify-oracle-initializer.sh,dst=/verify.sh,readonly" \
-  --entrypoint /bin/sh nr-csp-backend-init-test /verify.sh
-```
+The backend pod uses an init container (`ghcr.io/bcgov/nr-forest-client/common:prod`) that runs before the app starts. It connects to the Oracle host on port 1543 (TCPS) using `KEYSTORE_SECRET` to fetch and write an Oracle wallet into a shared volume (`/cert`). The main container mounts this volume and the entrypoint script merges the wallet cert into the JVM trust store at startup.
 
 **Frontend runtime patches**
 

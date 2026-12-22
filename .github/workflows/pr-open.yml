@@ -62,19 +62,6 @@ jobs:
     env:
       IMAGE_REF: ghcr.io/${{ github.repository }}/${{ matrix.package }}:${{ github.event.pull_request.head.sha }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Verify Oracle truststore initializer
-        if: matrix.package == 'backend'
-        run: |
-          docker run --rm --network none --read-only --cap-drop ALL \
-            --security-opt no-new-privileges --user 1001230000:0 \
-            --tmpfs /cert:uid=1001230000,mode=0700 --tmpfs /tmp:uid=1001230000,mode=0700 \
-            --mount "type=bind,src=$PWD/backend/src/test/sh/verify-oracle-initializer.sh,dst=/verify.sh,readonly" \
-            --entrypoint /bin/sh "$IMAGE_REF" /verify.sh
-
       # analysis.yml scans the repo; this scans what is compiled into and installed in the image.
       # Findings are reported without blocking, so a new CVE can't hold up an unrelated PR.
       - name: Scan image for fixable vulnerabilities

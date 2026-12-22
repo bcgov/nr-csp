@@ -675,10 +675,9 @@ rebuilds the standard Caddy release with patched Go dependencies and updates the
 packages. Its binary has no file capabilities, so it can run under OpenShift's restricted SCC
 with `allowPrivilegeEscalation=false`. Port 3000 needs no bind capability.
 
-**Backend pod** — an **init container** uses the same image digest as the application and runs
-`initialize-oracle-truststore.sh` first. It reads Oracle's server certificate on port 1543 (TCPS),
-imports it into a truststore protected by `KEYSTORE_SECRET`, and writes the completed store into
-the shared `/cert` volume. The main container mounts that volume and its
+**Backend pod** — an **init container** (`ghcr.io/bcgov/nr-forest-client/common:prod`) runs
+first, connecting to Oracle on port 1543 (TCPS) with `KEYSTORE_SECRET` to fetch an Oracle
+wallet and write it into a shared `/cert` volume. The main container mounts that volume and its
 entrypoint merges the wallet certificate into the JVM trust store before the app starts. This
 is why the JDBC URL must use the TCPS descriptor form: the short form bypasses the wallet.
 
