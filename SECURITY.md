@@ -29,6 +29,7 @@ weight. See [ARCHITECTURE.md](ARCHITECTURE.md) for the full system design.
 | Control | Where | When |
 |---|---|---|
 | Trivy — vulnerabilities, secrets, and IaC misconfiguration (`CRITICAL,HIGH`, fixable only) | `analysis.yml`; results upload to the GitHub Security tab as SARIF | Every PR, every push to `main`, and weekly on Sundays |
+| Trivy — vulnerabilities in the built backend and frontend images (`CRITICAL,HIGH`, fixable only) | `pr-open.yml`; reported in the job summary, does not block | Every PR |
 | SonarCloud, backend and frontend | `analysis.yml` | Every PR and push to `main` |
 | Frontend dependency and supply-chain scan | `bcgov/action-test-and-analyse` | Every PR touching `frontend/` |
 | OWASP ZAP full scan against **test** | `scheduled.yml` | Weekly, Saturdays (`0 11 * * 6`) |

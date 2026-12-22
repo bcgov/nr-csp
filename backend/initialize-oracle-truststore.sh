@@ -12,8 +12,10 @@ trap 'rm -rf "$temporary_directory"' EXIT HUP INT TERM
 
 # Preserve the retired Forest Client helper's certificate-fetch/import behavior.
 # Publish the truststore only after certificate retrieval and import succeed.
+# s_client can fail the handshake (e.g. weak DH parameters) after receiving the certificate, which
+# is all we need. If no certificate arrived, the x509 step below fails.
 timeout 30s openssl s_client -connect "${ORACLEDB_HOST}:${ORACLEDB_PORT}" -showcerts \
-    </dev/null > "$temporary_directory/certificate-chain.pem"
+    </dev/null > "$temporary_directory/certificate-chain.pem" || true
 openssl x509 -in "$temporary_directory/certificate-chain.pem" \
     -outform pem -out "$temporary_directory/oracle.pem"
 keytool -importcert -alias "$ORACLEDB_HOST" \

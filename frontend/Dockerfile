@@ -1,5 +1,3 @@
-ARG CADDY_VERSION=2.11.9
-
 # Stage 1: Build the React app using Node 26
 FROM node:26-alpine AS builder
 
@@ -29,18 +27,18 @@ CMD ["npm", "run", "start"]
 # The official 2.11.9 binary predates these security patches. Keep its standard
 # modules and rebuild with patched dependencies until the upstream patch ships:
 # https://github.com/caddyserver/caddy/issues/8554
+# Versions are literal so Renovate can update them; keep Caddy's in step with the runtime stage.
 FROM golang:1.27.5-alpine AS caddy-builder
-ARG CADDY_VERSION
 WORKDIR /build
 RUN go mod init csp-caddy-runtime && \
-    go get github.com/caddyserver/caddy/v2/cmd/caddy@v${CADDY_VERSION} \
+    go get github.com/caddyserver/caddy/v2/cmd/caddy@v2.11.9 \
         golang.org/x/net@v0.65.0 github.com/klauspost/compress@v1.20.2 \
         github.com/smallstep/certificates@v0.31.0 && \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /caddy \
         github.com/caddyserver/caddy/v2/cmd/caddy
 
 # Stage 2: Serve static files with Caddy
-FROM caddy:${CADDY_VERSION}-alpine AS runtime
+FROM caddy:2.11.9-alpine AS runtime
 COPY --from=caddy-builder /caddy /usr/bin/caddy
 
 # The rebuilt binary has no file capabilities; port 3000 needs none under the

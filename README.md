@@ -528,7 +528,7 @@ All workflows live in `.github/workflows/`.
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `pr-open.yml` | PR opened/updated | Builds backend + frontend images to GHCR, tests the release scripts, deploys a PR-specific OpenShift environment, runs the reusable test suite |
+| `pr-open.yml` | PR opened/updated | Builds backend + frontend images to GHCR, tests the release scripts, scans both images and tests the Oracle initializer, deploys a PR-specific OpenShift environment, runs the reusable test suite |
 | `pr-validate.yml` | PR opened/updated | Validates the PR title against Conventional Commits |
 | `analysis.yml` | Push, PR, schedule | Backend tests (Maven) and frontend tests, SonarCloud analysis for both, Trivy security scan with results uploaded as CodeQL SARIF |
 | `reusable-tests.yml` | Called by PR/merge | Backend integration tests, API integration tests (`common/tests/integration`), and the Playwright e2e suite, uploading reports as artifacts |
@@ -606,11 +606,12 @@ same tested backend image digest. The script preserves the retired Forest Client
 certificate-fetch/import behavior: it reads Oracle's server certificate on port 1543 (TCPS),
 imports it into a truststore protected by `KEYSTORE_SECRET`, and publishes `/cert/jssecacerts`
 only after success. The main container merges that certificate into the JVM trust store at
-startup. A connection or import failure stops initialization. There is no separate helper
-image or mutable helper tag to release.
+startup. Initialization stops if no certificate is received or the import fails; a handshake that
+fails after the certificate arrives is tolerated. There is no separate helper image or mutable
+helper tag to release.
 
-The initializer has a local smoke test using a synthetic TLS server, with no database
-connection or real credentials:
+The initializer has a smoke test using synthetic TLS servers, with no database connection or
+real credentials. `pr-open.yml` runs it on every PR image; to run it locally:
 
 ```bash
 docker build -t nr-csp-backend-init-test backend
@@ -626,8 +627,10 @@ docker run --rm --network none --read-only --cap-drop ALL \
 The Dockerfile builds the standard Caddy release with patched Go, `x/net`, compression
 and Smallstep dependencies, then refreshes its Alpine packages. This rebuild remains until
 [the upstream Caddy patch release](https://github.com/caddyserver/caddy/issues/8554) includes those
-fixes. When updating it, compare the standard module list and scan the final image; updating
-Alpine packages alone does not replace dependencies compiled into Caddy.
+fixes. Renovate updates the pinned versions and `pr-open.yml` scans the final image; when
+reviewing an update, compare the standard module list. Updating Alpine packages alone does not
+replace dependencies compiled into Caddy. Once the fixed release is out, remove the
+`caddy-builder` stage and its `renovate.json` entries.
 
 **Shared ClamAV service**
 
