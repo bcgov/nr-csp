@@ -528,7 +528,7 @@ All workflows live in `.github/workflows/`.
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `pr-open.yml` | PR opened/updated | Builds backend + frontend images to GHCR, tests the release scripts, deploys a PR-specific OpenShift environment, runs the reusable test suite |
+| `pr-open.yml` | PR opened/updated | Builds backend + frontend images to GHCR, tests the release scripts, scans both images, deploys a PR-specific OpenShift environment, runs the reusable test suite |
 | `pr-validate.yml` | PR opened/updated | Validates the PR title against Conventional Commits |
 | `analysis.yml` | Push, PR, schedule | Backend tests (Maven) and frontend tests, SonarCloud analysis for both, Trivy security scan with results uploaded as CodeQL SARIF |
 | `reusable-tests.yml` | Called by PR/merge | Backend integration tests, API integration tests (`common/tests/integration`), and the Playwright e2e suite, uploading reports as artifacts |
@@ -602,6 +602,16 @@ environment and register these on the CSS PROD client:
 **Oracle init container**
 
 The backend pod uses an init container (`ghcr.io/bcgov/nr-forest-client/common:prod`) that runs before the app starts. It connects to the Oracle host on port 1543 (TCPS) using `KEYSTORE_SECRET` to fetch and write an Oracle wallet into a shared volume (`/cert`). The main container mounts this volume and the entrypoint script merges the wallet cert into the JVM trust store at startup.
+
+**Frontend runtime patches**
+
+The Dockerfile builds the standard Caddy release with patched Go, `x/net`, compression
+and Smallstep dependencies, then refreshes its Alpine packages. This rebuild remains until
+[the upstream Caddy patch release](https://github.com/caddyserver/caddy/issues/8554) includes those
+fixes. Renovate updates the pinned versions and `pr-open.yml` scans the final image; when
+reviewing an update, compare the standard module list. Updating Alpine packages alone does not
+replace dependencies compiled into Caddy. Once the fixed release is out, remove the
+`caddy-builder` stage and its `renovate.json` entries.
 
 **Shared ClamAV service**
 

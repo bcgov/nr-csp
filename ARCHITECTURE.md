@@ -670,11 +670,10 @@ Each deployment gets its own **zone**: `test`, `prod`, or — for PR environment
 number mod 50**. Every object name carries the zone, so environments are isolated. PR zones run
 lite: one replica, no HPA or PDB. Two deployments per zone:
 
-**Frontend pod** — Caddy on port 3000, serving static files and proxying `/api/*`. The
-`caddy:2-alpine` image ships `CAP_NET_BIND_SERVICE` as a file capability on the binary;
-OpenShift's restricted SCC refuses to exec a binary with file capabilities when
-`allowPrivilegeEscalation=false`, so the Dockerfile strips it. The app listens on 3000, so the
-capability was never needed.
+**Frontend pod** — Caddy on port 3000, serving static files and proxying `/api/*`. The Dockerfile
+rebuilds the standard Caddy release with patched Go dependencies and updates the runtime OS
+packages. Its binary has no file capabilities, so it can run under OpenShift's restricted SCC
+with `allowPrivilegeEscalation=false`. Port 3000 needs no bind capability.
 
 **Backend pod** — an **init container** (`ghcr.io/bcgov/nr-forest-client/common:prod`) runs
 first, connecting to Oracle on port 1543 (TCPS) with `KEYSTORE_SECRET` to fetch an Oracle

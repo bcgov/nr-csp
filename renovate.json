@@ -4,7 +4,25 @@
   "extends": [
     "github>bcgov/renovate-config#2026.10.29"
   ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Track the Go modules pinned by the Caddy rebuild. Remove together with the caddy-builder stage.",
+      "managerFilePatterns": ["/^frontend/Dockerfile$/"],
+      "matchStrings": [
+        "(?<depName>(?:github\\.com/[\\w-]+|golang\\.org/x)/[\\w-]+(?:/v\\d+)?)(?:/cmd/caddy)?@(?<currentValue>v\\d+\\.\\d+\\.\\d+)"
+      ],
+      "datasourceTemplate": "go"
+    }
+  ],
   "packageRules": [
+    {
+      "description": "Update the Caddy rebuild's Go modules in the same PR as the caddy and golang images.",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["frontend/Dockerfile"],
+      "groupName": "infrastructure updates",
+      "groupSlug": "infra"
+    },
     {
       "description": "Freeze @bcgov-nr/nr-theme at 1.8.9 — 1.9.x changes global font rendering (BCSans). Do not auto-update.",
       "matchPackageNames": ["@bcgov-nr/nr-theme"],

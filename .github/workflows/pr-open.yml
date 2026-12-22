@@ -48,6 +48,50 @@ jobs:
           build_args: |
             BUILDKIT_INLINE_CACHE=1
 
+  image-checks:
+    name: Image Checks
+    needs: [builds]
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [backend, frontend]
+    timeout-minutes: 10
+    env:
+      IMAGE_REF: ghcr.io/${{ github.repository }}/${{ matrix.package }}:${{ github.event.pull_request.head.sha }}
+    steps:
+      # analysis.yml scans the repo; this scans what is compiled into and installed in the image.
+      # Findings are reported without blocking, so a new CVE can't hold up an unrelated PR.
+      - name: Scan image for fixable vulnerabilities
+        id: scan
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE_REF }}
+          scanners: "vuln"
+          severity: "CRITICAL,HIGH"
+          ignore-unfixed: true
+          exit-code: "1"
+          output: "trivy-image.txt"
+
+      - name: Report image scan
+        if: always() && steps.scan.outcome != 'skipped'
+        env:
+          PACKAGE: ${{ matrix.package }}
+          SCAN_OUTCOME: ${{ steps.scan.outcome }}
+        run: |
+          if [ "$SCAN_OUTCOME" != success ]; then
+            echo "::warning title=Image scan ($PACKAGE)::Fixable HIGH/CRITICAL findings, or the scan failed. See the job summary."
+          fi
+          {
+            echo "### Trivy image scan: $PACKAGE ($SCAN_OUTCOME)"
+            echo '```'
+            cat trivy-image.txt || echo "No report was produced; see the scan step's log."
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
   # Release-control tests run inside the PR Results gate, as in LEXIS's backend-tests job.
   release-tests:
     name: Release Tests
@@ -103,7 +147,7 @@ jobs:
   # ==========================================================================
   results:
     name: PR Results
-    needs: [init, builds, release-tests, deploys, tests]
+    needs: [init, builds, image-checks, release-tests, deploys, tests]
     if: always()
     runs-on: ubuntu-slim
     timeout-minutes: 1
