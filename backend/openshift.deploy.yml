@@ -1,7 +1,7 @@
 # Backend deploy template — consumed by `oc process` in reusable-deploy.yml.
 #
-# Oracle connectivity requires a wallet/keystore fetched by the init container
-# (ghcr.io/bcgov/nr-forest-client/common:prod) before the app starts.
+# Oracle connectivity requires a wallet/keystore fetched before the app starts.
+# The init container uses the same tested image digest as the backend.
 # The wallet lives in a per-pod emptyDir and is rebuilt on every pod start,
 # so a failed fetch can't hide behind one an earlier pod left behind.
 # A firewall rule in the OpenShift namespace allows egress to the Oracle host
@@ -99,8 +99,9 @@ objects:
             runAsNonRoot: true
           initContainers:
             - name: ${NAME}-backend-init
-              image: ghcr.io/bcgov/nr-forest-client/common:prod
+              image: ${IMAGE_REF}
               imagePullPolicy: Always
+              command: ["/app/initialize-oracle-truststore.sh"]
               env:
                 - name: ORACLEDB_HOST
                   valueFrom:

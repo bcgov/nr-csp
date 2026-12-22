@@ -601,7 +601,33 @@ environment and register these on the CSS PROD client:
 
 **Oracle init container**
 
-The backend pod uses an init container (`ghcr.io/bcgov/nr-forest-client/common:prod`) that runs before the app starts. It connects to the Oracle host on port 1543 (TCPS) using `KEYSTORE_SECRET` to fetch and write an Oracle wallet into a shared volume (`/cert`). The main container mounts this volume and the entrypoint script merges the wallet cert into the JVM trust store at startup.
+The backend pod runs `backend/initialize-oracle-truststore.sh` in an init container using the
+same tested backend image digest. The script preserves the retired Forest Client helper's
+certificate-fetch/import behavior: it reads Oracle's server certificate on port 1543 (TCPS),
+imports it into a truststore protected by `KEYSTORE_SECRET`, and publishes `/cert/jssecacerts`
+only after success. The main container merges that certificate into the JVM trust store at
+startup. A connection or import failure stops initialization. There is no separate helper
+image or mutable helper tag to release.
+
+The initializer has a local smoke test using a synthetic TLS server, with no database
+connection or real credentials:
+
+```bash
+docker build -t nr-csp-backend-init-test backend
+docker run --rm --network none --read-only --cap-drop ALL \
+  --security-opt no-new-privileges --user 1001230000:0 \
+  --tmpfs /cert:uid=1001230000,mode=0700 --tmpfs /tmp:uid=1001230000,mode=0700 \
+  --mount "type=bind,src=$PWD/backend/src/test/sh/verify-oracle-initializer.sh,dst=/verify.sh,readonly" \
+  --entrypoint /bin/sh nr-csp-backend-init-test /verify.sh
+```
+
+**Frontend runtime patches**
+
+The Dockerfile builds the standard Caddy release with patched Go, `x/net`, compression
+and Smallstep dependencies, then refreshes its Alpine packages. This rebuild remains until
+[the upstream Caddy patch release](https://github.com/caddyserver/caddy/issues/8554) includes those
+fixes. When updating it, compare the standard module list and scan the final image; updating
+Alpine packages alone does not replace dependencies compiled into Caddy.
 
 **Shared ClamAV service**
 

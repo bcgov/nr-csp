@@ -39,13 +39,14 @@ FROM eclipse-temurin:25-jre-jammy
 WORKDIR /app
 
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends curl && \
+    apt-get install -y --no-install-recommends curl openssl && \
     rm -rf /var/lib/apt/lists/* && \
     groupadd --system appgroup && \
     useradd --system --gid appgroup --no-create-home appuser
 
 COPY --from=build --chown=appuser:appgroup /app/target/*.jar app.jar
 COPY --from=jre-with-cert $JAVA_HOME/lib/security/cacerts $JAVA_HOME/lib/security/cacerts
+COPY --chown=appuser:appgroup --chmod=0755 initialize-oracle-truststore.sh /app/initialize-oracle-truststore.sh
 RUN printf 'jdk.tls.disabledAlgorithms=SSLv3, RC4, DES, MD5withRSA, \\\n    DH keySize < 512, EC keySize < 128, anon, NULL\n' \
     > /app/tls-legacy.security && \
     printf '#!/bin/sh\n\
