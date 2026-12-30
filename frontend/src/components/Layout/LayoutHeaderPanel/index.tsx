@@ -1,6 +1,6 @@
 import { Close } from '@carbon/icons-react';
 import { HeaderPanel, IconButton } from '@carbon/react';
-import { type FC } from 'react';
+import { useEffect, type FC } from 'react';
 
 import { HeaderPanelProfile } from '@/components/Layout/HeaderPanelProfile';
 import { useLayout } from '@/context/layout/useLayout';
@@ -9,6 +9,18 @@ import './index.scss';
 
 export const LayoutHeaderPanel: FC = () => {
   const { isHeaderPanelOpen, closeHeaderPanel } = useLayout();
+
+  // Escape closes the panel from anywhere, then focus goes back to the button that opened it.
+  useEffect(() => {
+    if (!isHeaderPanelOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      closeHeaderPanel();
+      document.querySelector<HTMLElement>('.profile-action-button')?.focus();
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [isHeaderPanelOpen, closeHeaderPanel]);
 
   if (!isHeaderPanelOpen) return null;
 

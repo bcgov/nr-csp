@@ -24,6 +24,11 @@ $logo-slot-inset: math.div(2.875rem - $logo-mark-block-size, 2);
   // White, as everywhere else in this app (see styles/_overrides.scss), rather than the g10 grey behind it.
   background-color: colors.$white;
 
+  // A user who chose the dark theme signs in on a dark page, as in LEXIS.
+  :root[data-carbon-theme='g100'] & {
+    background-color: var(--cds-background);
+  }
+
   @include breakpoint(lg) {
     grid-template-columns: minmax(0, 945fr) minmax(0, 633fr);
     column-gap: 0.375rem;
@@ -131,11 +136,6 @@ $logo-slot-inset: math.div(2.875rem - $logo-mark-block-size, 2);
   &__request-access-link {
     background: none;
     cursor: pointer;
-  }
-
-  // LEXIS underlines its links. Qualified with Carbon's class to outweigh its rule.
-  &__request-access-link.#{vars.$bcgov-prefix}--link {
-    text-decoration: underline;
   }
 
   &__request-access-note {

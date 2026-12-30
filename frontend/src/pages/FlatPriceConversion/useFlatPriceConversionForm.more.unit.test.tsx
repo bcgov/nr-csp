@@ -115,9 +115,9 @@ describe('useFlatPriceConversionForm', () => {
     act(() => {
       result.current.handleSubmit();
     });
-    expect(result.current.errors.species).toBe('Species is required.');
-    expect(result.current.errors.flatPriceConversion).toBe('Relative price is required.');
-    expect(result.current.errors.effectiveDate).toBe('Effective date is required.');
+    expect(result.current.errors.species).toBe('Species is required');
+    expect(result.current.errors.flatPriceConversion).toBe('Relative price is required');
+    expect(result.current.errors.effectiveDate).toBe('Effective date is required');
     expect(mutate).not.toHaveBeenCalled();
   });
 

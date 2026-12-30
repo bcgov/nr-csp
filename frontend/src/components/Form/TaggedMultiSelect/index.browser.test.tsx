@@ -43,7 +43,7 @@ describe('TaggedMultiSelect', () => {
         onChange={onChange}
       />,
     );
-    const removeButton = screen.getAllByLabelText('Remove')[0];
+    const removeButton = screen.getAllByLabelText(/^Remove /)[0];
     await act(async () => fireEvent.click(removeButton));
     expect(onChange).toHaveBeenCalledWith({ selectedItems: [items[2]] });
   });
@@ -59,6 +59,6 @@ describe('TaggedMultiSelect', () => {
         onChange={vi.fn()}
       />,
     );
-    expect(screen.queryByLabelText('Remove')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Remove /)).not.toBeInTheDocument();
   });
 });

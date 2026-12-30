@@ -14,8 +14,8 @@ screen.
 | **Invoice** | Opens a blank invoice, which you can't save. Open invoices from **Search** instead. | <!-- roles: viewer -->
 | **Table maintenance** | The flat price conversion and sort code tables. See [Table maintenance](05-table-maintenance.md). | <!-- roles: admin, approver, viewer -->
 | **Reports** | Run reports R06 to R13. See [Reports](06-reports.md). | <!-- roles: admin, approver, viewer -->
-| **Submissions** | Upload XML files and see Submission History. See [Submissions](07-submissions.md). | <!-- roles: admin, approver -->
-| **Submissions** | See Submission History. See [Submissions](07-submissions.md). | <!-- roles: viewer -->
+| **Submissions** | Upload XML files and see Submission history. See [Submissions](07-submissions.md). | <!-- roles: admin, approver -->
+| **Submissions** | See Submission history. See [Submissions](07-submissions.md). | <!-- roles: viewer -->
 
 ## Common tasks
 
@@ -56,8 +56,8 @@ browser may ask you to allow more than one download.
 
 ![The menu with its groups open](images/01-home.png)
 
-The switch in the header turns on the **Dark theme**. CSP goes back to the
-light theme when you reload the page.
+The switch in the header turns on the **Dark theme**. CSP remembers your
+choice in this browser.
 
 ### See your profile and log out
 
@@ -79,11 +79,14 @@ Search pages share these controls.
 - A client name or number field suggests clients after you type two
   characters. Each suggestion shows the client's name and number, then its
   location code, location name, city and province. Choose one from the list.
-- Dates are written as year, month, day (`2026-11-04`). Type them, or pick
+- Enter dates as year, month, day (`2026-11-04`). Type them, or pick
   one from the calendar. After typing a date, press **Tab** to close the
   calendar and move on. To use the calendar by keyboard, press **Tab** in
   the field before typing. A month field takes year and month (`2026-11`).
-- After a search, **Search by keyword** narrows the results on the page.
+- After a search, the bar above the table shows how many results it found,
+  and **Search by keyword** narrows the results on the page. If a search
+  fails, CSP shows **Search failed** and the reason instead of the table.
+- Tables show dates as `Nov 4, 2026`, and **—** where there is no value.
 - Select a column heading to sort by it. Select it again to reverse the
   order, and a third time to remove the sort.
 - Use the controls under the results to change how many rows show on a page
@@ -94,7 +97,8 @@ Search pages share these controls.
 
 The result of a change you make shows as a message under the page title, or
 in the card or dialog you used. It stays until you close it or make your next
-change. A red asterisk (\*) marks a required field.
+change. A red asterisk (\*) marks a required field. If a field is missing or
+wrong when you save or run a report, the reason shows under it.
 
 ## Session time-out
 

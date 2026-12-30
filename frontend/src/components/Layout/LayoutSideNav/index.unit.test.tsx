@@ -89,7 +89,7 @@ describe('LayoutSideNav', () => {
   it('opens the Submissions group for a submission detail deep link', () => {
     arrange(`${ROUTES.SUBMISSION_HISTORY}/123`);
     expect(screen.getByRole('button', { name: 'Submissions', expanded: true })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Submission History' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Submission history' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('button', { name: 'Reports', expanded: false })).toBeInTheDocument();
   });
 
@@ -106,13 +106,13 @@ describe('LayoutSideNav', () => {
   it('marks a closed group, not its hidden link, as holding the current page; Escape closes an open group', () => {
     arrange(ROUTES.SUBMISSION_HISTORY);
     const submissions = group('Submissions');
-    const submissionHistory = screen.getByRole('link', { name: 'Submission History' });
+    const submissionHistory = screen.getByRole('link', { name: 'Submission history' });
     expect(submissions).not.toHaveAttribute('aria-current');
 
     fireEvent.click(submissions);
 
     expect(submissions).toHaveAttribute('aria-current', 'true');
-    expect(submissions).toHaveAttribute('aria-description', 'Contains current page: Submission History');
+    expect(submissions).toHaveAttribute('aria-description', 'Contains current page: Submission history');
     expect(menuOf(submissions)).toHaveAttribute('hidden');
     expect(submissionHistory).not.toHaveAttribute('aria-current');
 
@@ -130,7 +130,7 @@ describe('LayoutSideNav', () => {
     for (const name of ['Table maintenance', 'Submissions']) {
       fireEvent.click(group(name));
     }
-    for (const name of ['Search', 'Inbox', 'Invoice', 'Flat price conversion', 'Sort code', 'Submission History']) {
+    for (const name of ['Search', 'Inbox', 'Invoice', 'Flat price conversion', 'Sort code', 'Submission history']) {
       expect(screen.getByRole('link', { name })).toBeInTheDocument();
     }
     expect(group('Reports')).toBeInTheDocument();
@@ -140,19 +140,19 @@ describe('LayoutSideNav', () => {
     ['ADMIN', true],
     ['APPROVE', true],
     ['VIEW', false],
-  ] as [Role, boolean][])('shows %s Upload Submission: %s', (role, shown) => {
+  ] as [Role, boolean][])('shows %s Upload submission: %s', (role, shown) => {
     arrange('/', [role]);
     fireEvent.click(group('Submissions'));
-    expect(!!screen.queryByRole('link', { name: 'Upload Submission' })).toBe(shown);
+    expect(!!screen.queryByRole('link', { name: 'Upload submission' })).toBe(shown);
   });
 
-  it('shows a Business BCeID submitter only Upload Submission and Submission History', () => {
+  it('shows a Business BCeID submitter only Upload submission and Submission history', () => {
     arrange(ROUTES.UPLOAD_SUBMISSION, ['SUBMITTER']);
     expect(screen.getByRole('button', { name: 'Submissions', expanded: true })).toBeInTheDocument();
 
     expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([
-      'Upload Submission',
-      'Submission History',
+      'Upload submission',
+      'Submission history',
       'User manual',
       'Report an issue',
     ]);
@@ -266,7 +266,7 @@ describe('LayoutSideNav', () => {
     act(() => submissions.focus());
 
     const tooltip = screen.getByRole('tooltip');
-    expect(tooltip).toHaveTextContent('Submissions: Submission History');
+    expect(tooltip).toHaveTextContent('Submissions: Submission history');
     expect(submissions).toHaveAttribute('aria-describedby', tooltip.id);
 
     fireEvent.keyDown(submissions, { key: 'Escape' });

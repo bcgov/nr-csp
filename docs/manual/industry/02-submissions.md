@@ -3,14 +3,14 @@
 Upload your invoices directly to CSP. You see the validation result on the
 page. Select **Review**, then **Submit** to save the invoices and get a receipt.
 Keep the original XML or ZIP file because CSP does not retain it. Check
-**Submission History** for ministry decisions after submission.
+**Submission history** for ministry decisions after submission.
 
 ## Screens
 
 | Menu item | Use it to |
 |---|---|
-| **Submissions › Upload Submission** | Check one or more XML files and submit the ones that pass. |
-| **Submissions › Submission History** | Follow your submissions and read staff comments. |
+| **Submissions › Upload submission** | Check one or more XML files and submit the ones that pass. |
+| **Submissions › Submission history** | Follow your submissions and read staff comments. |
 
 ## Your XML file
 
@@ -53,7 +53,7 @@ Totals that don't match the line items are warnings, not errors.
 
 ### Upload and submit a file
 
-1. **Submissions › Upload Submission**.
+1. **Submissions › Upload submission**.
 2. Under **Submission files**, select the upload box or drop a file onto it. Choose an
    `.xml` file or a `.zip` containing XML files. Use UTF-8 XML or UTF-16
    XML with a byte order mark. Each upload must fit within 20 MB. The
@@ -70,11 +70,11 @@ Totals that don't match the line items are warnings, not errors.
    | **… error(s) found.** | Correct the fields or add the corrected XML before you review it. |
 
 5. Check the fields CSP read from the file. You can change **Email
-   Address**, **Telephone Number**, **Month Complete**, **Seller Submission**,
-   **Submission Client Number** and **Submission Client Location Code**. CSP
+   address**, **Telephone number**, **Month complete**, **Seller submission**,
+   **Submission client number** and **Submission client location code**. CSP
    re-checks your change and shows **Re-checking your changes…** while it
    does.
-6. Under **Invoice Details**, each invoice shows **No issues** or the number of
+6. Under **Invoice details**, each invoice shows **No issues** or the number of
    errors and warnings. Select the arrow beside an invoice to see its issues,
    its details and its line items.
 7. Select **Review**. Under **Submissions to create**, select the filename
@@ -83,7 +83,7 @@ Totals that don't match the line items are warnings, not errors.
    the saved submission. Record the number in the title, such as
    **Submission 1042**. This confirms receipt. Staff review the invoices later.
 
-**Month Complete** must be `Y` or `N` before you submit. Enter `Y` when this
+**Month complete** must be `Y` or `N` before you submit. Enter `Y` when this
 file completes your reporting for the month. The invoices and line items
 can only be corrected in your file.
 
@@ -105,11 +105,11 @@ CSP saves nothing from that file. Other files that pass can still be submitted.
 If CSP doesn't answer when you select **Submit**, for example because the
 connection drops, you see **We could not confirm your submission.** Your
 invoices may have been saved, so the file is blocked. Select **Open Submission
-History**, wait for the list to load and check for your submission before
+history**, wait for the list to load and check for your submission before
 uploading again. If CSP refuses the submission, it shows the reason and
 saves nothing. Correct the problem and review the file again.
 
-While a file is chosen, leaving **Upload Submission** asks **Discard
+While a file is chosen, leaving **Upload submission** asks **Discard
 changes?** Select **Keep editing** to stay with the file and your changes,
 or **Discard changes** to leave without submitting. Refreshing or closing the
 tab asks too. If you open another page while CSP shows **Submitting…**, CSP
@@ -145,7 +145,7 @@ on the upload page to see why.
    shows the number of warnings from CSP's final check. **Download issues
    (.csv)** lists them.
 7. Read the reasons for **Not saved** and **Excluded** files. Check
-   **Submission History** for **Unconfirmed** files before trying again.
+   **Submission history** for **Unconfirmed** files before trying again.
    Select **Start new upload** and include only XMLs you still need to save.
 
 ![Validation issues across multiple files](images/02-upload-files.png)
@@ -164,13 +164,13 @@ gives the problem and where it is in the file (line and column).
 
 ### Fix errors in a file
 
-1. Look for invoices marked with errors under **Invoice Details**, and open
+1. Look for invoices marked with errors under **Invoice details**, and open
    them. The **Issues for** list names each problem, and a line item's problem
    starts with its line number. The fields involved are marked too; point at
    the mark to read the message.
-2. If the error is on **Telephone Number**, **Submission Client Number** or
-   **Submission Client Location Code**, correct the field on screen. You can
-   also clear **Telephone Number**.
+2. If the error is on **Telephone number**, **Submission client number** or
+   **Submission client location code**, correct the field on screen. You can
+   also clear **Telephone number**.
 3. Otherwise, correct the invoice in your file and choose the file again.
 
 If you see **Submission client number must be one of your forest clients**
@@ -179,7 +179,7 @@ access doesn't cover. See [Your access](01-getting-started.md#your-access).
 
 ### Check on a submission
 
-1. **Submissions › Submission History**. The newest submission is at the top.
+1. **Submissions › Submission history**. The newest submission is at the top.
 2. **Status** shows where the submission is. A speech bubble beside the
    invoice count means a staff comment is available to you.
 3. Select the arrow at the start of a row to see each invoice's status and
@@ -192,13 +192,13 @@ invoices in all open rows. To refresh an open row, collapse and expand it.
 If you see **Could not refresh submissions.**, the list may be out of date.
 Select **Retry** to check again. If you are offline, reconnect first.
 
-![Submission History with a submission's comments open](images/02-submission-history.png)
+![Submission history with a submission's comments open](images/02-submission-history.png)
 
 The list shows every submission for your forest clients, including ones made
 by others in your organization. It also shows another organization's
 submission when one of its invoices names your forest client as buyer or
 seller. In that submission you see only those invoices, and not who
-submitted it: **Submitted By**, **Email Address** and **Telephone Number**
+submitted it: **Submitted by**, **Email address** and **Telephone number**
 show a dash (—).
 
 If the list can't be loaded, CSP shows **Failed to load submissions.** and
@@ -207,14 +207,14 @@ appears only when you have no submissions.
 
 ### Read a submission and staff comments
 
-The submission page shows the contact details, **Month Complete**, **Seller
-Submission** and client from your file, and a table of its invoices. The
+The submission page shows the contact details, **Month complete**, **Seller
+submission** and client from your file, and a table of its invoices. The
 **Decision** column shows each invoice's status. Select the arrow beside an
-invoice to see its details, line items and the **Staff Comment**.
+invoice to see its details, line items and the **Staff comment**.
 
 ![A submission and an invoice's staff comment](images/02-view-submission.png)
 
-Select **Back to Submission History** to return to the list.
+Select **Back to Submission history** to return to the list.
 
 ### Correct a rejected invoice
 

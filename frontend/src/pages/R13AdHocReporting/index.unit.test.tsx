@@ -165,7 +165,7 @@ describe('R13AdHocReportingPage — validation', () => {
     );
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
-    expect(screen.getByText('Report name is required.')).toBeInTheDocument();
+    expect(screen.getByText('Report name is required')).toBeInTheDocument();
   });
 
   it('shows start date error when start date is missing', () => {
@@ -174,7 +174,7 @@ describe('R13AdHocReportingPage — validation', () => {
     );
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
-    expect(screen.getByText('Start date is required.')).toBeInTheDocument();
+    expect(screen.getByText('Start date is required')).toBeInTheDocument();
   });
 
   it('shows end date error when neither endDate nor timeFrame is provided', () => {
@@ -186,7 +186,7 @@ describe('R13AdHocReportingPage — validation', () => {
     );
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
-    expect(screen.getByText('End date or time frame is required.')).toBeInTheDocument();
+    expect(screen.getByText('End date or time frame is required')).toBeInTheDocument();
   });
 
   it('shows the show-options error as a notification banner when fewer than 2 columns are selected', () => {
@@ -219,7 +219,7 @@ describe('R13AdHocReportingPage — validation', () => {
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
-    const message = await screen.findByText('Submission number must be numeric.');
+    const message = await screen.findByText('Submission number must be numeric');
     expect(message.closest('.cds--inline-notification')).not.toBeInTheDocument();
   });
 
@@ -259,11 +259,11 @@ describe('R13AdHocReportingPage — validation', () => {
     );
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
-    expect(screen.getByText('Report name is required.')).toBeInTheDocument();
+    expect(screen.getByText('Report name is required')).toBeInTheDocument();
 
     mockValidateR13.mockReturnValue(passResult);
     fireEvent.change(screen.getByLabelText(/report name/i), { target: { value: 'My Report' } });
-    expect(screen.queryByText('Report name is required.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Report name is required')).not.toBeInTheDocument();
   });
 });
 
@@ -406,10 +406,10 @@ describe('R13AdHocReportingPage — Clear all', () => {
     );
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
-    expect(screen.getByText('Report name is required.')).toBeInTheDocument();
+    expect(screen.getByText('Report name is required')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /clear all/i }));
-    expect(screen.queryByText('Report name is required.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Report name is required')).not.toBeInTheDocument();
   });
 });
 
@@ -445,18 +445,17 @@ describe('R13AdHocReportingPage — time frame', () => {
 
 // ── Scroll on validation failure ─────────────────────────────────────────────────
 
-describe('R13AdHocReportingPage — scroll on validation failure', () => {
+describe('R13AdHocReportingPage — focus on validation failure', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('scrolls to the top when client-side validation fails', () => {
-    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+  it('moves focus to the first field in error when client-side validation fails', async () => {
     mockValidateR13.mockReturnValue(
       makeErrors({ key: 'report.r13.reportname.required.error', message: 'Report name is required.' }),
     );
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
-    expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+    await waitFor(() => expect(screen.getByLabelText(/report name/i)).toHaveFocus());
   });
 });

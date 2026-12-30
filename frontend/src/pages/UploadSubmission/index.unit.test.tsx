@@ -204,7 +204,7 @@ function selectSizedFile(container: HTMLElement, name: string, size: number) {
 async function uploadAndSettle() {
   const utils = renderPage();
   selectFile(utils.container);
-  await screen.findByRole('heading', { name: 'Submission Details' });
+  await screen.findByRole('heading', { name: 'Submission details' });
   return utils;
 }
 
@@ -276,7 +276,7 @@ describe('UploadSubmissionPage', () => {
 
     it('asks before leaving, and Keep editing keeps the file and the edited email', async () => {
       const { router } = await uploadAndSettle();
-      fireEvent.change(screen.getByLabelText('Email Address'), { target: { value: 'changed@example.com' } });
+      fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'changed@example.com' } });
 
       act(() => void router.navigate('/submission-history'));
       const dialog = await screen.findByRole('dialog', { name: 'Discard changes?' });
@@ -285,7 +285,7 @@ describe('UploadSubmissionPage', () => {
       await waitFor(() => expect(discardDialog()).not.toBeInTheDocument());
       expect(router.state.location.pathname).toBe(UPLOAD_PATH);
       expect(screen.getByText('Selected file: sub.xml')).toBeInTheDocument();
-      expect(screen.getByLabelText('Email Address')).toHaveValue('changed@example.com');
+      expect(screen.getByLabelText('Email address')).toHaveValue('changed@example.com');
     });
 
     it('leaves once the user chooses Discard changes', async () => {
@@ -362,19 +362,19 @@ describe('UploadSubmissionPage', () => {
     expect(mockSubmit).not.toHaveBeenCalled();
 
     // Cards / headings.
-    expect(screen.getByRole('heading', { name: 'Submission Metadata' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Submission Details' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Submitter Information' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Invoice Details' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Submission metadata' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Submission details' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Submitter information' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Invoice details' })).toBeInTheDocument();
     // Line items now live inside each expandable invoice row (no separate card).
-    expect(screen.queryByRole('heading', { name: 'Invoice Line Items' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Invoice Line items' })).not.toBeInTheDocument();
 
     // Combined count text (singular invoice + singular line item).
     expect(screen.getByText('1 invoice entry · 1 line item entry')).toBeInTheDocument();
 
     // Editable inputs seeded from the parsed submission.
-    expect((screen.getByLabelText('Email Address') as HTMLInputElement).value).toBe('seller@example.com');
-    expect((screen.getByLabelText('Submission Client Number') as HTMLInputElement).value).toBe('12345678');
+    expect((screen.getByLabelText('Email address') as HTMLInputElement).value).toBe('seller@example.com');
+    expect((screen.getByLabelText('Submission client number') as HTMLInputElement).value).toBe('12345678');
 
     // A clean invoice shows the muted "No issues" badge.
     expect(screen.getByText('No issues')).toBeInTheDocument();
@@ -551,7 +551,7 @@ describe('UploadSubmissionPage', () => {
     // Submission-level field highlight (invalidText rendered inline on both mapped fields).
     expect(screen.getAllByText('Submitter client/location invalid.').length).toBeGreaterThanOrEqual(1);
     // The month-completed warning belongs to the invoice that carries the date,
-    // so it is listed with that invoice rather than on the Month Complete field.
+    // so it is listed with that invoice rather than on the Month complete field.
     expect(preview().getByText('Month may be incomplete.')).toBeInTheDocument();
   });
 
@@ -620,8 +620,8 @@ describe('UploadSubmissionPage', () => {
 
     expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
 
-    fireEvent.change(screen.getByLabelText('Submission Client Number'), { target: { value: '99998888' } });
-    fireEvent.change(screen.getByLabelText('Submission Client Location Code'), { target: { value: '02' } });
+    fireEvent.change(screen.getByLabelText('Submission client number'), { target: { value: '99998888' } });
+    fireEvent.change(screen.getByLabelText('Submission client location code'), { target: { value: '02' } });
 
     // One debounced re-validation covering both edits, carrying the new values.
     await waitFor(() => expect(mockValidate).toHaveBeenCalledTimes(2), { timeout: TIMEOUT });
@@ -664,7 +664,7 @@ describe('UploadSubmissionPage', () => {
     await uploadAndSettle();
     await screen.findByText(VALID_PREVIEW);
 
-    const clientInput = screen.getByLabelText('Submission Client Number');
+    const clientInput = screen.getByLabelText('Submission client number');
     fireEvent.change(clientInput, { target: { value: '99998888' } });
     await waitFor(() => expect(mockValidate).toHaveBeenCalledTimes(2), { timeout: TIMEOUT });
 
@@ -704,7 +704,7 @@ describe('UploadSubmissionPage', () => {
     await uploadAndSettle();
     await screen.findByText('1 error found.');
 
-    fireEvent.change(screen.getByLabelText('Submission Client Number'), { target: { value: '99998888' } });
+    fireEvent.change(screen.getByLabelText('Submission client number'), { target: { value: '99998888' } });
 
     await waitFor(() => expect(mockValidate).toHaveBeenCalledTimes(2), { timeout: TIMEOUT });
     expect(await screen.findByText('1 error found.')).toBeInTheDocument();
@@ -722,10 +722,10 @@ describe('UploadSubmissionPage', () => {
     // Email is persisted but no rule reads it; nor is the submission-level Month
     // Complete flag (the month-completed warning keys off the invoice date and the
     // submitting party, not this field).
-    fireEvent.change(screen.getByLabelText('Email Address'), { target: { value: 'new@example.com' } });
-    fireEvent.change(screen.getByLabelText('Month Complete'), { target: { value: 'N' } });
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'new@example.com' } });
+    fireEvent.change(screen.getByLabelText('Month complete'), { target: { value: 'N' } });
     // A rule-bearing field edited back to the value already validated.
-    const clientInput = screen.getByLabelText('Submission Client Number');
+    const clientInput = screen.getByLabelText('Submission client number');
     fireEvent.change(clientInput, { target: { value: '99998888' } });
     fireEvent.change(clientInput, { target: { value: '12345678' } });
 
@@ -742,18 +742,18 @@ describe('UploadSubmissionPage', () => {
     await screen.findByText(VALID_PREVIEW);
 
     // Half a client number: the client-side check owns this, so no round trip.
-    fireEvent.change(screen.getByLabelText('Submission Client Number'), { target: { value: '123' } });
+    fireEvent.change(screen.getByLabelText('Submission client number'), { target: { value: '123' } });
 
-    expect(await preview().findByText('Submission client number must be exactly 8 digits.')).toBeInTheDocument();
+    expect(await preview().findByText('Submission client number must be exactly 8 digits')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
 
     await new Promise((resolve) => setTimeout(resolve, DEBOUNCE_SETTLE_MS));
     expect(mockValidate).toHaveBeenCalledTimes(1);
   });
 
-  describe('Telephone Number (legacy rule: blank or 10 digits)', () => {
+  describe('Telephone number (legacy rule: blank or 10 digits)', () => {
     const TELEPHONE_MESSAGE =
-      'Telephone Number must be 10 digits, starting with the area code, with no spaces or dashes. For example: 6045542233.';
+      'Telephone number must be 10 digits, starting with the area code, with no spaces or dashes. For example: 6045542233.';
 
     it("shows the server's telephone error on the field, blocks Submit, and re-checks the correction", async () => {
       mockParse.mockResolvedValue(makeParse({ submission: makeSubmission({ telephone: '250-555-1234' }) }));
@@ -770,7 +770,7 @@ describe('UploadSubmissionPage', () => {
       await screen.findByText('1 error found.');
 
       // One inline explanation plus the batch report.
-      const telephoneInput = screen.getByLabelText('Telephone Number');
+      const telephoneInput = screen.getByLabelText('Telephone number');
       expect(telephoneInput).toHaveAttribute('aria-invalid', 'true');
       expect(preview().getAllByText(TELEPHONE_MESSAGE)).toHaveLength(1);
       expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
@@ -794,7 +794,7 @@ describe('UploadSubmissionPage', () => {
       await uploadAndSettle();
       await screen.findByText(VALID_PREVIEW);
 
-      const telephoneInput = screen.getByLabelText('Telephone Number');
+      const telephoneInput = screen.getByLabelText('Telephone number');
       fireEvent.change(telephoneInput, { target: { value: '250-555-1234' } });
 
       expect(await preview().findByText(TELEPHONE_MESSAGE)).toBeInTheDocument();
@@ -1023,14 +1023,14 @@ describe('UploadSubmissionPage', () => {
 
     // submitSubmission not called; inline error surfaces.
     expect(mockSubmit).not.toHaveBeenCalled();
-    expect(await preview().findByText('Submission client number must be exactly 8 digits.')).toBeInTheDocument();
+    expect(await preview().findByText('Submission client number must be exactly 8 digits')).toBeInTheDocument();
 
     // Editing clears the error and updates the value.
-    const clientInput = screen.getByLabelText('Submission Client Number') as HTMLInputElement;
+    const clientInput = screen.getByLabelText('Submission client number') as HTMLInputElement;
     fireEvent.change(clientInput, { target: { value: '99998888' } });
     expect(clientInput.value).toBe('99998888');
     await waitFor(() =>
-      expect(screen.queryByText('Submission client number must be exactly 8 digits.')).not.toBeInTheDocument(),
+      expect(screen.queryByText('Submission client number must be exactly 8 digits')).not.toBeInTheDocument(),
     );
   });
 
@@ -1053,8 +1053,8 @@ describe('UploadSubmissionPage', () => {
     expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
 
     expect(mockSubmit).not.toHaveBeenCalled();
-    expect(await preview().findByText('Submission client number is required.')).toBeInTheDocument();
-    expect(preview().getByText('Month complete is required.')).toBeInTheDocument();
+    expect(await preview().findByText('Submission client number is required')).toBeInTheDocument();
+    expect(preview().getByText('Month complete is required')).toBeInTheDocument();
   });
 
   it('submit success navigates to submission history', async () => {
@@ -1212,7 +1212,7 @@ describe('UploadSubmissionPage', () => {
     expect(router.state.location.pathname).toBe(UPLOAD_PATH);
   });
 
-  it('submit network error (plain Error) says to check Submission History before uploading again', async () => {
+  it('submit network error (plain Error) says to check Submission history before uploading again', async () => {
     mockParse.mockResolvedValue(makeParse());
     mockValidate.mockResolvedValue(makeValidation());
     mockSubmit.mockRejectedValue(new Error('network'));
@@ -1224,7 +1224,7 @@ describe('UploadSubmissionPage', () => {
 
     expect(await screen.findByText('We could not confirm your submission.')).toBeInTheDocument();
     expect(
-      screen.getByText(/Your invoices may have been saved\. Check Submission History before you upload/),
+      screen.getByText(/Your invoices may have been saved\. Check Submission history before you upload/),
     ).toBeInTheDocument();
     expect(screen.queryByText('Upload failed.')).not.toBeInTheDocument();
 
@@ -1232,7 +1232,7 @@ describe('UploadSubmissionPage', () => {
     expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
 
     // The page's own move to History goes without asking, though the file is still staged.
-    fireEvent.click(screen.getByRole('button', { name: 'Open Submission History' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open Submission history' }));
     expect(await screen.findByText('History page')).toBeInTheDocument();
     expect(discardDialog()).not.toBeInTheDocument();
   });
@@ -1242,9 +1242,9 @@ describe('UploadSubmissionPage', () => {
     mockValidate.mockResolvedValueOnce(makeValidation()).mockRejectedValueOnce(scanUnavailable);
     await uploadAndSettle();
     await screen.findByText(VALID_PREVIEW);
-    fireEvent.change(screen.getByLabelText('Telephone Number'), { target: { value: '2505550100' } });
+    fireEvent.change(screen.getByLabelText('Telephone number'), { target: { value: '2505550100' } });
     await screen.findByText(scanUnavailable.response.data.message, {}, { timeout: 2500 });
-    expect(screen.queryByLabelText('Telephone Number')).toBeNull();
+    expect(screen.queryByLabelText('Telephone number')).toBeNull();
     expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
     expect(mockSubmit).not.toHaveBeenCalled();
   });
@@ -1273,7 +1273,7 @@ describe('UploadSubmissionPage', () => {
     reviewAndSubmit();
 
     expect(await screen.findByText('We could not confirm your submission.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Open Submission History' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open Submission history' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
   });
 
@@ -1299,7 +1299,7 @@ describe('UploadSubmissionPage', () => {
     );
     expect(screen.queryByText(refusal)).toBeNull();
     expect(screen.queryByText('We could not confirm your submission.')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Open Submission History' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open Submission history' })).not.toBeInTheDocument();
     // Nothing was saved, so a retry can't duplicate it.
     expect(screen.getByRole('button', { name: 'Review' })).toBeEnabled();
 
@@ -1321,7 +1321,7 @@ describe('UploadSubmissionPage', () => {
     await screen.findByText('We could not confirm your submission.');
     const validateCalls = mockValidate.mock.calls.length;
 
-    fireEvent.change(screen.getByLabelText('Submission Client Location Code'), { target: { value: '01' } });
+    fireEvent.change(screen.getByLabelText('Submission client location code'), { target: { value: '01' } });
     // Longer than the re-validation debounce: no request may go out.
     await new Promise((resolve) => setTimeout(resolve, 900));
 
@@ -1360,7 +1360,7 @@ describe('UploadSubmissionPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
 
-    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Submission Details' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Submission details' })).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
   });
 
@@ -1388,7 +1388,7 @@ describe('UploadSubmissionPage', () => {
       await uploadAndSettle();
 
       expect(
-        await preview().findByText('Submission client number 12345678 is not one of your forest clients.'),
+        await preview().findByText('Submission client number 12345678 is not one of your forest clients'),
       ).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
     });
@@ -1401,10 +1401,10 @@ describe('UploadSubmissionPage', () => {
       await uploadAndSettle();
       await screen.findByText(VALID_PREVIEW);
 
-      fireEvent.change(screen.getByLabelText('Submission Client Number'), { target: { value: '00099999' } });
+      fireEvent.change(screen.getByLabelText('Submission client number'), { target: { value: '00099999' } });
 
       expect(
-        await preview().findByText('Submission client number must be one of your forest clients: 00000001, 12345678.'),
+        await preview().findByText('Submission client number must be one of your forest clients: 00000001, 12345678'),
       ).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
       await new Promise((resolve) => setTimeout(resolve, DEBOUNCE_SETTLE_MS));
@@ -1419,7 +1419,7 @@ describe('UploadSubmissionPage', () => {
       await uploadAndSettle();
       await screen.findByText(VALID_PREVIEW);
 
-      fireEvent.change(screen.getByLabelText('Submission Client Number'), { target: { value: '00000001' } });
+      fireEvent.change(screen.getByLabelText('Submission client number'), { target: { value: '00000001' } });
 
       await waitFor(() => expect(mockValidate).toHaveBeenCalledTimes(2), { timeout: TIMEOUT });
       expect(screen.queryByText(/must be one of your forest clients/)).not.toBeInTheDocument();
@@ -1468,7 +1468,7 @@ describe('multiple XML submissions', () => {
     expect(screen.getByText('2. Review')).toHaveAttribute('aria-current', 'step');
     fireEvent.click(button('good.xml'));
     expect(button('good.xml')).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.queryByRole('textbox', { name: 'Email Address' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Email address' })).not.toBeInTheDocument();
     expect(screen.getByText('seller@example.com')).toBeInTheDocument();
     expect(mockSubmit).not.toHaveBeenCalled();
     fireEvent.click(button('Submit 3 files'));
@@ -1538,11 +1538,11 @@ describe('multiple XML submissions', () => {
     mockValidate.mockResolvedValue(makeValidation());
     await uploadAndSettle();
     await screen.findByText(VALID_PREVIEW);
-    fireEvent.change(screen.getByLabelText('Telephone Number'), { target: { value: '555' } });
+    fireEvent.change(screen.getByLabelText('Telephone number'), { target: { value: '555' } });
     const report = screen.getByRole('table', { name: 'Validation issues (1)' });
     expect(report).toHaveTextContent('Edited field');
     expect(report).not.toHaveTextContent('line 7');
-    fireEvent.change(screen.getByLabelText('Telephone Number'), { target: { value: '5551234567' } });
+    fireEvent.change(screen.getByLabelText('Telephone number'), { target: { value: '5551234567' } });
     expect(screen.queryByRole('button', { name: /Download issues/ })).toBeNull();
     expect(button('Review')).toBeEnabled();
     expect(mockValidate).toHaveBeenCalledTimes(1);
@@ -1676,15 +1676,15 @@ describe('multiple XML submissions', () => {
     choose(container, xml('first'), xml('next'), xml('other'));
     await screen.findByText('2 of 3 ready to submit');
     await waitFor(() => expect(button('Review 2 files')).toBeEnabled());
-    fireEvent.change(screen.getByLabelText('Telephone Number'), { target: { value: '5557770000' } });
+    fireEvent.change(screen.getByLabelText('Telephone number'), { target: { value: '5557770000' } });
     fireEvent.click(button('next.xml'));
     expect(button('Review 1 file')).toBeDisabled();
-    expect(screen.getByLabelText('Telephone Number')).toHaveValue('5551234567');
+    expect(screen.getByLabelText('Telephone number')).toHaveValue('5551234567');
     await waitFor(() => expect(button('Review 2 files')).toBeEnabled(), { timeout: TIMEOUT });
     fireEvent.click(button('Review 2 files'));
     fireEvent.click(button('Back'));
     fireEvent.click(button('first.xml'));
-    expect(screen.getByLabelText('Telephone Number')).toHaveValue('5557770000');
+    expect(screen.getByLabelText('Telephone number')).toHaveValue('5557770000');
     fireEvent.click(button('Review 2 files'));
     fireEvent.click(button('Submit 2 files'));
     await screen.findByText('2 of 2 submissions saved');
@@ -1720,7 +1720,7 @@ describe('multiple XML submissions', () => {
     expect(screen.getByText('Submission 9004')).toBeInTheDocument();
     const unknown = screen.getByRole('table', { name: 'Unconfirmed' });
     expect(unknown).toHaveTextContent('unknown.xml');
-    expect(unknown).toHaveTextContent('Check Submission History');
+    expect(unknown).toHaveTextContent('Check Submission history');
     const refused = screen.getByRole('table', { name: 'Not saved' });
     expect(refused).toHaveTextContent('refused.xml');
     expect(refused).toHaveTextContent('Future date.');

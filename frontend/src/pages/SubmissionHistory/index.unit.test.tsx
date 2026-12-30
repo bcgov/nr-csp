@@ -109,7 +109,7 @@ describe('SubmissionHistoryPage', () => {
     renderPage();
     const columnHeaders = screen.getAllByRole('columnheader');
     const headerText = columnHeaders.map((h) => h.textContent ?? '');
-    for (const label of ['Submission Date', 'Submitted By', 'Client Name', 'Status', 'Invoices', 'Actions']) {
+    for (const label of ['Submission date', 'Submitted by', 'Client name', 'Status', 'Invoices', 'Actions']) {
       expect(headerText.some((t) => t.includes(label))).toBe(true);
     }
     expect(headerText.some((t) => t.includes('Comments'))).toBe(false);
@@ -367,7 +367,7 @@ describe('SubmissionHistoryPage', () => {
   });
 
   // Another organization's submission: the API withholds who submitted it.
-  it('shows a dash for a Submitted By the API withholds', () => {
+  it('shows a dash for a Submitted by the API withholds', () => {
     setListData([{ ...sampleRow, submittedBy: null }]);
     renderPage();
     const row = screen.getByText(/CANFOR CORPORATION/).closest('tr') as HTMLElement;
@@ -633,7 +633,7 @@ describe('SubmissionHistoryPage', () => {
 
     const router = renderPage();
     fireEvent.click(screen.getAllByRole('link', { name })[0]);
-    const backLink = await screen.findByRole('link', { name: 'Back to Submission History' });
+    const backLink = await screen.findByRole('link', { name: 'Back to Submission history' });
     expect(router.state.location).toMatchObject({
       pathname: '/submission-history/9001',
       state: { from: '/submission-history' },

@@ -2,6 +2,7 @@ import { Link, TextInput } from '@carbon/react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 
+import TableResultsToolbar from '@/components/core/TableResultsToolbar';
 import InvoiceStatusTag from '@/components/core/Tags/InvoiceStatusTag';
 import AutoCompleteInput from '@/components/Form/AutoCompleteInput';
 import ClientLocationOption from '@/components/Form/ClientLocationOption';
@@ -25,7 +26,7 @@ import {
   getClientsByName,
   useSearchQuery,
 } from '@/services/search.service';
-import { formatIsoDate, formatDisplayDate } from '@/utils/format';
+import { formatIsoDate, formatShortDate } from '@/utils/format';
 import { isModifiedClick } from '@/utils/link';
 
 type InvoiceRow = {
@@ -105,7 +106,7 @@ export function SearchPage() {
         </Link>
       ),
     },
-    { key: 'invoiceDate', header: 'Invoice date', renderCell: (row) => formatDisplayDate(row.invoiceDate) },
+    { key: 'invoiceDate', header: 'Invoice date', renderCell: (row) => formatShortDate(row.invoiceDate) },
     { key: 'type', header: 'Type' },
     { key: 'clientNumber', header: 'Client number' },
     { key: 'clientName', header: 'Client name' },
@@ -158,6 +159,9 @@ export function SearchPage() {
 
   const { data, isLoading, isPlaceholderData, isError, refetch } = useSearchQuery(queryParams, hasSearched);
 
+  // The message above stands in for the table, unless rows from an earlier load are still there to show.
+  const isLoadFailure = hasSearched && isError && !data;
+
   const rows: InvoiceRow[] = hasSearched ? (data?.content ?? []).map(toInvoiceRow) : [];
   const totalElements = hasSearched ? (data?.totalElements ?? 0) : 0;
 
@@ -178,7 +182,7 @@ export function SearchPage() {
 
   const validateDateRange = (start: string, end: string) => {
     if (start && end && start > end) {
-      setDateRangeError('Start date must be before or equal to End date.');
+      setDateRangeError('Start date must be before or equal to end date');
     } else {
       setDateRangeError(null);
     }
@@ -213,7 +217,6 @@ export function SearchPage() {
       subtitle="Find invoices by number, date, client or status."
       onSearch={executeSearch}
       onClear={handleClearFilters}
-      searchDisabled={!!dateRangeError}
       error={hasSearched && isError ? 'Failed to load results. Please try again.' : null}
       filters={
         <>
@@ -330,38 +333,45 @@ export function SearchPage() {
         </>
       }
     >
-      <ResultsTable
-        key={tableKey}
-        rows={rows}
-        columns={invoiceColumns}
-        size="md"
-        isSortable
-        serverSide
-        hasSearched={hasSearched}
-        isLoading={hasSearched && isLoading}
-        isFetching={hasSearched && (isPlaceholderData || isRerunning)}
-        page={currentPage}
-        pageSize={pageSize}
-        onSortChange={(sortKey, sortDir) => {
-          setSortParam(sortKey && sortDir !== 'NONE' ? `${sortKey},${sortDir.toLowerCase()}` : undefined);
-          setCurrentPage(1);
-        }}
-        searchKeyword={keyword}
-        onSearchKeywordChange={
-          hasSearched
-            ? (kw) => {
-                setKeyword(kw);
-                setCurrentPage(1);
-              }
-            : undefined
-        }
-        totalItems={totalElements}
-        paginationItemsPerPageText="Invoices per page:"
-        onPaginationChange={({ page, pageSize: newPageSize }) => {
-          setCurrentPage(page);
-          setPageSize(newPageSize);
-        }}
-      />
+      {/* A failed search with nothing to show keeps only its error: an empty table would say nothing was found. */}
+      {!isLoadFailure && (
+        <>
+          <TableResultsToolbar itemName="invoice" totalItems={hasSearched && data ? totalElements : undefined} />
+          <ResultsTable
+            key={tableKey}
+            rows={rows}
+            columns={invoiceColumns}
+            size="md"
+            isSortable
+            serverSide
+            initialSort={sortParam}
+            hasSearched={hasSearched}
+            isLoading={hasSearched && isLoading}
+            isFetching={hasSearched && (isPlaceholderData || isRerunning)}
+            page={currentPage}
+            pageSize={pageSize}
+            onSortChange={(sortKey, sortDir) => {
+              setSortParam(sortKey && sortDir !== 'NONE' ? `${sortKey},${sortDir.toLowerCase()}` : undefined);
+              setCurrentPage(1);
+            }}
+            searchKeyword={keyword}
+            onSearchKeywordChange={
+              hasSearched
+                ? (kw) => {
+                    setKeyword(kw);
+                    setCurrentPage(1);
+                  }
+                : undefined
+            }
+            totalItems={totalElements}
+            paginationItemsPerPageText="Invoices per page:"
+            onPaginationChange={({ page, pageSize: newPageSize }) => {
+              setCurrentPage(page);
+              setPageSize(newPageSize);
+            }}
+          />
+        </>
+      )}
     </SearchPageLayout>
   );
 }

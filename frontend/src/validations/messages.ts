@@ -82,7 +82,7 @@ const SUBMISSION_MESSAGES: Record<string, string> = {
   'submission.client.sellersubmission.required.error': 'Seller submission is required.',
   'submission.client.sellersubmission.pattern.error': 'Seller submission must be Y or N.',
   'submission.client.telephone.pattern.error':
-    'Telephone Number must be 10 digits, starting with the area code, with no spaces or dashes. For example: 6045542233.',
+    'Telephone number must be 10 digits, starting with the area code, with no spaces or dashes. For example: 6045542233.',
 };
 
 export const ALL_MESSAGES: Record<string, string> = {

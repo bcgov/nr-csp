@@ -271,7 +271,7 @@ describe('SortCodePage', () => {
 
   it('shows the result count above the table', () => {
     renderPage();
-    expect(screen.getByText('2 results found')).toBeInTheDocument();
+    expect(screen.getByText('2 sort codes found')).toBeInTheDocument();
   });
 
   it('names each row in its Edit and Delete labels', () => {
@@ -293,6 +293,28 @@ describe('SortCodePage', () => {
     expect(screen.getByRole('heading', { name: /^add sort code$/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save sort code' })).toBeInTheDocument();
     expect(screen.getByText('Required fields')).toBeInTheDocument();
+  });
+
+  it('closes without saving when nothing changed', () => {
+    const mutation = mockMutation();
+    vi.mocked(service.useUpdateSortCodeMutation).mockReturnValue(mutation as any);
+    renderPage();
+    fireEvent.click(screen.getAllByRole('button', { name: /^edit sort code/i })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Save sort code' }));
+    expect(screen.queryByRole('heading', { name: /^edit sort code$/i })).not.toBeInTheDocument();
+    expect(mutation.mutate).not.toHaveBeenCalled();
+  });
+
+  it('moves focus to the first field in error, and clears its error once it changes', async () => {
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Add sort code' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save sort code' }));
+    expect(screen.getByText('Sort code is required')).toBeInTheDocument();
+    const code = document.querySelector<HTMLInputElement>('.detail-side-panel input')!;
+    await waitFor(() => expect(code).toHaveFocus());
+    fireEvent.change(code, { target: { value: 'Z' } });
+    expect(screen.queryByText('Sort code is required')).not.toBeInTheDocument();
+    expect(screen.getByText('Description is required')).toBeInTheDocument();
   });
 
   it('opens the edit panel with the code read-only', () => {

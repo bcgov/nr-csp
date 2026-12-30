@@ -113,8 +113,8 @@ Then('my row appears with its original relative price', async ({ flatPricePage, 
   expect(cells[columnIndex('Sort code')], 'Sort code').toBe(ownRow.sortCodeLabel);
   expect(cells[columnIndex('Grade')], 'Grade').toBe(ownRow.grade);
   expect(cells[columnIndex('Relative price')], 'Relative price').toBe(String(ownRow.initialPrice));
-  // No expiry date was set, and the grid prints a dash rather than leaving the cell blank.
-  expect(cells[columnIndex('Expiry date')], 'Expiry date').toBe('-');
+  // No expiry date was set: the grid prints a dash, read out as "Not provided".
+  expect(cells[columnIndex('Expiry date')], 'Expiry date').toMatch(/^—\s*Not provided$/);
 });
 
 When('I edit my row to a new relative price', async ({ flatPricePage, world }) => {

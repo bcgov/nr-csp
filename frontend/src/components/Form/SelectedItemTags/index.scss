@@ -1,0 +1,25 @@
+@use '@carbon/react/scss/spacing' as *;
+@use '@carbon/type';
+
+.selected-item-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+  margin-top: $spacing-03;
+
+  &__clear-all {
+    background: none;
+    border: none;
+    padding: $spacing-01 $spacing-02;
+    cursor: pointer;
+    @include type.type-style('body-compact-01');
+    color: var(--cds-link-primary);
+    text-decoration: underline;
+    align-self: center;
+
+    &:hover {
+      color: var(--cds-link-primary-hover);
+      text-decoration: none;
+    }
+  }
+}

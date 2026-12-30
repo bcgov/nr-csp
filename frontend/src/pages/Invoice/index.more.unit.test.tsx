@@ -315,7 +315,7 @@ describe('InvoicePage — FOB validation & server error auto-clear', () => {
   it('flags a FOB longer than the 120 characters the column holds', async () => {
     await renderLoaded({ invStatus: 'DFT' });
     fireEvent.change(screen.getByLabelText(/FOB/), { target: { value: 'A'.repeat(121) } });
-    expect(screen.getByText('FOB must be at most 120 characters.')).toBeInTheDocument();
+    expect(screen.getByText('FOB must be at most 120 characters')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
@@ -620,7 +620,6 @@ describe('InvoicePage — submit, status change, duplicate & delete results', ()
   it.each([
     ['Approve', 'PRO', false, "Invoice 'INV-001' approved."],
     ['Reject', 'PRO', true, "Invoice 'INV-001' rejected."],
-    ['Cancel', 'PRO', true, "Invoice 'INV-001' cancelled."],
     ['Unapprove', 'APP', true, "Invoice 'INV-001' unapproved."],
   ])('%s success shows the verb-specific result', async (button, status, needsComment, expectedTitle) => {
     h.mutations.changeStatus.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
@@ -632,6 +631,33 @@ describe('InvoicePage — submit, status change, duplicate & delete results', ()
     }
     await userEvent.click(screen.getByRole('button', { name: button }));
     expectResult('success', expectedTitle);
+  });
+
+  it('Cancel asks first, and changes nothing if the invoice is kept', async () => {
+    h.mutations.changeStatus.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
+      opts.onSuccess?.(makeInvoice());
+    });
+    await renderLoaded({ invStatus: 'PRO' });
+
+    // Without a reviewer comment there is nothing to confirm yet.
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText('Reviewer comment is required for this action')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Reviewer comment'), { target: { value: 'Because.' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Cancel invoice INV-001?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Keep invoice' }));
+    expect(h.mutations.changeStatus.mutate).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    dialog = await screen.findByRole('dialog', { name: 'Cancel invoice INV-001?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel invoice' }));
+    expect(h.mutations.changeStatus.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ body: { status: 'CAN', reviewComments: 'Because.' } }),
+      expect.anything(),
+    );
+    expectResult('success', "Invoice 'INV-001' cancelled.");
   });
 
   // Mapped errors go to the page banner while the header is locked, because Carbon renders nothing
@@ -1153,7 +1179,7 @@ describe('InvoicePage — group edit & delete', () => {
     const editor = await openGroupEdit();
     await pickOption(editor.getByRole('combobox', { name: /species/i }), 'Select...');
     await userEvent.click(editor.getByRole('button', { name: 'Save group' }));
-    expect(editor.getByText('Species is required.')).toBeInTheDocument();
+    expect(editor.getByText('Species is required')).toBeInTheDocument();
     expect(h.mutations.updateGroup.mutate).not.toHaveBeenCalled();
   });
 

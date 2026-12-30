@@ -259,17 +259,16 @@ describe('R06InvoicePrintOutPage', () => {
     });
   });
 
-  describe('scroll on validation failure', () => {
+  describe('focus on validation failure', () => {
     afterEach(() => {
       vi.restoreAllMocks();
     });
 
-    it('scrolls to the top when client-side validation fails', () => {
-      const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    it('moves focus to the first field in error when client-side validation fails', async () => {
       mockUseR06ReportMutation.mockReturnValue({ mutate: vi.fn(), isPending: false });
       renderPage();
       fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
-      expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+      await waitFor(() => expect(screen.getByLabelText(/start date/i)).toHaveFocus());
     });
   });
 });

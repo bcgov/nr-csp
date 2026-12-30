@@ -6,6 +6,7 @@ import {
   extractApiErrorMessage,
   type FlatPriceConversionResponse,
 } from '@/services/flatPriceConversion.service';
+import { focusFirstInvalidField } from '@/utils/focusFirstInvalidField';
 import { isIsoDate } from '@/utils/format';
 
 import type React from 'react';
@@ -43,28 +44,28 @@ const empty: FormValues = {
 export function validateFlatPriceConversionForm(values: FormValues): FormErrors {
   const errors: FormErrors = {};
 
-  if (!values.species.trim()) errors.species = 'Species is required.';
-  if (!values.grade.trim()) errors.grade = 'Grade is required.';
-  if (!values.sortCode.trim()) errors.sortCode = 'Sort code is required.';
-  if (!values.maturity.trim()) errors.maturity = 'Maturity is required.';
+  if (!values.species.trim()) errors.species = 'Species is required';
+  if (!values.grade.trim()) errors.grade = 'Grade is required';
+  if (!values.sortCode.trim()) errors.sortCode = 'Sort code is required';
+  if (!values.maturity.trim()) errors.maturity = 'Maturity is required';
 
   if (!values.flatPriceConversion.trim()) {
-    errors.flatPriceConversion = 'Relative price is required.';
+    errors.flatPriceConversion = 'Relative price is required';
   } else {
     const num = Number(values.flatPriceConversion);
     if (Number.isNaN(num) || !Number.isInteger(num) || num < 1 || num > 999) {
-      errors.flatPriceConversion = 'Must be a number between 1 and 999.';
+      errors.flatPriceConversion = 'Must be a number between 1 and 999';
     }
   }
 
-  if (!values.effectiveDate) errors.effectiveDate = 'Effective date is required.';
-  else if (!isIsoDate(values.effectiveDate)) errors.effectiveDate = 'Effective date must be a valid date (YYYY-MM-DD).';
+  if (!values.effectiveDate) errors.effectiveDate = 'Effective date is required';
+  else if (!isIsoDate(values.effectiveDate)) errors.effectiveDate = 'Effective date must be a valid date (YYYY-MM-DD)';
 
   // Expiry is optional, but only an empty field means none: text that isn't a date is refused, not saved as none.
   if (values.expiryDate && !isIsoDate(values.expiryDate)) {
-    errors.expiryDate = 'Expiry date must be a valid date (YYYY-MM-DD).';
+    errors.expiryDate = 'Expiry date must be a valid date (YYYY-MM-DD)';
   } else if (values.expiryDate && !errors.effectiveDate && values.effectiveDate > values.expiryDate) {
-    errors.expiryDate = 'Expiry date must not be before effective date.';
+    errors.expiryDate = 'Expiry date must not be before effective date';
   }
 
   return errors;
@@ -109,15 +110,19 @@ export function useFlatPriceConversionForm(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const set = (field: keyof FormValues) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setValues((v) => ({ ...v, [field]: e.target.value }));
+  // Changing a field clears its own error; the next save checks it again.
+  const setValue = (field: keyof FormValues, value: string) => {
+    setValues((v) => ({ ...v, [field]: value }));
+    setErrors((current) => ({ ...current, [field]: undefined }));
+  };
 
-  const setValue = (field: keyof FormValues, value: string) => setValues((v) => ({ ...v, [field]: value }));
+  const set = (field: keyof FormValues) => (e: React.ChangeEvent<HTMLInputElement>) => setValue(field, e.target.value);
 
   const handleSubmit = () => {
     const errs = validateFlatPriceConversionForm(values);
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
+      focusFirstInvalidField('.detail-side-panel');
       return;
     }
     setErrors({});

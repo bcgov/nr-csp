@@ -58,7 +58,7 @@ describe('SelectAllMultiSelect — tag chips', () => {
     const onChange = vi.fn();
     renderSelect({ selectedItems: [FRUITS[0], FRUITS[1]], onChange });
     // Carbon DismissibleTag exposes the close button via aria-label (not title)
-    const removeButtons = screen.getAllByRole('button', { name: 'Remove' });
+    const removeButtons = screen.getAllByRole('button', { name: /^Remove / });
     fireEvent.click(removeButtons[0]); // dismiss Apple
     expect(onChange).toHaveBeenCalledWith({ selectedItems: [FRUITS[1]] });
   });

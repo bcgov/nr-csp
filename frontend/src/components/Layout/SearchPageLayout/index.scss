@@ -6,17 +6,9 @@
 
   .page-title-col,
   form,
+  &__notice,
   &__error {
     padding-inline: $spacing-06;
-  }
-
-  .page-title-container {
-    row-gap: $spacing-02;
-  }
-
-  .subtitle-section {
-    font-size: 1rem;
-    line-height: 1.5;
   }
 
   form {
@@ -50,10 +42,6 @@
     gap: $spacing-04;
     margin-block-start: $spacing-04;
   }
-
-  &__actions .cds--btn--tertiary {
-    padding-inline: $spacing-05;
-  }
 }
 
 @container (max-width: 55rem) {
@@ -69,6 +57,7 @@
 @container (max-width: 35rem) {
   .search-page .page-title-col,
   .search-page form,
+  .search-page__notice,
   .search-page__error {
     padding-inline: $spacing-05;
   }

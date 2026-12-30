@@ -157,9 +157,9 @@ const DateInput: FC<DateInputProps> = ({
   // of the render that happened to install it.
   const dateFormatRef = useRef(dateFormat);
 
-  const resolvedPlaceholder = placeholder ?? (dateFormat === 'Y-m' ? 'YYYY-MM' : 'YYYY-MM-DD');
+  const resolvedPlaceholder = readOnly ? undefined : (placeholder ?? (dateFormat === 'Y-m' ? 'YYYY-MM' : 'YYYY-MM-DD'));
   // Format hint as in LEXIS. Label-less fields sit in compact table rows, where the placeholder is enough.
-  const helperText = hideLabel ? undefined : dateFormat === 'Y-m' ? 'year-month' : 'year-month-day';
+  const helperText = hideLabel || readOnly ? undefined : dateFormat === 'Y-m' ? 'year-month' : 'year-month-day';
 
   const normalisedValue = normaliseValue(value, dateFormat);
   const incomingKey = keyOf(normalisedValue);

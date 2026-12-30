@@ -1,5 +1,7 @@
 import { createContext, use, type ReactNode } from 'react';
 
+import DisplayValue from '@/components/core/DisplayValue';
+
 import './index.scss';
 
 /**
@@ -31,21 +33,6 @@ export function RecordFieldGrid({ editing = false, className, children }: Record
   );
 }
 
-/** An empty read-only value: an em dash, announced to screen readers as "Not provided". */
-const EmptyValue = () => (
-  <>
-    <span aria-hidden="true">—</span>
-    <span className="cds--visually-hidden">Not provided</span>
-  </>
-);
-
-const readOnlyValue = (value: ReactNode): ReactNode => {
-  if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) {
-    return <EmptyValue />;
-  }
-  return value;
-};
-
 type RecordFieldProps = {
   label: ReactNode;
   /** The read-only value. Blank shows "—", read as "Not provided". */
@@ -68,7 +55,9 @@ export function RecordField({ label, value, edit, span = 'field', className }: R
   return (
     <dl className={fieldClassName}>
       <dt className="detail-field-label">{label}</dt>
-      <dd className="detail-field-value">{readOnlyValue(value)}</dd>
+      <dd className="detail-field-value">
+        <DisplayValue value={value} />
+      </dd>
     </dl>
   );
 }

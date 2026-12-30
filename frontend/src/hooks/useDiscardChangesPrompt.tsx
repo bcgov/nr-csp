@@ -14,6 +14,8 @@ interface DiscardChangesPromptOptions {
   saveFailed: boolean;
   /** Closes the editor without saving. */
   discard: () => void;
+  /** Names a record that isn't created yet, such as "invoice", so the question says all of it will be lost. */
+  newRecordNoun?: string;
 }
 
 /**
@@ -21,7 +23,13 @@ interface DiscardChangesPromptOptions {
  * UnsavedChangesGuard does. A page change during a save waits for it, and the browser asks before
  * a refresh or closing the tab. Sign-out is never held. Render `discardPrompt` once on the page.
  */
-export function useDiscardChangesPrompt({ hasChanges, isSaving, saveFailed, discard }: DiscardChangesPromptOptions) {
+export function useDiscardChangesPrompt({
+  hasChanges,
+  isSaving,
+  saveFailed,
+  discard,
+  newRecordNoun,
+}: DiscardChangesPromptOptions) {
   const [isAskingToClose, setAskingToClose] = useState(false);
   const [isHeldForSave, setHeldForSave] = useState(false);
   // Set once a page change is let through. If the next page then can't load and the tab reloads (stale-chunk
@@ -76,10 +84,14 @@ export function useDiscardChangesPrompt({ hasChanges, isSaving, saveFailed, disc
     <ConfirmationModal
       open={isAskingToClose || (isLeaving && !isHeldForSave && !isSaving)}
       danger
-      title="Discard changes?"
-      description="Your changes will be lost."
+      title={newRecordNoun ? `Discard this ${newRecordNoun}?` : 'Discard changes?'}
+      description={
+        newRecordNoun
+          ? `The ${newRecordNoun} hasn't been created yet. Everything you've entered will be lost.`
+          : 'Your changes will be lost.'
+      }
       cancelLabel="Keep editing"
-      confirmLabel="Discard changes"
+      confirmLabel={newRecordNoun ? 'Discard' : 'Discard changes'}
       onConfirm={() => {
         setAskingToClose(false);
         discard();

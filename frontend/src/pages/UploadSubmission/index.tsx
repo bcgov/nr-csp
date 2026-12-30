@@ -18,7 +18,8 @@ import PageTitle from '@/components/core/PageTitle';
 import { useAuth } from '@/context/auth/useAuth';
 import { useDiscardChangesPrompt } from '@/hooks/useDiscardChangesPrompt';
 import { ROUTES } from '@/routes/routePaths';
-import { formatCurrency, formatNumber } from '@/utils/format';
+import { fieldErrorText } from '@/utils/fieldErrorText';
+import { formatCurrency, formatNumber, formatShortDate } from '@/utils/format';
 
 import InvoiceDetailPanel from './InvoiceDetailPanel';
 import { InvoiceIssueBadge } from './InvoiceIssues';
@@ -223,7 +224,7 @@ export function UploadSubmissionPage() {
     <div className="upload-submission-page">
       <Grid fullWidth>
         <PageTitle
-          title="CSP Submission"
+          title="CSP submission"
           subtitle="Submit one or more XML files. Keep your original files. CSP does not retain them."
         />
         {!results && (
@@ -415,8 +416,8 @@ function UploadNotice({
         lowContrast
         hideCloseButton
         title="We could not confirm your submission."
-        subtitle="Check Submission History before trying again."
-        actionButtonLabel="Open Submission History"
+        subtitle="Check Submission history before trying again."
+        actionButtonLabel="Open Submission history"
         onActionButtonClick={openHistory}
       />
     );
@@ -580,7 +581,7 @@ function SubmissionPreview({ upload, update, clients, readOnly }: PreviewProps) 
         </div>
       );
     const serverIssue = issueKey && !validationStale ? fieldIssue(issueKey) : {};
-    const errorText = serverIssue.errorText || clientFieldErrors[key];
+    const errorText = fieldErrorText(serverIssue.errorText || clientFieldErrors[key] || '');
     const warningText = serverIssue.warningText;
     return (
       <div className="upload-submission-page__field">
@@ -643,67 +644,67 @@ function SubmissionPreview({ upload, update, clients, readOnly }: PreviewProps) 
         </span>
       ),
     },
-    { key: 'invoiceDate', header: 'Date', renderCell: (r) => r.invoiceDate ?? '—' },
+    { key: 'invoiceDate', header: 'Date', renderCell: (r) => formatShortDate(r.invoiceDate) },
     { key: 'invoiceType', header: 'Type', renderCell: (r) => r.invoiceType ?? '—' },
-    { key: 'sellerClientNumber', header: 'Seller Client #', renderCell: (r) => r.sellerClientNumber ?? '—' },
-    { key: 'buyerClientNumber', header: 'Buyer Client #', renderCell: (r) => r.buyerClientNumber ?? '—' },
+    { key: 'sellerClientNumber', header: 'Seller client #', renderCell: (r) => r.sellerClientNumber ?? '—' },
+    { key: 'buyerClientNumber', header: 'Buyer client #', renderCell: (r) => r.buyerClientNumber ?? '—' },
     { key: 'maturity', header: 'Maturity', renderCell: (r) => r.maturity ?? '—' },
-    { key: 'locationFOB', header: 'FOB Location', renderCell: (r) => r.locationFOB ?? '—' },
-    { key: 'totalAmount', header: 'Total Amount', align: 'right', renderCell: (r) => formatCurrency(r.totalAmount) },
-    { key: 'totalVolume', header: 'Total Volume', align: 'right', renderCell: (r) => formatNumber(r.totalVolume, 3) },
-    { key: 'totalPieces', header: 'Total Pieces', align: 'right', renderCell: (r) => formatNumber(r.totalPieces) },
+    { key: 'locationFOB', header: 'FOB location', renderCell: (r) => r.locationFOB ?? '—' },
+    { key: 'totalAmount', header: 'Total amount', align: 'right', renderCell: (r) => formatCurrency(r.totalAmount) },
+    { key: 'totalVolume', header: 'Total volume', align: 'right', renderCell: (r) => formatNumber(r.totalVolume, 3) },
+    { key: 'totalPieces', header: 'Total pieces', align: 'right', renderCell: (r) => formatNumber(r.totalPieces) },
   ];
 
   if (!submission) return null;
   return (
     <div className="submission-preview">
-      {/* Submission Metadata */}
+      {/* Submission metadata */}
 
       <section className="upload-submission-page__card">
-        <h2 className="upload-submission-page__card-title">Submission Metadata</h2>
+        <h2 className="upload-submission-page__card-title">Submission metadata</h2>
         <div className="upload-submission-page__field-grid">
-          {editableField('field-email', 'Email Address', 'email')}
-          {editableField('field-telephone', 'Telephone Number', 'telephone', 'telephone')}
+          {editableField('field-email', 'Email address', 'email')}
+          {editableField('field-telephone', 'Telephone number', 'telephone', 'telephone')}
         </div>
       </section>
 
-      {/* Submission Details */}
+      {/* Submission details */}
 
       <section className="upload-submission-page__card">
-        <h2 className="upload-submission-page__card-title">Submission Details</h2>
+        <h2 className="upload-submission-page__card-title">Submission details</h2>
         <div className="upload-submission-page__field-grid">
-          {editableField('field-month-complete', 'Month Complete', 'monthComplete', 'monthComplete')}
-          {editableField('field-seller-submission', 'Seller Submission', 'sellerSubmission', 'sellerSubmission')}
+          {editableField('field-month-complete', 'Month complete', 'monthComplete', 'monthComplete')}
+          {editableField('field-seller-submission', 'Seller submission', 'sellerSubmission', 'sellerSubmission')}
         </div>
       </section>
 
-      {/* Submitter Information */}
+      {/* Submitter information */}
 
       <section className="upload-submission-page__card">
-        <h2 className="upload-submission-page__card-title">Submitter Information</h2>
+        <h2 className="upload-submission-page__card-title">Submitter information</h2>
         <div className="upload-submission-page__field-grid">
           {editableField(
             'field-submission-client-number',
-            'Submission Client Number',
+            'Submission client number',
             'submissionClientNumber',
             'submissionClientNumber',
           )}
           {editableField(
             'field-submission-client-locn-code',
-            'Submission Client Location Code',
+            'Submission client location code',
             'submissionClientLocnCode',
             'submissionClientLocnCode',
           )}
         </div>
       </section>
 
-      {/* Invoice Details — each invoice expands to reveal its line items. */}
+      {/* Invoice details — each invoice expands to reveal its line items. */}
 
       <section className="upload-submission-page__card">
         <div className="upload-submission-page__card-header">
           <div>
             <h2 className="upload-submission-page__card-title upload-submission-page__card-title--flush">
-              Invoice Details
+              Invoice details
             </h2>
             <p className="upload-submission-page__card-count">
               {invoiceRows.length} invoice {invoiceRows.length === 1 ? 'entry' : 'entries'} · {lineItemRows.length} line

@@ -196,6 +196,9 @@ describe('SearchPage', () => {
     renderSearchPage();
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
     expect(screen.getByText(/failed to load results/i)).toBeInTheDocument();
+    // The message stands in for the table, so nothing says there were no matches.
+    expect(screen.queryByText(/no results found/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
   it('status dropdown shows descriptions from the API', () => {

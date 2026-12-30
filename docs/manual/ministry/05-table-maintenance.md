@@ -35,8 +35,8 @@ the invoice date. Mixed growth invoices use the old growth rows.
 
 ![Flat price conversion rows](images/05-flat-price-conversion.png)
 
-The bar above the table shows how many rows the search found. The results
-include expired rows. **Expiry date** shows **-** for a row with no end date.
+The results include expired rows. **Expiry date** shows **—** for a row with
+no end date.
 
 <!-- roles: admin -->
 ### Add a flat price conversion

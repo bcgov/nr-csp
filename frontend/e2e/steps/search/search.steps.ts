@@ -87,7 +87,7 @@ Then('the grid returns only the matching invoices', async ({ searchPage }) => {
     expect(cells[columnIndex('Invoice status')], `row ${i + 1} Invoice status`).toBe(
       purchase2013Filter.everyRowStatus,
     );
-    // The grid renders dates long-form via formatDisplayDate, not as the API's ISO string.
+    // The grid renders dates short-form via formatShortDate, not as the API's ISO string.
     expect(cells[columnIndex('Invoice date')], `row ${i + 1} Invoice date`).toBe(
       purchase2013Filter.everyRowDateRendered,
     );

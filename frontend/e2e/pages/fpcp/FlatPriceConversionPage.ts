@@ -100,7 +100,7 @@ export class FlatPriceConversionPage {
     const input = this.page.locator(fieldId);
     await input.click();
     const options = await this.page
-      .locator('.flat-price-conversion-page__filter-row')
+      .getByRole('search', { name: 'Flat price conversion' })
       .getByRole('option')
       .allInnerTexts();
     await this.page.keyboard.press('Escape');
@@ -114,7 +114,7 @@ export class FlatPriceConversionPage {
   /** Scoped to the filter row so it can never collide with the results toolbar's controls. */
   get searchButton(): Locator {
     return this.page
-      .locator('.flat-price-conversion-page__filter-row--with-btn')
+      .getByRole('search', { name: 'Flat price conversion' })
       .getByRole('button', { name: 'Search', exact: true });
   }
 
@@ -191,7 +191,7 @@ export class FlatPriceConversionPage {
    * identifies the scenario's own row. That is exactly why each worker creates its row on a
    * distinct date (see `effectiveDateForWorker`).
    *
-   * `renderedDate` must be the value as the grid prints it ("March 1, 2026"), not the ISO string.
+   * `renderedDate` must be the value as the grid prints it ("Mar 1, 2026"), not the ISO string.
    */
   rowByEffectiveDate(renderedDate: string): Locator {
     return this.resultRows.filter({

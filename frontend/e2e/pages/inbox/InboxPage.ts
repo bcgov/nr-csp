@@ -129,6 +129,7 @@ export class InboxPage {
    */
   async renderedSubmissionIds(): Promise<string[]> {
     const first = this.resultRows.locator('td:first-child');
-    return (await first.allInnerTexts()).map((t) => t.trim());
+    // A manual submission has no ID: its cell is a dash, read out as "Not provided".
+    return (await first.allInnerTexts()).map((t) => t.replace(/\s*Not provided$/, '').trim());
   }
 }

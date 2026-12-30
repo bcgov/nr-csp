@@ -32,7 +32,7 @@ const ClientAutocomplete = ({
   id,
   titleText,
   disabled,
-  size = 'lg',
+  size = 'md',
   hideLabel,
   selectedClient,
   onSelect,

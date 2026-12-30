@@ -587,6 +587,7 @@ export function InvoicePage() {
   // The invoice and version the open delete dialog confirms, captured when it opened, so a refetch
   // meanwhile fails the version check rather than deleting changes the user never saw.
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; version: string } | null>(null);
+  const [isAskingToCancel, setAskingToCancel] = useState(false);
   // Why the last delete failed; the dialog stays open with it, as in LEXIS.
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -643,6 +644,7 @@ export function InvoicePage() {
     setActionResult((current) => (current?.keepFor === (invoiceId ?? 'new') ? current : null));
     setDeleteTarget(null);
     setDeleteError(null);
+    setAskingToCancel(false);
 
     applyHeaderValues(isExisting ? EMPTY_HEADER_VALUES : NEW_INVOICE_HEADER_VALUES);
     setSubmittingClientCity('');
@@ -922,6 +924,7 @@ export function InvoicePage() {
     saveFailed: headerWriteFailed || !!lineItemsState?.saveFailed,
     // Leaving unmounts the page, and another invoice's id resets the form.
     discard: () => {},
+    newRecordNoun: invoiceId ? undefined : 'invoice',
   });
   // Declared after the prompt's hook, so its blocker already lets this move through. A page change
   // held for the create goes where the user asked instead.
@@ -1227,12 +1230,15 @@ export function InvoicePage() {
     );
   };
 
+  const hasRequiredReviewerComment = () => {
+    if (reviewerComment.trim() !== '') return true;
+    setReviewerCommentError('Reviewer comment is required for this action');
+    return false;
+  };
+
   const runStatusChange = (status: 'APP' | 'REJ' | 'CAN' | 'UNA', requiresComment: boolean) => {
     if (!invoiceId || !loadedInvoice) return;
-    if (requiresComment && reviewerComment.trim() === '') {
-      setReviewerCommentError('Reviewer comment is required for this action.');
-      return;
-    }
+    if (requiresComment && !hasRequiredReviewerComment()) return;
     setReviewerCommentError('');
     clearErrors();
     const expectedVersion = loadedInvoice.version;
@@ -1266,7 +1272,15 @@ export function InvoicePage() {
 
   const handleApprove = () => runStatusChange('APP', false);
   const handleReject = () => runStatusChange('REJ', true);
-  const handleCancel = () => runStatusChange('CAN', true);
+  // Asked only once the comment is there, so the answer is always acted on.
+  const requestCancelInvoice = () => {
+    if (!invoiceId || !hasRequiredReviewerComment()) return;
+    setAskingToCancel(true);
+  };
+  const handleCancel = () => {
+    setAskingToCancel(false);
+    runStatusChange('CAN', true);
+  };
   const handleUnapprove = () => runStatusChange('UNA', true);
 
   const handleDuplicate = () => {
@@ -1735,13 +1749,13 @@ export function InvoicePage() {
               {showDeclaredTotals ? (
                 <RecordFieldRow>
                   <RecordField label="Declared total pieces" value={formatNumber(loadedInvoice?.totalPieces)} />
-                  <RecordField label="Declared total volume (m3)" value={formatNumber(loadedInvoice?.totalVol, 3)} />
+                  <RecordField label="Declared total volume (m³)" value={formatNumber(loadedInvoice?.totalVol, 3)} />
                   <RecordField label="Declared total amount" value={formatCurrency(loadedInvoice?.totalAmt)} />
                 </RecordFieldRow>
               ) : (
                 <RecordFieldRow>
                   <RecordField label="Total pieces" value={hasLineItems ? formatNumber(totalPieces) : null} />
-                  <RecordField label="Total volume (m3)" value={hasLineItems ? formatNumber(totalVolume, 3) : null} />
+                  <RecordField label="Total volume (m³)" value={hasLineItems ? formatNumber(totalVolume, 3) : null} />
                   <RecordField label="Total amount" value={hasLineItems ? formatCurrency(totalAmount) : null} />
                 </RecordFieldRow>
               )}
@@ -1827,6 +1841,8 @@ export function InvoicePage() {
                       value={clientPrimarySortCode}
                       onChange={(e) => setClientPrimarySortCode(e.target.value)}
                       rows={6}
+                      enableCounter
+                      maxCount={100}
                       invalid={!!displayFieldErrors.clientPrimarySortCode}
                       invalidText={displayFieldErrors.clientPrimarySortCode}
                     />
@@ -1859,6 +1875,8 @@ export function InvoicePage() {
                         value={reviewerComment}
                         onChange={(e) => setReviewerComment(e.target.value)}
                         rows={6}
+                        enableCounter
+                        maxCount={4000}
                         invalid={!!reviewerCommentError || !!displayFieldErrors.reviewerComment}
                         invalidText={reviewerCommentError || displayFieldErrors.reviewerComment}
                       />
@@ -1993,7 +2011,7 @@ export function InvoicePage() {
               kind="tertiary"
               size="md"
               className="invoice-page__action-btn invoice-page__action-btn--cancel"
-              onClick={handleCancel}
+              onClick={requestCancelInvoice}
               disabled={!canChangeStatus || !canCancelPerm || invoiceActionsLocked}
             >
               {actionLabel(cancelPending, 'Cancel')}
@@ -2050,6 +2068,17 @@ export function InvoicePage() {
         errorMessage={deleteError}
         onConfirm={handleDelete}
         onClose={() => setDeleteTarget(null)}
+      />
+
+      <ConfirmationModal
+        open={isAskingToCancel}
+        danger
+        title={`Cancel invoice ${loadedInvoice?.invNumber}?`}
+        description="The invoice's status will change to Cancelled."
+        cancelLabel="Keep invoice"
+        confirmLabel="Cancel invoice"
+        onConfirm={handleCancel}
+        onClose={() => setAskingToCancel(false)}
       />
 
       {discardPrompt}

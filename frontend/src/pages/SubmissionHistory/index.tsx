@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react';
 import { Link as RouterLink, useLinkClickHandler } from 'react-router';
 
 import PageTitle from '@/components/core/PageTitle';
+import TableResultsToolbar from '@/components/core/TableResultsToolbar';
 import SubmissionStatusTag from '@/components/core/Tags/SubmissionStatusTag';
 import ResultsTable, { type ResultsTableColumn } from '@/components/Form/ResultsTable';
 import { usePersistentState, setSerializer } from '@/hooks/usePersistentState';
@@ -129,9 +130,9 @@ export function SubmissionHistoryPage() {
   const refreshingSummary = (row: SubmissionRow) => expandedRowIds.has(row.id) && (isFetching || isPaused);
 
   const columns: ResultsTableColumn<SubmissionRow>[] = [
-    { key: 'submissionDate', header: 'Submission Date' },
-    { key: 'submittedBy', header: 'Submitted By' },
-    { key: 'clientName', header: 'Client Name' },
+    { key: 'submissionDate', header: 'Submission date' },
+    { key: 'submittedBy', header: 'Submitted by' },
+    { key: 'clientName', header: 'Client name' },
     {
       key: 'submissionStatus',
       header: 'Status',
@@ -185,9 +186,8 @@ export function SubmissionHistoryPage() {
     <div className="submission-history-page">
       <Grid fullWidth>
         <PageTitle
-          title="Submission History"
+          title="Submission history"
           subtitle="View your previous CSP submissions. Expand a row to see invoice-level comments."
-          breadCrumbs={[{ name: 'Submission history', path: ROUTES.SUBMISSION_HISTORY }]}
         />
 
         {showLoadFailure && (
@@ -217,6 +217,7 @@ export function SubmissionHistoryPage() {
         )}
         {(!showLoadFailure || canKeepRows) && (
           <Column lg={16} md={8} sm={4} className="submission-history-page__table-col">
+            <TableResultsToolbar itemName="submission" totalItems={data ? totalElements : undefined} />
             <ResultsTable
               rows={rows}
               columns={columns}

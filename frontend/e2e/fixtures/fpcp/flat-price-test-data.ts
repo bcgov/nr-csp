@@ -114,10 +114,10 @@ export const effectiveDateForWorker = (parallelIndex: number): string => {
   return `2026-03-${day}`;
 };
 
-/** How the results grid renders an effective date (`formatDisplayDate`, en-CA long month). */
+/** How the results grid renders an effective date (`formatShortDate`, en-US short month). */
 export const renderedEffectiveDate = (isoDate: string): string => {
   const [y, m, d] = isoDate.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('en-CA', { month: 'long', day: 'numeric', year: 'numeric' });
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 };
 
 /** Column headers the results grid renders, exactly as the DOM shows them. */

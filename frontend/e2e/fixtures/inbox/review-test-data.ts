@@ -129,8 +129,8 @@ export const poolExhausted = (workerCount: number): boolean => workerCount > bor
  *   119351 -> submissionDate 2018-09-13, status "Lobby",  invTotal 11, invProcessing 11
  *
  * ⚠ TWO DATE FORMS, and the grid shows the second one. The API returns ISO (`2016-04-22`), but the
- * Inbox renders every date through `formatDisplayDate` — `toLocaleDateString('en-CA', { month:
- * 'long', … })` — so the CELL reads "April 22, 2016". Asserting the ISO string against the grid
+ * Inbox renders every date through `formatShortDate` — `toLocaleDateString('en-US', { month:
+ * 'short', … })` — so the CELL reads "Apr 22, 2016". Asserting the ISO string against the grid
  * silently fails; keep both and use the right one for the surface being asserted.
  */
 export const reviewSubmissions: Record<
@@ -139,12 +139,12 @@ export const reviewSubmissions: Record<
 > = {
   '57547': {
     submissionDate: '2016-04-22',
-    submissionDateRendered: 'April 22, 2016',
+    submissionDateRendered: 'Apr 22, 2016',
     submissionStatus: 'Inbox',
   },
   '119351': {
     submissionDate: '2018-09-13',
-    submissionDateRendered: 'September 13, 2018',
+    submissionDateRendered: 'Sep 13, 2018',
     submissionStatus: 'Lobby',
   },
 };

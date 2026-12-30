@@ -1,12 +1,11 @@
-import { Add, Search as SearchIcon } from '@carbon/icons-react';
-import { Button, Column, Grid, Loading, MenuButton, MenuItem, TextInput } from '@carbon/react';
+import { Add } from '@carbon/icons-react';
+import { Button, Loading, MenuButton, MenuItem, TextInput } from '@carbon/react';
 import { useState, useCallback, useRef } from 'react';
 
 import { ActionResultNotification } from '@/components/core/ActionResultNotification';
 import { AppNotification } from '@/components/core/AppNotification';
 import ConfirmationModal from '@/components/core/ConfirmationModal';
 import DetailSidePanel from '@/components/core/DetailSidePanel';
-import PageTitle from '@/components/core/PageTitle';
 import TableResultsToolbar from '@/components/core/TableResultsToolbar';
 import TableRowActions from '@/components/core/TableRowActions';
 import DateInput from '@/components/Form/DateInput';
@@ -14,6 +13,7 @@ import RequiredFieldsLegend from '@/components/Form/RequiredFieldsLegend';
 import RequiredLabel from '@/components/Form/RequiredLabel';
 import ResultsTable, { type ResultsTableColumn } from '@/components/Form/ResultsTable';
 import SearchableSelect from '@/components/Form/SearchableSelect';
+import SearchPageLayout from '@/components/Layout/SearchPageLayout';
 import {
   PROD_FLAT_PRICE_CONV_DELETE,
   PROD_FLAT_PRICE_CONV_EDIT,
@@ -37,7 +37,7 @@ import {
   useGradesBySpeciesLookupQuery,
   type LookupItemResponse,
 } from '@/services/lookup.service';
-import { formatDisplayDate, formDateValue } from '@/utils/format';
+import { formatShortDate, formDateValue } from '@/utils/format';
 import { downloadBlob, type TableExportFormat } from '@/utils/report';
 import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
 
@@ -335,15 +335,17 @@ export function FlatPriceConversionPage() {
     saveFailed: isEditorOpen && editorForm.saveFailed,
     discard: closeModal,
   });
+  // An edit that changes nothing closes without saving, as in LEXIS.
+  const saveEditor = () => (modal.kind === 'edit' && !editorForm.isDirty ? closeModal() : editorForm.handleSubmit());
 
-  // Names a row in words, e.g. "Second Growth Hemlock Sawlog grade H effective January 1, 2026".
+  // Names a row in words, e.g. "Second Growth Hemlock Sawlog grade H effective Jan 1, 2026".
   const describeRow = (row: FlatPriceConversionResponse) =>
     [
       maturityDescriptions[row.maturity] ?? row.maturity,
       speciesDescriptions[row.species] ?? row.species,
       sortCodeDescriptions[row.sortCode] ?? row.sortCode,
       `grade ${row.grade}`,
-      `effective ${formatDisplayDate(row.effectiveDate)}`,
+      `effective ${formatShortDate(row.effectiveDate)}`,
     ].join(' ');
 
   const rows: FlatPriceConversionTableRow[] = hasSearched
@@ -356,12 +358,8 @@ export function FlatPriceConversionPage() {
     { key: 'sortCode', header: 'Sort code', renderCell: (row) => sortCodeDescriptions[row.sortCode] ?? row.sortCode },
     { key: 'grade', header: 'Grade' },
     { key: 'flatPriceConversion', header: 'Relative price' },
-    { key: 'effectiveDate', header: 'Effective date', renderCell: (row) => formatDisplayDate(row.effectiveDate) },
-    {
-      key: 'expiryDate',
-      header: 'Expiry date',
-      renderCell: (row) => (row.expiryDate ? formatDisplayDate(row.expiryDate) : '-'),
-    },
+    { key: 'effectiveDate', header: 'Effective date', renderCell: (row) => formatShortDate(row.effectiveDate) },
+    { key: 'expiryDate', header: 'Expiry date', renderCell: (row) => formatShortDate(row.expiryDate) },
     ...(canEdit || canDelete
       ? [
           {
@@ -432,118 +430,93 @@ export function FlatPriceConversionPage() {
 
   return (
     <div className="flat-price-conversion-page">
-      <Grid fullWidth>
-        <PageTitle
-          title="Flat price conversion"
-          subtitle="The relative prices used to spread a flat price across the species and grades in a sort."
-        />
-
-        {/* Under the title, as in LEXIS, and hidden while the panel or a delete shows its own result. */}
-        {actionResult && modal.kind === 'closed' ? (
-          <Column sm={4} md={8} lg={16} className="flat-price-conversion-page__result">
+      <SearchPageLayout
+        title="Flat price conversion"
+        subtitle="The relative prices used to spread a flat price across the species and grades in a sort."
+        // Hidden while the panel or a delete shows its own result.
+        notice={
+          actionResult && modal.kind === 'closed' ? (
             <ActionResultNotification result={actionResult} onClose={() => setActionResult(null)} />
-          </Column>
-        ) : null}
-
-        {/* Filters + Search share one full-width column; the flex row spans the page
-            minus its side padding, matching Inbox and Search. */}
-        <Column sm={4} md={8} lg={16}>
-          <div className="flat-price-conversion-page__filter-row flat-price-conversion-page__filter-row--with-btn">
-            <div className="flat-price-conversion-page__filter-item">
-              <SearchableSelect
-                id="maturity-filter"
-                titleText="Maturity"
-                label=""
-                items={maturityFilterItems}
-                selectedItem={filterMaturity ? (maturityDescriptions[filterMaturity] ?? null) : null}
-                onChange={({ selectedItem }) =>
-                  setFilterMaturity(selectedItem ? (maturityCodeByDescription[selectedItem] ?? null) : null)
-                }
-              />
-            </div>
-            <div className="flat-price-conversion-page__filter-item">
-              <SearchableSelect
-                id="species-filter"
-                titleText="Species"
-                label=""
-                items={speciesFilterItems}
-                selectedItem={filterSpecies ? (speciesDescriptions[filterSpecies] ?? null) : null}
-                onChange={({ selectedItem }) =>
-                  setFilterSpecies(selectedItem ? (speciesCodeByDescription[selectedItem] ?? null) : null)
-                }
-              />
-            </div>
-            <div className="flat-price-conversion-page__filter-item">
-              <SearchableSelect
-                id="sort-code-filter"
-                titleText="Sort"
-                label=""
-                items={sortCodeOptions}
-                selectedItem={filterSortCode}
-                onChange={({ selectedItem }) => setFilterSortCode(selectedItem ?? null)}
-              />
-            </div>
-            <div className="flat-price-conversion-page__filter-item">
-              <SearchableSelect
-                id="grade-filter"
-                titleText="Grade"
-                label=""
-                items={gradeFilterOptions}
-                selectedItem={filterGrade}
-                onChange={({ selectedItem }) => setFilterGrade(selectedItem ?? null)}
-              />
-            </div>
-            <div className="flat-price-conversion-page__filter-item">
-              <span className="flat-price-conversion-page__search-btn-spacer" aria-hidden="true">
-                &nbsp;
-              </span>
-              <Button kind="primary" size="md" renderIcon={SearchIcon} iconDescription="Search" onClick={handleSearch}>
-                Search
-              </Button>
-            </div>
-          </div>
-        </Column>
-
-        <Column sm={4} md={8} lg={16} className="flat-price-conversion-page__clear-col">
-          <Button kind="ghost" size="sm" onClick={handleClearFilters}>
-            Clear filters
-          </Button>
-        </Column>
-
-        <Column sm={4} md={8} lg={16}>
-          <TableResultsToolbar totalItems={hasSearched && !isLoading && !isError ? rows.length : undefined}>
-            {/* Export follows the table: with no search run there are no results to export. */}
-            <MenuButton
-              label="Export table"
-              kind="ghost"
+          ) : null
+        }
+        onSearch={handleSearch}
+        onClear={handleClearFilters}
+        filters={
+          <>
+            <SearchableSelect
+              id="maturity-filter"
+              titleText="Maturity"
+              label=""
+              items={maturityFilterItems}
+              selectedItem={filterMaturity ? (maturityDescriptions[filterMaturity] ?? null) : null}
+              onChange={({ selectedItem }) =>
+                setFilterMaturity(selectedItem ? (maturityCodeByDescription[selectedItem] ?? null) : null)
+              }
+            />
+            <SearchableSelect
+              id="species-filter"
+              titleText="Species"
+              label=""
+              items={speciesFilterItems}
+              selectedItem={filterSpecies ? (speciesDescriptions[filterSpecies] ?? null) : null}
+              onChange={({ selectedItem }) =>
+                setFilterSpecies(selectedItem ? (speciesCodeByDescription[selectedItem] ?? null) : null)
+              }
+            />
+            <SearchableSelect
+              id="sort-code-filter"
+              titleText="Sort"
+              label=""
+              items={sortCodeOptions}
+              selectedItem={filterSortCode}
+              onChange={({ selectedItem }) => setFilterSortCode(selectedItem ?? null)}
+            />
+            <SearchableSelect
+              id="grade-filter"
+              titleText="Grade"
+              label=""
+              items={gradeFilterOptions}
+              selectedItem={filterGrade}
+              onChange={({ selectedItem }) => setFilterGrade(selectedItem ?? null)}
+            />
+          </>
+        }
+      >
+        <TableResultsToolbar
+          itemName="flat price conversion"
+          totalItems={hasSearched && !isLoading && !isError ? rows.length : undefined}
+        >
+          {/* Export follows the table: with no search run there are no results to export. */}
+          <MenuButton
+            label="Export table"
+            kind="ghost"
+            size="md"
+            className="flat-price-conversion-page__export-btn"
+            disabled={!hasSearched}
+          >
+            <MenuItem label="Export as CSV" onClick={() => handleExport('csv')} />
+            <MenuItem label="Export as PDF" onClick={() => handleExport('pdf')} />
+            <MenuItem label="Export as XLS" onClick={() => handleExport('xls')} />
+          </MenuButton>
+          {canAdd && (
+            <Button
+              id="flat-price-conversion-add-button"
+              kind="primary"
               size="md"
-              className="flat-price-conversion-page__export-btn"
-              disabled={!hasSearched}
+              renderIcon={Add}
+              disabled={isEditorOpen}
+              onClick={(event) => {
+                editorLauncherRef.current = event.currentTarget;
+                openModal({ kind: 'add' });
+              }}
             >
-              <MenuItem label="Export as CSV" onClick={() => handleExport('csv')} />
-              <MenuItem label="Export as PDF" onClick={() => handleExport('pdf')} />
-              <MenuItem label="Export as XLS" onClick={() => handleExport('xls')} />
-            </MenuButton>
-            {canAdd && (
-              <Button
-                id="flat-price-conversion-add-button"
-                kind="primary"
-                size="md"
-                renderIcon={Add}
-                disabled={isEditorOpen}
-                onClick={(event) => {
-                  editorLauncherRef.current = event.currentTarget;
-                  openModal({ kind: 'add' });
-                }}
-              >
-                Add flat price conversion
-              </Button>
-            )}
-          </TableResultsToolbar>
+              Add flat price conversion
+            </Button>
+          )}
+        </TableResultsToolbar>
 
-          {renderTable()}
-        </Column>
-      </Grid>
+        {renderTable()}
+      </SearchPageLayout>
 
       <DetailSidePanel
         open={isEditorOpen}
@@ -561,7 +534,7 @@ export function FlatPriceConversionPage() {
             kind: 'primary',
             renderIcon: editorForm.isPending ? PendingIcon : undefined,
             disabled: editorForm.isPending,
-            onClick: editorForm.handleSubmit,
+            onClick: saveEditor,
           },
         ]}
       >

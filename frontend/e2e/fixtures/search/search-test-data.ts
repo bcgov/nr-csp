@@ -42,8 +42,8 @@ export const purchase2013Filter = {
   /** Every row in the set carries these, so they can be asserted per row. */
   everyRowStatus: 'Approved',
   everyRowType: 'Purchase',
-  /** As the grid renders it (`formatDisplayDate`, en-CA long month) — all three share a date. */
-  everyRowDateRendered: 'June 28, 2013',
+  /** As the grid renders it (`formatShortDate`, en-US short month) — all three share a date. */
+  everyRowDateRendered: 'Jun 28, 2013',
 } as const;
 
 /**

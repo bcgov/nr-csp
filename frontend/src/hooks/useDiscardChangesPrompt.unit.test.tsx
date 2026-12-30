@@ -14,7 +14,13 @@ vi.mock('@/service/oidc-service', () => ({
   isRenewingToken: () => false,
 }));
 
-function Editor({ discardKeepsChanges = false }: { discardKeepsChanges?: boolean }) {
+function Editor({
+  discardKeepsChanges = false,
+  newRecordNoun,
+}: {
+  discardKeepsChanges?: boolean;
+  newRecordNoun?: string;
+}) {
   const [hasChanges, setHasChanges] = useState(false);
   const [isSaving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -24,6 +30,7 @@ function Editor({ discardKeepsChanges = false }: { discardKeepsChanges?: boolean
     saveFailed,
     // The Invoice page's discard is a no-op: leaving unmounts it.
     discard: discardKeepsChanges ? () => {} : () => setHasChanges(false),
+    newRecordNoun,
   });
   return (
     <>
@@ -67,10 +74,10 @@ function Editor({ discardKeepsChanges = false }: { discardKeepsChanges?: boolean
   );
 }
 
-const renderEditor = () => {
+const renderEditor = (newRecordNoun?: string) => {
   const router = createMemoryRouter(
     [
-      { path: '/editor', element: <Editor /> },
+      { path: '/editor', element: <Editor newRecordNoun={newRecordNoun} /> },
       { path: '/inbox', element: <p>Inbox page</p> },
     ],
     { initialEntries: ['/editor'] },
@@ -126,6 +133,15 @@ describe('useDiscardChangesPrompt', () => {
     expect(router.state.location.pathname).toBe('/editor');
     expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
     expect(screen.queryByText('Inbox page')).not.toBeInTheDocument();
+  });
+
+  it('names a new record that would be lost', async () => {
+    const router = renderEditor('invoice');
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    act(() => void router.navigate('/inbox'));
+    expect(await screen.findByRole('heading', { name: 'Discard this invoice?' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(await screen.findByText('Inbox page')).toBeInTheDocument();
   });
 
   it('asks the browser before unload only while there are changes or a save', () => {

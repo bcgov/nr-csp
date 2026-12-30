@@ -1210,7 +1210,7 @@ describe('InvoicePage — field length validation', () => {
   it('shows an inline error when the client primary sort code exceeds 100 characters', async () => {
     await renderLoaded({ invStatus: 'DFT' });
     fireEvent.change(screen.getByLabelText('Client primary sort code'), { target: { value: 'A'.repeat(101) } });
-    expect(screen.getByText('Client primary sort code must be at most 100 characters.')).toBeInTheDocument();
+    expect(screen.getByText('Client primary sort code must be at most 100 characters')).toBeInTheDocument();
   });
 });
 

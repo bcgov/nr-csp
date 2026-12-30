@@ -1,6 +1,7 @@
-import { DismissibleTag, type FilterableMultiSelectProps } from '@carbon/react';
+import { type FilterableMultiSelectProps } from '@carbon/react';
 
 import ActiveMultiSelect from '../ActiveMultiSelect';
+import SelectedItemTags from '../SelectedItemTags';
 
 import type { ReactElement } from 'react';
 
@@ -56,19 +57,7 @@ const TaggedMultiSelect = <ItemType,>({
         itemToString={itemToString}
         onChange={onChange}
       />
-      {selected.length > 0 && (
-        <div className="tagged-multi-select__tags">
-          {selected.map((item) => (
-            <DismissibleTag
-              key={toKey(item)}
-              type="blue"
-              text={toLabel(item)}
-              title="Remove"
-              onClose={() => handleRemove(item)}
-            />
-          ))}
-        </div>
-      )}
+      <SelectedItemTags items={selected} itemToKey={toKey} itemToString={toLabel} onRemove={handleRemove} />
     </div>
   );
 };

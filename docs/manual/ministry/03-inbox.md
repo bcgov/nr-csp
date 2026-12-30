@@ -40,7 +40,7 @@ status. Draft and unapproved invoices aren't counted in those columns.
    latest decisions each time you open it. The page shows the contact
    details, client, month-complete flag and a table of invoices.
 2. **Decision** shows each invoice's status. Select the arrow beside an
-   invoice to see its details, line items and **Staff Comment**.
+   invoice to see its details, line items and **Staff comment**.
 3. Select an **Invoice #** to open the invoice and review it. See
    [Invoices](04-invoices.md).
 4. Select **Back to Inbox** to return to your results.

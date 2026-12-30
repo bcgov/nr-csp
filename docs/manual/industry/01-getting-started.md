@@ -8,8 +8,8 @@ your invoices as an XML file and follow what happens to them.
 
 | Menu item | Use it to |
 |---|---|
-| **Submissions › Upload Submission** | Check one or more XML files and submit the ones that pass. |
-| **Submissions › Submission History** | See the files you have submitted, their status and staff comments. |
+| **Submissions › Upload submission** | Check one or more XML files and submit the ones that pass. |
+| **Submissions › Submission history** | See the files you have submitted, their status and staff comments. |
 
 ## Your access
 
@@ -35,7 +35,7 @@ You need an active Business BCeID account before you can ask for CSP access.
 1. Open CSP.
 2. Select **Log in with Business BCeID** and sign in with your Business BCeID
    user ID and password.
-3. CSP opens **Upload Submission**.
+3. CSP opens **Upload submission**.
 
 ![The CSP welcome page](images/01-welcome.png)
 
@@ -55,16 +55,16 @@ The menu on the left lists the screens you can use. Select a group, such as
 **Submissions**, to open it. The menu button at the top left collapses the
 menu to icons or opens it again; point to an icon to see its name. CSP
 remembers your choice in this browser. Select **CSP Coast Selling Price
-System** in the header to return to **Upload Submission**.
+System** in the header to return to **Upload submission**.
 
 Under **Support**, at the bottom of the menu, **User manual** downloads this
 manual. **Report an issue** opens an email to the CSP support team in your
 email app.
 
-![Upload Submission with the menu open](images/01-home.png)
+![Upload submission with the menu open](images/01-home.png)
 
-The switch in the header turns on the **Dark theme**. CSP goes back to the
-light theme when you reload the page.
+The switch in the header turns on the **Dark theme**. CSP remembers your
+choice in this browser.
 
 ### See your profile and log out
 
@@ -83,7 +83,7 @@ light theme when you reload the page.
   to move between pages.
 - CSP remembers your sorting, page and open rows while the browser tab stays
   open, so you come back to the same place. Logging out clears them.
-- Dates are written as year, month, day: `2026-11-04`.
+- Lists show dates as `Nov 4, 2026`, and **—** where there is no value.
 
 ## Session time-out
 

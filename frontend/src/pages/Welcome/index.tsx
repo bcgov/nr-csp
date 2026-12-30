@@ -3,6 +3,7 @@ import { Button, Link, Modal } from '@carbon/react';
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation } from 'react-router';
 
+import bcGovLogoReverse from '@/assets/img/bc-gov-logo-rev.png';
 import bcGovLogo from '@/assets/img/bc-gov-logo.png';
 import forestPhoto from '@/assets/img/welcome-forest.webp';
 import { AppNotification } from '@/components/core/AppNotification';
@@ -10,6 +11,7 @@ import { LoadingScreen } from '@/components/core/LoadingScreen';
 import { peekSignOutReason, takeSignOutReason } from '@/context/auth/signOutReason';
 import { useAuth } from '@/context/auth/useAuth';
 import { useOauthCallbackPending } from '@/context/auth/useOauthCallbackPending';
+import { useTheme } from '@/context/theme/useTheme';
 import { homeRouteFor } from '@/routes/access';
 import { REQUEST_ACCESS_EMAIL } from '@/utils/support';
 
@@ -27,6 +29,7 @@ const ACCESS_REQUEST_DETAILS = [
 
 export function WelcomePage() {
   const { isAuthenticated, isLoading, signIn, loginError, user } = useAuth();
+  const { theme } = useTheme();
   const { state } = useLocation();
   const isCallbackPending = useOauthCallbackPending();
   // An expired session lands here exactly as a deliberate sign-out does: the federated logout chain's return URL
@@ -61,7 +64,11 @@ export function WelcomePage() {
   return (
     <main id="main-content" className="welcome-page">
       <div className="welcome-page__panel">
-        <img className="welcome-page__logo" src={bcGovLogo} alt="Government of British Columbia" />
+        <img
+          className="welcome-page__logo"
+          src={theme === 'g100' ? bcGovLogoReverse : bcGovLogo}
+          alt="Government of British Columbia"
+        />
         <div className="welcome-page__content">
           <div className="welcome-page__title-group">
             <h1 className="welcome-page__heading">CSP</h1>

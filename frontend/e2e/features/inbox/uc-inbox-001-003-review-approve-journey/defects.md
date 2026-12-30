@@ -183,9 +183,9 @@ description.
 for BA/QA only if the inconsistency is considered a UX issue. Both forms are pinned in
 `fixtures/inbox/review-test-data.ts` so the next author does not rediscover it the hard way.
 
-### #3 — The Inbox renders dates long-form, not ISO — VERIFIED
-**What's wrong:** nothing. The API returns `2016-04-22`; the grid shows `April 22, 2016`
-(`formatDisplayDate`, `toLocaleDateString('en-CA', { month: 'long', … })`).
+### #3 — The Inbox renders dates short-form, not ISO — VERIFIED
+**What's wrong:** nothing. The API returns `2016-04-22`; the grid shows `Apr 22, 2016`
+(`formatShortDate`, `toLocaleDateString('en-US', { month: 'short', … })`).
 **How caught:** the journey's first run failed asserting the ISO string against the rendered cell.
 **Why not a defect:** intended display formatting. Both forms are pinned in the fixture, with a note
 saying which surface takes which.

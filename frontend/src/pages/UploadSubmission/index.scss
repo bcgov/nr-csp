@@ -120,6 +120,7 @@
     .cds--data-table tbody tr.cds--parent-row > td {
       background-color: theme.$background;
       border-block-start-color: transparent;
+      white-space: nowrap;
     }
 
     // The expanded content row and its inner container sit on white; zero their

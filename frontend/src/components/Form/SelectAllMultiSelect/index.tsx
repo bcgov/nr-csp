@@ -1,5 +1,7 @@
-import { DismissibleTag, FilterableMultiSelect } from '@carbon/react';
+import { FilterableMultiSelect } from '@carbon/react';
 import React from 'react';
+
+import SelectedItemTags from '../SelectedItemTags';
 
 import './index.scss';
 
@@ -71,8 +73,7 @@ function SelectAllMultiSelect<T>({
   };
 
   return (
-    // tagged-multi-select provides field-pinning + tag flex-layout CSS;
-    // select-all-multiselect adds the sentinel separator and clear-btn.
+    // tagged-multi-select provides field-pinning CSS; select-all-multiselect adds the sentinel separator.
     <div className="tagged-multi-select select-all-multiselect">
       <FilterableMultiSelect
         id={id}
@@ -94,26 +95,13 @@ function SelectAllMultiSelect<T>({
           return <span>{itemToStr(item)}</span>;
         }}
       />
-      {selectedItems.length > 0 && (
-        <div className="tagged-multi-select__tags">
-          {selectedItems.map((item) => (
-            <DismissibleTag
-              key={itemToKey(item)}
-              type="blue"
-              text={itemToStr(item)}
-              title="Remove"
-              onClose={() => handleRemove(item)}
-            />
-          ))}
-          <button
-            type="button"
-            className="select-all-multiselect__clear-btn"
-            onClick={() => onChange({ selectedItems: [] })}
-          >
-            Clear all
-          </button>
-        </div>
-      )}
+      <SelectedItemTags
+        items={selectedItems}
+        itemToKey={itemToKey}
+        itemToString={itemToStr}
+        onRemove={handleRemove}
+        onClearAll={() => onChange({ selectedItems: [] })}
+      />
     </div>
   );
 }

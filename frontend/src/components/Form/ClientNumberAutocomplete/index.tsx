@@ -44,7 +44,7 @@ const ClientNumberAutocomplete = ({
   id,
   titleText,
   disabled,
-  size = 'lg',
+  size = 'md',
   hideLabel,
   selectedClient,
   onSelect,

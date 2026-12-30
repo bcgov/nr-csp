@@ -2,12 +2,12 @@
 
 <!-- roles: admin, approver -->
 Industry users send their invoices as XML files from **Submissions › Upload
-Submission**. Staff can upload a file the same way, for any client, for
-example one that arrived by email. **Submission History** lists every
+submission**. Staff can upload a file the same way, for any client, for
+example one that arrived by email. **Submission history** lists every
 submission.
 <!-- /roles -->
 <!-- roles: viewer -->
-Industry users send their invoices as XML files. **Submission History** lists
+Industry users send their invoices as XML files. **Submission history** lists
 every submission. Your role can follow submissions but can't upload a file.
 <!-- /roles -->
 
@@ -15,15 +15,15 @@ every submission. Your role can follow submissions but can't upload a file.
 
 | Menu item | Use it to |
 |---|---|
-| **Submissions › Upload Submission** | Check one or more XML files and submit the ones that pass. | <!-- roles: admin, approver -->
-| **Submissions › Submission History** | See every submission, its status and the staff comments on its invoices. |
+| **Submissions › Upload submission** | Check one or more XML files and submit the ones that pass. | <!-- roles: admin, approver -->
+| **Submissions › Submission history** | See every submission, its status and the staff comments on its invoices. |
 
 ## Common tasks
 
 <!-- roles: admin, approver -->
 ### Upload a file for a client
 
-1. **Submissions › Upload Submission**.
+1. **Submissions › Upload submission**.
 2. Under **Submission files**, select the upload box or drop a file onto it. Choose an
    `.xml` file or a `.zip` containing XML files. Use UTF-8 XML or UTF-16
    XML with a byte order mark. Each upload must fit within 20 MB. The
@@ -33,18 +33,18 @@ every submission. Your role can follow submissions but can't upload a file.
    before submitting. Errors keep the file out of **Review**. Uploading alone saves
    no invoices.
 4. Check the fields CSP read from the file. You can correct **Email
-   Address**, **Telephone Number**, **Month Complete**, **Seller Submission**,
-   **Submission Client Number** and **Submission Client Location Code**.
-   **Telephone Number** is optional, but if it has a value it must be 10
+   address**, **Telephone number**, **Month complete**, **Seller submission**,
+   **Submission client number** and **Submission client location code**.
+   **Telephone number** is optional, but if it has a value it must be 10
    digits starting with the area code, with no spaces or dashes, for example
    `6045542233`.
-5. Under **Invoice Details**, select the arrow beside an invoice to see its
+5. Under **Invoice details**, select the arrow beside an invoice to see its
    issues, details and line items.
 6. Select **Review** and expand the file under **Submissions to create**.
    Select **Back** to make changes.
 7. Select **Submit**. CSP checks the invoices again and opens the saved
    submission. Its number confirms receipt. The status is **Inbox** and
-   the invoices are Draft. Follow decisions in **Submission History**.
+   the invoices are Draft. Follow decisions in **Submission history**.
 
 ![A file checked with one warning](images/07-upload-submission.png)
 
@@ -60,11 +60,11 @@ CSP saves nothing from that file. Other files that pass can still be submitted.
 
 If CSP doesn't answer when you select **Submit**, you see **We could not
 confirm your submission.** The invoices may have been saved, so the file is
-blocked. Select **Open Submission History**, wait for the list and check it before
+blocked. Select **Open Submission history**, wait for the list and check it before
 you upload the file again. If CSP refuses the submission instead, it shows
 the reason and nothing is saved.
 
-While a file is chosen, leaving **Upload Submission** asks **Discard
+While a file is chosen, leaving **Upload submission** asks **Discard
 changes?** Select **Keep editing** to stay with the file and your changes,
 or **Discard changes** to leave without submitting. Refreshing or closing the
 tab asks too. If you open another page while CSP shows **Submitting…**, CSP
@@ -100,7 +100,7 @@ on the upload page to see why.
    shows the number of warnings from CSP's final check. **Download issues
    (.csv)** lists them.
 7. Read the reasons for **Not saved** and **Excluded** files. Check
-   **Submission History** for **Unconfirmed** files before trying again.
+   **Submission history** for **Unconfirmed** files before trying again.
    Select **Start new upload** and include only XMLs you still need to save.
 
 ![Validation issues across multiple files](images/07-upload-files.png)
@@ -111,7 +111,7 @@ on the upload page to see why.
 
 ### Follow a submission
 
-1. **Submissions › Submission History**. The newest submission is at the top.
+1. **Submissions › Submission history**. The newest submission is at the top.
 2. Select the arrow at the start of a row to see each invoice's status and
    reviewer comment. Staff can see all reviewer comments. Industry users
    can see only the reasons on rejected electronic invoices submitted for

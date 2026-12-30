@@ -127,7 +127,7 @@ describe('InboxPage interactions', () => {
     } as never);
     renderInboxPage();
     expect(screen.getByText('SUB-555')).toBeInTheDocument();
-    expect(screen.getByText('January 15, 2024')).toBeInTheDocument();
+    expect(screen.getByText('Jan 15, 2024')).toBeInTheDocument();
     // Sparse row renders em-dash fallbacks for submission id and date.
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
   });
@@ -239,18 +239,14 @@ describe('InboxPage interactions', () => {
     renderInboxPage();
     setDate(/date start/i, '2024-05-10');
     setDate(/date end/i, '2024-05-01');
-    expect(
-      screen.getByText('Submission Date Start must be before or equal to Submission Date End.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Date start must be before or equal to date end')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
     expect(lastQueryEnabled()).toBe(false);
 
     // Correcting the end date clears the error and allows searching again.
     setDate(/date end/i, '2024-06-01');
-    expect(
-      screen.queryByText('Submission Date Start must be before or equal to Submission Date End.'),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Date start must be before or equal to date end')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
     expect(lastQueryEnabled()).toBe(true);
   });
@@ -265,9 +261,7 @@ describe('InboxPage interactions', () => {
 
     expect(screen.getByLabelText(/invoice number/i)).toHaveValue('');
     expect(screen.getByLabelText(/date start/i)).toHaveValue('');
-    expect(
-      screen.queryByText('Submission Date Start must be before or equal to Submission Date End.'),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Date start must be before or equal to date end')).not.toBeInTheDocument();
   });
 
   it('resets the results table to its pre-search state when Clear filters is clicked', () => {

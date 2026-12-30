@@ -40,6 +40,12 @@
   gap: $spacing-03;
 }
 
+// Carbon makes a toolbar's buttons 48px whatever their size; LEXIS's are 40px.
+.table-results-toolbar .table-results-toolbar__actions .cds--btn {
+  --cds-layout-size-height-local: 2.5rem;
+  block-size: 2.5rem;
+}
+
 // On a phone the actions take their own full-width row under the count.
 @media (max-width: 671px) {
   .table-results-toolbar .cds--toolbar-content {

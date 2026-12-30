@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   formatCurrency,
-  formatDisplayDate,
   formatDisplayDateV2,
   formatIsoDate,
   formatNumber,
@@ -67,21 +66,6 @@ describe('formatUsername', () => {
     expect(formatUsername(undefined)).toBe('—');
     expect(formatUsername('')).toBe('—');
     expect(formatUsername('IDIR\\')).toBe('—');
-  });
-});
-
-// ── formatDisplayDate ───────────────────────────────────────────────────────
-
-describe('formatDisplayDate', () => {
-  it('formats a yyyy-mm-dd string with a full month name', () => {
-    expect(formatDisplayDate('2026-01-01')).toBe('January 1, 2026');
-    expect(formatDisplayDate('2026-06-06')).toBe('June 6, 2026');
-  });
-
-  it('returns an em-dash for null / undefined / empty', () => {
-    expect(formatDisplayDate(null)).toBe('—');
-    expect(formatDisplayDate(undefined)).toBe('—');
-    expect(formatDisplayDate('')).toBe('—');
   });
 });
 
