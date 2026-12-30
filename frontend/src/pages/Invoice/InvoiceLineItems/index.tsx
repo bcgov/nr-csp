@@ -19,6 +19,7 @@ import TableRowActions from '@/components/core/TableRowActions';
 import RequiredFieldsLegend from '@/components/Form/RequiredFieldsLegend';
 import RequiredLabel from '@/components/Form/RequiredLabel';
 import ResultsTable, { type ResultsTableColumn } from '@/components/Form/ResultsTable';
+import SearchableSelect from '@/components/Form/SearchableSelect';
 import SingleSelect from '@/components/Form/SingleSelect';
 import {
   type GroupSummaryExportRow,
@@ -1005,7 +1006,7 @@ function LineFields({
       </p>
       <RequiredFieldsLegend />
       <div className="detail-side-panel__fields">
-        <SingleSelect
+        <SearchableSelect
           id="line-item-secondary-sort"
           titleText={<RequiredLabel>Secondary sort code</RequiredLabel>}
           items={sortCodeItems}
@@ -1121,7 +1122,7 @@ function GroupFields({
       </p>
       <RequiredFieldsLegend />
       <div className="detail-side-panel__fields">
-        <SingleSelect
+        <SearchableSelect
           id="line-item-group-secondary-sort"
           titleText={<RequiredLabel>Secondary sort code</RequiredLabel>}
           items={sortCodeItems}

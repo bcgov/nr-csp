@@ -170,7 +170,7 @@ describe('InboxPage interactions', () => {
     expect(screen.getByRole('heading', { name: 'Submission SUB-555' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('link', { name: 'Back to Inbox' }));
 
-    expect(await screen.findByRole('combobox', { name: 'Type' })).toHaveTextContent('Electronic');
+    expect(await screen.findByRole('combobox', { name: 'Type' })).toHaveValue('Electronic');
     expect(screen.getByRole('searchbox')).toHaveValue('555');
     expect(screen.getByLabelText(/page of \d+ pages/i)).toHaveValue('2');
     expect(screen.getByRole('columnheader', { name: /submission id/i })).toHaveAttribute('aria-sort', 'ascending');

@@ -230,7 +230,7 @@ const renderLoaded = async (overrides: Record<string, any> = {}) => {
   return utils;
 };
 
-// Open a Carbon Dropdown and pick an option by its rendered text.
+// Open a dropdown and pick an option by its rendered text.
 const pickOption = async (combo: HTMLElement, optionName: string | RegExp) => {
   await userEvent.click(combo);
   await userEvent.click(await screen.findByRole('option', { name: optionName }));

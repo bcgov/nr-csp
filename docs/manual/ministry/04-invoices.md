@@ -151,8 +151,9 @@ seller reporting a purchase or a buyer reporting a sale.
    invoice.
 3. Choose **Secondary sort code**, **Species** and **Grade**, and enter
    **Pieces**, **Volume (m³)** and **Price ($)**. **Client secondary sort
-   code** is optional. The species and grade lists only offer valid
-   combinations, and **Amount ($)** is calculated.
+   code** is optional. Type part of a sort code or its name to find it. The
+   species and grade lists only offer valid combinations, and **Amount ($)**
+   is calculated.
 4. Select **Save line item**. It stays greyed out until the required fields
    (\*) are filled and the values are valid.
 

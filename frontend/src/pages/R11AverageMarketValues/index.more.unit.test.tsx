@@ -78,7 +78,7 @@ describe('R11AverageMarketValuesPage interactions', () => {
     fireEvent.click(screen.getByRole('combobox', { name: /time frame/i }));
     fireEvent.click(screen.getByText('03'));
     // End date auto-fills from start date + time frame — leave it as-is here
-    // (manually editing it afterward would reset time frame back to Select...).
+    // (manually editing it afterward would clear the time frame).
     fireEvent.click(screen.getByRole('combobox', { name: /report type/i }));
     fireEvent.click(screen.getByText('Production'));
     fireEvent.click(screen.getByText('select-all-maturity'));
@@ -206,7 +206,7 @@ describe('R11AverageMarketValuesPage interactions', () => {
       expect(screen.getByLabelText(/end date/i)).toHaveValue('2026-03-31');
     });
 
-    it('keeps a manually-entered end date until start date or time frame change again, and resets time frame to Select...', () => {
+    it('keeps a manually-entered end date until start date or time frame change again, and clears the time frame', () => {
       render(<R11AverageMarketValuesPage />);
       setDate(/start date/i, '2026-03-15');
       fireEvent.click(screen.getByRole('combobox', { name: /time frame/i }));
@@ -215,7 +215,7 @@ describe('R11AverageMarketValuesPage interactions', () => {
 
       setDate(/end date/i, '2026-03-20');
       expect(screen.getByLabelText(/end date/i)).toHaveValue('2026-03-20');
-      expect(screen.getByRole('combobox', { name: /time frame/i })).toHaveTextContent('Select...');
+      expect(screen.getByRole('combobox', { name: /time frame/i })).toHaveValue('');
     });
 
     // Only a real edit unlinks the time frame. Visiting the field and leaving is
@@ -231,7 +231,7 @@ describe('R11AverageMarketValuesPage interactions', () => {
       fireEvent.blur(endDate);
 
       expect(endDate).toHaveValue('2026-03-31');
-      expect(screen.getByRole('combobox', { name: /time frame/i })).toHaveTextContent('01');
+      expect(screen.getByRole('combobox', { name: /time frame/i })).toHaveValue('01');
     });
   });
 });

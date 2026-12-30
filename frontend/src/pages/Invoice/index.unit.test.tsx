@@ -277,7 +277,7 @@ describe('InvoicePage — rendering', () => {
   it('defaults a NEW invoice maturity to Old growth', () => {
     renderPage();
     // maturityCode is seeded to "O" on a new record → the dropdown shows its label.
-    expect(screen.getByText('Old growth')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /maturity/i })).toHaveValue('Old growth');
   });
 
   it('autofills "Entered/Submitted by" with the signed-in IDIR on a NEW invoice', () => {

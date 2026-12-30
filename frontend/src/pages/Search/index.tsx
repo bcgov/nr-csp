@@ -8,7 +8,7 @@ import AutoCompleteInput from '@/components/Form/AutoCompleteInput';
 import ClientLocationOption from '@/components/Form/ClientLocationOption';
 import DateInput from '@/components/Form/DateInput';
 import ResultsTable, { type ResultsTableColumn } from '@/components/Form/ResultsTable';
-import SingleSelect from '@/components/Form/SingleSelect';
+import SearchableSelect from '@/components/Form/SearchableSelect';
 import SearchPageLayout from '@/components/Layout/SearchPageLayout';
 import { usePersistentState } from '@/hooks/usePersistentState';
 import { useSearchTableState } from '@/hooks/useSearchTableState';
@@ -259,39 +259,39 @@ export function SearchPage() {
               validateDateRange(startDateInput, val);
             }}
           />
-          <SingleSelect
+          <SearchableSelect
             id="status-filter"
             titleText="Status"
-            blankOptionLabel="All"
+            allOptionLabel="All"
             items={statusItems}
             selectedItem={selectedStatus}
             disabled={statusLoading}
             itemToString={(item) => (item ? item.description : '')}
             onChange={({ selectedItem }) => setSelectedStatus(selectedItem ?? null)}
           />
-          <SingleSelect
+          <SearchableSelect
             id="type-filter"
             titleText="Type"
-            blankOptionLabel="All"
+            allOptionLabel="All"
             items={typeItems}
             selectedItem={selectedType}
             disabled={typeLoading}
             itemToString={(item) => (item ? item.description : '')}
             onChange={({ selectedItem }) => setSelectedType(selectedItem ?? null)}
           />
-          <SingleSelect
+          <SearchableSelect
             id="seller-submission"
             titleText="Seller submission"
-            blankOptionLabel="All"
+            allOptionLabel="All"
             items={sellerSubmitterItems}
             selectedItem={sellerSubmitterInput}
             itemToString={(item) => (item ? item.label : '')}
             onChange={({ selectedItem }) => setSellerSubmitterInput(selectedItem ?? null)}
           />
-          <SingleSelect
+          <SearchableSelect
             id="maturity-filter"
             titleText="Maturity"
-            blankOptionLabel="All"
+            allOptionLabel="All"
             items={maturityItems}
             selectedItem={maturityInput}
             disabled={maturityLoading}

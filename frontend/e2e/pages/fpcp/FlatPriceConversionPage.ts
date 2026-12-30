@@ -90,7 +90,7 @@ export class FlatPriceConversionPage {
   }
 
   /**
-   * The option labels a FILTER dropdown currently offers.
+   * The option labels a FILTER dropdown currently offers, without its first option, All.
    *
    * Carbon renders a ComboBox's options only while it is open, so this opens the field, reads the
    * options, then closes it with Escape — leaving the filter row as it found it. Scoped to the
@@ -104,7 +104,7 @@ export class FlatPriceConversionPage {
       .getByRole('option')
       .allInnerTexts();
     await this.page.keyboard.press('Escape');
-    return options.map((t) => t.trim());
+    return options.map((t) => t.trim()).filter((label) => label !== 'All');
   }
 
   // -------------------------------------------------------------------------

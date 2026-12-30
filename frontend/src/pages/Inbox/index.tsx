@@ -7,7 +7,7 @@ import SubmissionStatusTag from '@/components/core/Tags/SubmissionStatusTag';
 import ClientAutocomplete, { type ClientLocationResponse } from '@/components/Form/ClientAutocomplete';
 import DateInput from '@/components/Form/DateInput';
 import ResultsTable, { type ResultsTableColumn } from '@/components/Form/ResultsTable';
-import SingleSelect from '@/components/Form/SingleSelect';
+import SearchableSelect from '@/components/Form/SearchableSelect';
 import SearchPageLayout from '@/components/Layout/SearchPageLayout';
 import { usePersistentState } from '@/hooks/usePersistentState';
 import { useSearchTableState } from '@/hooks/useSearchTableState';
@@ -236,28 +236,28 @@ export function InboxPage() {
               validateDateRange(startDateInput, val);
             }}
           />
-          <SingleSelect
+          <SearchableSelect
             id="submitted-by-filter"
             titleText="Submitted by"
-            blankOptionLabel="All"
+            allOptionLabel="All"
             items={submittedByItems}
             selectedItem={submittedBy}
             itemToString={(item) => (item ? item.label : '')}
             onChange={({ selectedItem }) => setSubmittedBy(selectedItem ?? null)}
           />
-          <SingleSelect
+          <SearchableSelect
             id="type-filter"
             titleText="Type"
-            blankOptionLabel="All"
+            allOptionLabel="All"
             items={typeItems}
             selectedItem={selectedType}
             itemToString={(item) => (item ? item.label : '')}
             onChange={({ selectedItem }) => setSelectedType(selectedItem ?? null)}
           />
-          <SingleSelect
+          <SearchableSelect
             id="status-filter"
             titleText="Status"
-            blankOptionLabel="All"
+            allOptionLabel="All"
             items={statusItems}
             selectedItem={selectedStatus}
             disabled={statusLoading}

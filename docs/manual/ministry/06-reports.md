@@ -28,7 +28,8 @@ laid out like the PDF, with its amounts, volumes and counts stored as numbers.
 - Client names suggest clients after two letters; choose one from the list.
   Choosing a name fills the matching number, and the other way round. Each
   client is listed once, at its location `00`.
-- A list you leave empty, such as **Maturity**, means all values.
+- Type in a list, such as **Time frame** or **Invoice type**, to shorten it. A
+  list you leave empty, such as **Maturity**, means all values.
 - **Output format** is **PDF**, **CSV** or **XLS**. It starts on **PDF**.
 - **Clear all** empties every option and sets **Output format** back to
   **PDF**.
