@@ -4,6 +4,7 @@
 // report-page validators (e.g. validateR07). The page maps the resulting
 // message keys to fields via `splitMessages` + a key->field map.
 
+import { isIsoDate } from '@/utils/format';
 import { MessageCollector, type ValidationResult } from '@/validations/validationResult';
 
 // Legacy's invoice-number field refused only tabs, line breaks and backslashes (admin_info.xhtml).
@@ -21,12 +22,18 @@ const SUBMITTER_COMMENT_MAX_LENGTH = 4000;
 
 export interface InvoiceFieldValues {
   invNumber: string;
-  invDate: string; // ISO yyyy-MM-dd, or '' when unset
+  invDate: string; // ISO yyyy-MM-dd, '' when unset, or typed text that isn't a date
   invType: string;
   fobCode: string;
   submittedBy: string;
+  submittingClientNumber: string;
   submitterLocation: string;
+  /** The other party's client number, or its name when it has none. */
+  otherParty: string;
   otherClientLocation: string;
+  maturity: string;
+  /** Whether a boom number, timber mark or weigh slip is entered. The backend needs one of the three. */
+  hasSourceDocument: boolean;
   clientPrimarySortCode: string;
   reviewerComment: string;
   submitterComment: string;
@@ -48,6 +55,8 @@ export function validate(values: InvoiceFieldValues): ValidationResult {
   // invoiceDate — @NotNull
   if (!t(values.invDate)) {
     messages.addError('invoice.client.invdate.required.error');
+  } else if (!isIsoDate(values.invDate)) {
+    messages.addError('invoice.client.invdate.pattern.error');
   }
 
   // invType — @NotBlank + ^[A-Z]+$
@@ -57,8 +66,10 @@ export function validate(values: InvoiceFieldValues): ValidationResult {
     messages.addError('invoice.client.invtype.pattern.error');
   }
 
-  // fobCode — free text, max length only (required-ness is gated by the Save button)
-  if (values.fobCode.length > FOB_MAX_LENGTH) {
+  // fobCode — required free text, max length only
+  if (!t(values.fobCode)) {
+    messages.addError('invoice.client.fob.required.error');
+  } else if (values.fobCode.length > FOB_MAX_LENGTH) {
     messages.addError('invoice.client.fob.maxlength.error');
   }
 
@@ -69,6 +80,10 @@ export function validate(values: InvoiceFieldValues): ValidationResult {
     messages.addError('invoice.client.submittedby.pattern.error');
   }
 
+  if (!t(values.submittingClientNumber)) {
+    messages.addError('invoice.client.submittingclient.required.error');
+  }
+
   // submitterLocation — @NotBlank + ^\d{2}$ (typed field with a visible slot)
   if (!t(values.submitterLocation)) {
     messages.addError('invoice.client.submitterlocation.required.error');
@@ -76,9 +91,21 @@ export function validate(values: InvoiceFieldValues): ValidationResult {
     messages.addError('invoice.client.submitterlocation.pattern.error');
   }
 
+  if (!t(values.otherParty)) {
+    messages.addError('invoice.client.otherparty.required.error');
+  }
+
   // otherClientLocation — optional, ^\d{2}$ (typed field with a visible slot)
   if (t(values.otherClientLocation) && !LOCATION_PATTERN.test(t(values.otherClientLocation))) {
     messages.addError('invoice.client.otherlocation.pattern.error');
+  }
+
+  if (!t(values.maturity)) {
+    messages.addError('invoice.client.maturity.required.error');
+  }
+
+  if (!values.hasSourceDocument) {
+    messages.addError('invoice.client.sourcedocument.required.error');
   }
 
   // clientPrimarySortCode — optional, max length only
@@ -99,8 +126,11 @@ export function validate(values: InvoiceFieldValues): ValidationResult {
   return messages.result();
 }
 
-// Add New Line Item — structural checks on the free-text numeric inputs.
+// A line item panel — its required fields, and structural checks on the free-text numeric inputs.
 export interface LineItemFieldValues {
+  secondSort: string;
+  species: string;
+  grade: string;
   pieces: string;
   volume: string;
   price: string;
@@ -128,9 +158,21 @@ export function validateLineItem(values: LineItemFieldValues): ValidationResult 
   const t = (s: string) => s.trim();
   const isAdjust = values.invType === INVTYPE_ADJUST;
 
-  // Pieces — whole number; and, unless this is an adjustment, greater than zero
+  if (!values.secondSort) {
+    messages.addError('invoice.client.secondarysort.required.error');
+  }
+  if (!values.species) {
+    messages.addError('invoice.client.species.required.error');
+  }
+  if (!values.grade) {
+    messages.addError('invoice.client.grade.required.error');
+  }
+
+  // Pieces — required whole number; and, unless this is an adjustment, greater than zero
   // (matches InvoiceLineValidator's negative-or-zero rule).
-  if (t(values.pieces)) {
+  if (!t(values.pieces)) {
+    messages.addError('invoice.client.pieces.required.error');
+  } else {
     const n = Number(values.pieces);
     if (!Number.isInteger(n)) {
       messages.addError('invoice.client.pieces.integer.error');

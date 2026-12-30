@@ -48,26 +48,36 @@ export const MESSAGE_KEY_TO_FIELD: Record<string, string> = {
 
 // Client-side validation maps — translate the message keys produced by the
 // inline validators (`validations/invoice/invoice.ts`) into the form field
-// they highlight, via `splitMessages`. Mirrors the report pages' setup.
+// they highlight. Mirrors the report pages' setup.
 export const CLIENT_MESSAGE_KEY_TO_FIELD: Record<string, string> = {
   'invoice.client.invnumber.required.error': 'invNumber',
   'invoice.client.invnumber.pattern.error': 'invNumber',
   'invoice.client.invnumber.maxlength.error': 'invNumber',
+  'invoice.client.fob.required.error': 'fobCode',
   'invoice.client.fob.maxlength.error': 'fobCode',
   'invoice.client.invdate.required.error': 'invDate',
+  'invoice.client.invdate.pattern.error': 'invDate',
   'invoice.client.invtype.required.error': 'invType',
   'invoice.client.invtype.pattern.error': 'invType',
   'invoice.client.submittedby.required.error': 'submittedBy',
   'invoice.client.submittedby.pattern.error': 'submittedBy',
+  'invoice.client.submittingclient.required.error': 'submittingClient',
   'invoice.client.submitterlocation.required.error': 'submittingClientLocation',
   'invoice.client.submitterlocation.pattern.error': 'submittingClientLocation',
+  'invoice.client.otherparty.required.error': 'otherClientName',
   'invoice.client.otherlocation.pattern.error': 'otherClientLocation',
+  'invoice.client.maturity.required.error': 'maturity',
+  // One of three fields; cleared by a value in any of them.
+  'invoice.client.sourcedocument.required.error': 'sourceDocument',
   'invoice.client.clientprimarysortcode.maxlength.error': 'clientPrimarySortCode',
   'invoice.client.reviewercomment.maxlength.error': 'reviewerComment',
-  'invoice.client.submittercomment.maxlength.error': 'submitterComment',
 };
 
 export const CLIENT_LINE_ITEM_MESSAGE_KEY_TO_FIELD: Record<string, string> = {
+  'invoice.client.secondarysort.required.error': 'secondSort',
+  'invoice.client.species.required.error': 'species',
+  'invoice.client.grade.required.error': 'grade',
+  'invoice.client.pieces.required.error': 'pieces',
   'invoice.client.pieces.integer.error': 'pieces',
   'invoice.client.pieces.positive.error': 'pieces',
   'invoice.client.volume.numeric.error': 'volume',
@@ -82,8 +92,8 @@ export const CLIENT_LINE_ITEM_MESSAGE_KEY_TO_FIELD: Record<string, string> = {
 // any existing line), so they live in their own map keyed by the Add New
 // Line Item form's field state names.
 export const LINE_ITEM_MESSAGE_KEY_TO_FIELD: Record<string, string> = {
-  'invoice.lineitem.missing.error': 'secondarySort',
-  'invoice.secondry.sortcode.invalid.error': 'secondarySort',
+  'invoice.lineitem.missing.error': 'secondSort',
+  'invoice.secondry.sortcode.invalid.error': 'secondSort',
   'invoice.species.grade.combination.error': 'grade',
   'invoice.grade.invalid.required.error': 'grade',
   'invoice.grade.z.warning': 'grade',

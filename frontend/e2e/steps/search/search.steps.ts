@@ -1,5 +1,5 @@
 import {
-  approvedInvoiceDisabledActions,
+  approvedInvoiceActions,
   purchase2013Filter,
   searchColumnHeaders,
   viewTargetInvoice,
@@ -233,7 +233,7 @@ Then('the group summary and totals match the record', async ({ invoicePage }) =>
   await expect(invoicePage.groupRows).toHaveCount(viewTargetInvoice.groupCount);
 
   await expect(invoicePage.fieldValue('Total pieces')).toHaveText(viewTargetInvoice.rendered.pieces);
-  await expect(invoicePage.fieldValue('Total volume (m3)')).toHaveText(viewTargetInvoice.rendered.volume);
+  await expect(invoicePage.fieldValue('Total volume (m³)')).toHaveText(viewTargetInvoice.rendered.volume);
   await expect(invoicePage.fieldValue('Total amount')).toHaveText(viewTargetInvoice.rendered.amount);
 
   // The bold footer row is derived from the grouped rows while the meta values come from the
@@ -265,18 +265,13 @@ Then('the record reads back from the API with its line items', async ({ request 
   expect(Number(body.totalAmt), 'total amount').toBe(viewTargetInvoice.totals.amount);
 });
 
-Then('the actions an APPROVED invoice withholds are all disabled', async ({ invoicePage }) => {
+Then('only the actions an APPROVED invoice allows are offered', async ({ invoicePage }) => {
   // RE-GROUNDED. UC-SRCH-002-S01 expects the view-from-search screen to carry NO Save / Approve /
   // Reject / Submit / Delete / Cancel buttons at all. This app has ONE invoice screen for viewing
-  // and acting, so the buttons are present and gated by status instead. Asserting they are
-  // DISABLED is the faithful equivalent — and a stronger check than absence, because it would
-  // catch a regression that re-enabled an action on an approved record.
-  for (const label of approvedInvoiceDisabledActions) {
-    await expect(invoicePage.actionButton(label), `${label} on an APPROVED invoice`).toBeDisabled();
-  }
-  // Approve is not merely disabled on an APPROVED invoice — it is replaced by Unapprove, which
-  // shares its slot.
-  await expect(invoicePage.approveButton).toHaveCount(0);
+  // and acting, which shows only the actions the status and role allow. Pinning the WHOLE set, not
+  // the absence of a few, catches any action appearing on an approved record.
+  await expect(invoicePage.headerActionButtons).toHaveText([...approvedInvoiceActions.header]);
+  await expect(invoicePage.reviewDecisionButtons).toHaveText([...approvedInvoiceActions.decisions]);
 });
 
 Then('the page reports the validation problems with this legacy record', async ({ invoicePage }) => {

@@ -25,9 +25,9 @@
 # THREE RE-GROUNDINGS THAT CHANGE AN ASSERTION, all written up in defects.md:
 #   * SPEC-001  There is no read-only "view from search" screen. The legacy slice expects the page
 #               to carry NO Save / Approve / Reject / Submit / Delete / Cancel buttons; this app
-#               has ONE invoice screen for viewing and acting, so the buttons are present and
-#               gated by status. The scenario asserts they are DISABLED — stronger than absence,
-#               since it would catch an action being re-enabled on an approved record.
+#               has ONE invoice screen for viewing and acting, which shows only the actions the
+#               status and role allow. The scenario pins that whole set (Print this invoice and
+#               Unapprove), so it would catch any other action appearing on an approved record.
 #   * SPEC-002  Arriving from search sets `fromSearch`, which adds a "Back to Invoice search"
 #               link; that is the route back, and asserting it also proves the navigation carried
 #               its state rather than the test jumping to the URL.
@@ -69,5 +69,5 @@ Feature: Invoice search — find an invoice by several criteria and view its det
     And the invoice shows a Back route to the search results
     And the group summary and totals match the record
     And the record reads back from the API with its line items
-    And the actions an APPROVED invoice withholds are all disabled
+    And only the actions an APPROVED invoice allows are offered
     And the page reports the validation problems with this legacy record

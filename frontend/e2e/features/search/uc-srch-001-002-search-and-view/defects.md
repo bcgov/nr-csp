@@ -150,13 +150,13 @@ worth adding if the project has explicit WCAG obligations to evidence.
 ### #1 — There is no read-only "view from search" screen — OPEN
 **What's wrong:** UC-SRCH-002-S01 expects the invoice opened from search to carry **no** Save,
 Approve, Reject, Submit, Delete or Cancel buttons. This app has ONE invoice screen used for both
-viewing and acting; the buttons are always present and gated by status and permission instead.
-**Expected vs actual:** Expected the buttons absent; actual present but disabled (on an APPROVED
-invoice: Save, Submit, Reject, Cancel, Duplicate, Delete all disabled; Approve replaced by
-Unapprove, which is enabled — see UC-INBOX-005 BUG-001 for that one).
+viewing and acting; it shows only the actions the status and permissions allow.
+**Expected vs actual:** Expected no buttons; actual Print this invoice and Unapprove on an APPROVED
+invoice, for a role that may use them. Save, Submit, Approve, Reject, Cancel invoice, Duplicate and
+Delete are absent, as the slice says.
 **How caught:** re-grounding the button assertions against `pages/Invoice/index.tsx`.
-**What the test does:** asserts each is **disabled** — deliberately stronger than absence, because
-it would catch an action being re-enabled on an approved record.
+**What the test does:** asserts the whole set of actions offered, so any other action appearing on an
+approved record fails it.
 **Next:** BA/QA to confirm the unified screen is intended and restate the slice in terms of which
 actions are *available*, per status.
 

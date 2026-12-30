@@ -113,9 +113,9 @@ Then('the invoice shows its line items and source documents', async ({ invoicePa
 });
 
 Then('Approve and Reject are offered and Unapprove is not', async ({ invoicePage }) => {
-  // UC-INBOX-002-S01 words this as "Unapprove is disabled". Re-grounded: Approve and Unapprove
-  // share one slot in the button row (`canUnapprove ? <Unapprove/> : <Approve/>`), so on an UNA
-  // invoice the Unapprove button is ABSENT, not present-and-disabled.
+  // UC-INBOX-002-S01 words this as "Unapprove is disabled". Re-grounded: the Review card shows only
+  // the decisions the status allows, so on an UNA invoice the Unapprove button is ABSENT, not
+  // present-and-disabled.
   await expect(invoicePage.approveButton).toBeVisible();
   await expect(invoicePage.approveButton).toBeEnabled();
   await expect(invoicePage.rejectButton).toBeVisible();

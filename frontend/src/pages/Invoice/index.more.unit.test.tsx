@@ -226,7 +226,8 @@ const renderLoaded = async (overrides: Record<string, any> = {}) => {
   h.params.id = '1';
   h.invoiceQuery = { data: makeInvoice(overrides), isLoading: false };
   const utils = renderPage();
-  await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+  // The Review card shows in every status; the actions depend on it.
+  await screen.findByRole('heading', { level: 2, name: 'Review' }, { timeout: 5000 });
   return utils;
 };
 
@@ -316,7 +317,8 @@ describe('InvoicePage — FOB validation & server error auto-clear', () => {
     await renderLoaded({ invStatus: 'DFT' });
     fireEvent.change(screen.getByLabelText(/FOB/), { target: { value: 'A'.repeat(121) } });
     expect(screen.getByText('FOB must be at most 120 characters')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(h.mutations.update.mutate).not.toHaveBeenCalled();
   });
 
   it('drops a server field error once the user edits that field', async () => {
@@ -343,40 +345,38 @@ describe('InvoicePage — header field handlers', () => {
     ).toBeInTheDocument();
   });
 
-  it('clearing then re-entering the invoice date toggles Save availability', async () => {
+  it('Save needs an invoice date', async () => {
     await renderLoaded({ invStatus: 'DFT' });
     const date = screen.getByLabelText(/Invoice date/);
     fireEvent.input(date, { target: { value: '' } });
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByText('Invoice date is required')).toBeInTheDocument();
+    expect(h.mutations.update.mutate).not.toHaveBeenCalled();
     fireEvent.input(date, { target: { value: '2026-02-05' } });
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
-  });
-
-  // The backend rejects a save with no Boom number, Timber mark or Weigh slip
-  // (`InvoiceValidator.checkSourceDocumentRefs`). Save used to stay enabled regardless, so the
-  // rule only surfaced as a 400 in the page banner after a round trip.
-  it('Save is disabled until a source document is referenced, and the rule is stated on screen', async () => {
-    await renderLoaded({ invStatus: 'DFT', boomNumbers: [], timberMarks: [], weightSlips: [] });
-
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
-    const note = screen.getByText(/Provide at least one Boom number, Timber mark or Weigh slip/);
-    expect(note).toBeInTheDocument();
-    expect(note.className).toContain('invoice-page__field-note--unmet');
-
-    // Committing a boom number satisfies the rule and releases Save.
-    const boom = screen.getByLabelText(/Boom numbers/);
-    fireEvent.change(boom, { target: { value: 'BM999' } });
-    fireEvent.keyDown(boom, { key: 'Enter' });
-
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
-    expect(screen.getByText(/Provide at least one Boom number, Timber mark or Weigh slip/).className).not.toContain(
-      'invoice-page__field-note--unmet',
+    await waitFor(() => expect(screen.queryByText('Invoice date is required')).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(h.mutations.update.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ body: expect.objectContaining({ invoiceDate: '2026-02-05' }) }),
+      expect.anything(),
     );
   });
 
-  it('a Timber mark alone also satisfies the source-document rule', async () => {
-    await renderLoaded({ invStatus: 'DFT', boomNumbers: [], timberMarks: ['TM001'], weightSlips: [] });
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  // The backend rejects a save with no Boom number, Timber mark or Weigh slip
+  // (`InvoiceValidator.checkSourceDocumentRefs`), so Save checks for one first.
+  it('Save needs a source document, and a value in any of the three clears the error', async () => {
+    const error = 'Enter at least one boom number, timber mark or weigh slip';
+    await renderLoaded({ invStatus: 'DFT', boomNumbers: [], timberMarks: [], weightSlips: [] });
+    expect(screen.queryByText(error)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByText(error)).toBeInTheDocument();
+    expect(h.mutations.update.mutate).not.toHaveBeenCalled();
+
+    const timberMark = screen.getByLabelText(/Timber marks/);
+    fireEvent.change(timberMark, { target: { value: 'TM001' } });
+    fireEvent.keyDown(timberMark, { key: 'Enter' });
+    await waitFor(() => expect(screen.queryByText(error)).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(h.mutations.update.mutate).toHaveBeenCalled();
   });
 });
 
@@ -392,7 +392,9 @@ describe('InvoicePage — save & create flows', () => {
     });
     await renderLoaded({ invStatus: 'DFT' });
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expectResult('success', "Invoice 'INV-001' saved.");
+    const result = expectResult('success', "Invoice 'INV-001' saved.");
+    // Save was disabled while it ran, so the result takes the focus it lost.
+    await waitFor(() => expect(result).toHaveFocus());
     expect(screen.getByText('Post-save warning')).toBeInTheDocument();
   });
 
@@ -633,24 +635,24 @@ describe('InvoicePage — submit, status change, duplicate & delete results', ()
     expectResult('success', expectedTitle);
   });
 
-  it('Cancel asks first, and changes nothing if the invoice is kept', async () => {
+  it('Cancel invoice asks first, and changes nothing if the invoice is kept', async () => {
     h.mutations.changeStatus.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onSuccess?.(makeInvoice());
     });
     await renderLoaded({ invStatus: 'PRO' });
 
     // Without a reviewer comment there is nothing to confirm yet.
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel invoice' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByText('Reviewer comment is required for this action')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Reviewer comment'), { target: { value: 'Because.' } });
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel invoice' }));
     let dialog = await screen.findByRole('dialog', { name: 'Cancel invoice INV-001?' });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Keep invoice' }));
     expect(h.mutations.changeStatus.mutate).not.toHaveBeenCalled();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel invoice' }));
     dialog = await screen.findByRole('dialog', { name: 'Cancel invoice INV-001?' });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel invoice' }));
     expect(h.mutations.changeStatus.mutate).toHaveBeenCalledWith(
@@ -690,7 +692,9 @@ describe('InvoicePage — submit, status change, duplicate & delete results', ()
     // what is asserted. (Verified by reverting the fix: the text assertion alone still passed.)
     expect(document.getElementById('reviewer-comment')).toBeInvalid();
     expect(document.getElementById('reviewer-comment')).toBeEnabled();
-    expect(screen.getByText('For unapproving an invoice, reviewer comment is required.')).toBeInTheDocument();
+    expect(screen.getByText('For unapproving an invoice, reviewer comment is required')).toBeInTheDocument();
+    // The error is all on the field, so the field takes focus rather than the result.
+    await waitFor(() => expect(document.getElementById('reviewer-comment')).toHaveFocus());
   });
 
   it('status change failure shows the status error', async () => {
@@ -967,6 +971,8 @@ describe('InvoicePage — line item edit & delete', () => {
     invoiceActions.forEach((name) => expect(screen.getByRole('button', { name })).toBeEnabled());
     const editor = await openLineEdit();
     invoiceActions.forEach((name) => expect(screen.getByRole('button', { name })).toBeDisabled());
+    await userEvent.hover(screen.getByRole('button', { name: 'Save' }).closest('.disabled-button-tooltip')!);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Save or close the line item panel first.');
     await userEvent.click(editor.getByRole('button', { name: 'Cancel' }));
     invoiceActions.forEach((name) => expect(screen.getByRole('button', { name })).toBeEnabled());
   });
@@ -1328,12 +1334,33 @@ describe('InvoicePage — add line item', () => {
     expect(panelElement()).toBeNull();
   });
 
-  it('keeps Save line item off while a field is invalid', async () => {
+  it('Save line item shows every missing field and moves to the first', async () => {
+    await renderLoaded({ invStatus: 'DFT' });
+    const editor = await openAddPanel();
+    expect(editor.queryByText('Species is required')).not.toBeInTheDocument();
+    await userEvent.click(editor.getByRole('button', { name: 'Save line item' }));
+    ['Secondary sort code is required', 'Species is required', 'Grade is required'].forEach((error) =>
+      expect(editor.getByText(error)).toBeInTheDocument(),
+    );
+    expect(editor.getByText('Number of pieces is required')).toBeInTheDocument();
+    await waitFor(() => expect(editor.getByRole('combobox', { name: /secondary sort code/i })).toHaveFocus());
+    expect(h.mutations.addLine.mutate).not.toHaveBeenCalled();
+
+    // Changing a field clears its own error only.
+    fireEvent.change(editor.getByLabelText(/Pieces/), { target: { value: '5' } });
+    expect(editor.queryByText('Number of pieces is required')).not.toBeInTheDocument();
+    expect(editor.getByText('Species is required')).toBeInTheDocument();
+  });
+
+  it("doesn't send a line with an invalid field", async () => {
     await renderLoaded({ invStatus: 'DFT' });
     const editor = await openAddPanel();
     await fillValidNewLine(editor);
     fireEvent.change(editor.getByLabelText(/Pieces/), { target: { value: '1.5' } });
-    expect(editor.getByRole('button', { name: 'Save line item' })).toBeDisabled();
+    expect(editor.getByText('Number of pieces must be a whole number')).toBeInTheDocument();
+    await userEvent.click(editor.getByRole('button', { name: 'Save line item' }));
+    await waitFor(() => expect(editor.getByLabelText(/Pieces/)).toHaveFocus());
+    expect(h.mutations.addLine.mutate).not.toHaveBeenCalled();
   });
 
   it('maps add-line validation errors onto the panel fields', async () => {
@@ -1373,10 +1400,10 @@ describe('InvoicePage — add line item', () => {
     await userEvent.click(editor.getByRole('button', { name: 'Cancel' }));
     const dialog = await screen.findByRole('dialog', { name: 'Discard changes?' });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Discard changes' }));
-    // Re-open: the form is back to its pristine (invalid) state.
+    // Re-open: the form is blank again.
     editor = await openAddPanel();
     expect(editor.getByLabelText(/Pieces/)).toHaveValue('');
-    expect(editor.getByRole('button', { name: 'Save line item' })).toBeDisabled();
+    expect(editor.getByLabelText('Price ($)')).toHaveValue('');
   });
 
   it('uppercases characters typed into the client secondary sort code field', async () => {

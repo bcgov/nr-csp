@@ -141,6 +141,11 @@
   border-radius: 0.25rem;
 }
 
+// A combo box in error: its input's underline would cover the bottom of the red outline.
+.#{variables.$bcgov-prefix}--list-box--invalid .#{variables.$bcgov-prefix}--text-input {
+  border-block-end-color: transparent;
+}
+
 /* ------------------ Date Picker ---------------------------
 - Input field: border-radius 4px top corners
 - Calender picker and control buttons: border-radius 4px all corners

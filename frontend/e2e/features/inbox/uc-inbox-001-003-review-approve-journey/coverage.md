@@ -52,7 +52,7 @@ and its row data is correct. Neither is redundant; the S01 row below cites both.
 | Group summary fieldset + table visible | S01 `:29-30` | "Invoice group summary" accordion + `ResultsTable` | `journey` `@S01 @p0` (asserts rows exist, not just the table) | covered | — |
 | Boom Numbers / Timber Marks / Weigh Slips visible | S01 `:31-33` | `#boom-numbers` / `#timber-marks` / `#weigh-slips` | `journey` `@S01 @p0` (+ asserts the boom field carries a value) | covered, strengthened | Spec gap #1 |
 | Approve enabled, Reject enabled | S01 `:34-35` | `canChangeStatus` + `canApprovePerm` / `canRejectPerm` | `journey` `@S01 @p0` | covered | — |
-| Unapprove disabled | S01 `:36` | `canUnapprove ? <Unapprove/> : <Approve/>` | `journey` `@S01 @p0` (asserts **absent**, not disabled) | covered, re-grounded | **Spec gap #2** |
+| Unapprove disabled | S01 `:36` | shown only when `canUnapprove` (status APP) | `journey` `@S01 @p0` (asserts **absent**, not disabled) | covered, re-grounded | **Spec gap #2** |
 | **UC-INBOX-003-S01** — approve an UNAPPROVED invoice | S01 `:23-28` | `PATCH /api/invoices/{id}/status {status:"APP"}` | `journey` `@S01 @p0` | covered (UI **and** API read-back) | — |
 | Approver must not be the invoice entrant | S01 `:24` ("entered by a different user than me") | `validateForChangeStatus` → `invoice.entry.user.cannot.approve.it.error` | `journey` `@S01 @p0` *complies* (borrows a legacy-entered invoice); the negative arm is unauthored | partially covered | **Coverage gap #1** |
 | Approve button becomes disabled | S01 `:30` | button is replaced, not disabled | `journey` `@S01 @p0` | covered, re-grounded | Spec gap #2 |

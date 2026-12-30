@@ -165,23 +165,18 @@ export const viewTargetValidationMessages = {
 } as const;
 
 /**
- * Which action buttons an APPROVED invoice offers, and which it withholds.
+ * The only actions an APPROVED invoice offers a CSP_ADMIN.
  *
  * UC-SRCH-002-S01 expects the view-from-search screen to carry NO action buttons at all. This app
- * has one Invoice screen for viewing and acting, so the buttons are present but gated — see the
- * spec gap in defects.md. Pinned here as the re-grounded equivalent of that assertion.
- *
- * Derived from `pages/Invoice/index.tsx` and confirmed on screen:
- *   Save       disabled — the record has field errors, and APP is not in EDITABLE_STATUSES
- *   Submit     disabled — APP is not in SUBMITTABLE_STATUSES
- *   Reject     disabled — APP is not in STATUS_CHANGEABLE ({PRO, UNA})
- *   Cancel     disabled — as Reject
- *   Duplicate  disabled — APP is not in DUPLICABLE_STATUSES
- *   Delete     disabled — APP is not in DELETABLE_STATUSES
- *   Unapprove  ENABLED  — offered in APP, and the ONLY decision button with no permission check
- *                         (see UC-INBOX-005 defects.md, BUG-001)
+ * has one Invoice screen for viewing and acting, which shows only what the status and role allow —
+ * see the spec gap in defects.md. Pinned here as the re-grounded equivalent of that assertion.
+ * APP is in none of `pages/Invoice/index.tsx`'s editable, submittable, duplicable, deletable or
+ * status-changeable sets.
  */
-export const approvedInvoiceDisabledActions = ['Save', 'Submit', 'Reject', 'Cancel', 'Duplicate', 'Delete'] as const;
+export const approvedInvoiceActions = {
+  header: ['Print this invoice'],
+  decisions: ['Unapprove'],
+} as const;
 
 /** Column headers the search results grid renders, exactly as the DOM shows them. */
 export const searchColumnHeaders = [
