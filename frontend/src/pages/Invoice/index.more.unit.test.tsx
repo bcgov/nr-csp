@@ -690,7 +690,7 @@ describe('InvoicePage — submit, status change, duplicate & delete results', ()
     // what is asserted. (Verified by reverting the fix: the text assertion alone still passed.)
     expect(document.getElementById('reviewer-comment')).toBeInvalid();
     expect(document.getElementById('reviewer-comment')).toBeEnabled();
-    expect(screen.getByText('For unapproving an invoice, reviewer comment is required.')).toBeInTheDocument();
+    expect(screen.getByText('For unapproving an invoice, reviewer comment is required')).toBeInTheDocument();
   });
 
   it('status change failure shows the status error', async () => {

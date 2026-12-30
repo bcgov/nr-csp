@@ -92,6 +92,7 @@ import {
   useSpeciesLookupQuery,
 } from '@/services/lookup.service';
 import { getClientsByNumber } from '@/services/search.service';
+import { fieldErrorText } from '@/utils/fieldErrorText';
 import { formatCurrency, formatIsoDate, formatNumber, formatUsername } from '@/utils/format';
 import { downloadBlob } from '@/utils/report';
 import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
@@ -964,7 +965,7 @@ export function InvoicePage() {
     const page: ValidationMessageResponse[] = [];
     errors.forEach((err) => {
       const field = fieldMap[err.messageKey];
-      if (field) inline[field] = err.message || err.messageKey;
+      if (field) inline[field] = fieldErrorText(err.message || err.messageKey);
       else page.push(err);
     });
     setFieldErrors(inline);
