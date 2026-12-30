@@ -1,6 +1,7 @@
 package ca.bc.gov.nrs.csp.backend.repository;
 
 import ca.bc.gov.nrs.csp.backend.service.model.FlatPriceConversion;
+import ca.bc.gov.nrs.csp.backend.service.model.LastSave;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -85,6 +86,11 @@ public class FlatPriceConversionRepository {
             FROM THE.log_sale_flat_price_conversion f
             JOIN THE.csp_species_grade_xref x ON x.csp_species_grade_xref_id = f.csp_species_grade_xref_id
             WHERE f.log_sale_flat_price_cnvrsn_id = :id
+            """;
+
+    private static final String SQL_FIND_LAST_SAVE = """
+            SELECT update_userid, update_timestamp FROM THE.log_sale_flat_price_conversion
+            WHERE log_sale_flat_price_cnvrsn_id = :id
             """;
 
     private static final String SQL_INSERT = """
@@ -245,6 +251,11 @@ public class FlatPriceConversionRepository {
                 .addValue("id", id);
         List<FlatPriceConversion> results = jdbc.query(SQL_FIND_BY_ID, params, this::mapRow);
         return results.isEmpty() ? Optional.empty() : Optional.of(results.get(0));
+    }
+
+    public LastSave findLastSave(Long id) {
+        List<LastSave> results = jdbc.query(SQL_FIND_LAST_SAVE, new MapSqlParameterSource("id", id), RepositoryUtils::mapLastSave);
+        return results.isEmpty() ? LastSave.UNKNOWN : results.get(0);
     }
 
     public void insert(FlatPriceConversion record, Long speciesGradeXrefId, String userId) {

@@ -2,6 +2,7 @@ package ca.bc.gov.nrs.csp.backend.repository;
 
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.InvoiceDetails;
 import ca.bc.gov.nrs.csp.backend.exception.ConflictException;
+import ca.bc.gov.nrs.csp.backend.service.model.LastSave;
 import ca.bc.gov.nrs.csp.backend.util.constants.ConstantsCode;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -218,6 +219,24 @@ public class InvoiceRepository {
         String sql = "SELECT " + INVOICE_VERSION_SQL + " FROM THE.coastal_log_sale cls WHERE cls.coastal_log_sale_id = :id";
         List<String> results = jdbc.queryForList(sql, new MapSqlParameterSource("id", id), String.class);
         return results.isEmpty() ? null : results.get(0);
+    }
+
+    // The newest save of the header or any line: a legacy line add writes the line only.
+    public LastSave findLastSave(Long id) {
+        String sql = """
+                SELECT update_userid, update_timestamp FROM (
+                    SELECT cls.update_userid, cls.update_timestamp FROM THE.coastal_log_sale cls
+                    WHERE cls.coastal_log_sale_id = :id
+                    UNION ALL
+                    SELECT d.update_userid, d.update_timestamp FROM THE.coastal_log_sale_detail d
+                    WHERE d.coastal_log_sale_id = :id
+                )
+                WHERE update_timestamp IS NOT NULL
+                ORDER BY update_timestamp DESC
+                FETCH FIRST 1 ROW ONLY
+                """;
+        List<LastSave> results = jdbc.query(sql, new MapSqlParameterSource("id", id), RepositoryUtils::mapLastSave);
+        return results.isEmpty() ? LastSave.UNKNOWN : results.get(0);
     }
 
     // Legacy shows this as "Date Entered/Received".

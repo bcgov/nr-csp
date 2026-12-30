@@ -283,9 +283,11 @@ button reads **Printing…**.
 <!-- roles: admin, approver, data-entry -->
 ### If someone else changed the invoice
 
-If another user changed the invoice after you opened it, CSP refuses your
-change and shows **This invoice was changed by another user after you opened
-it.** Reload the page to see their changes, then make yours again.
+If another user changed the invoice after you opened it, CSP doesn't save your
+change. A dialog, **This invoice was updated**, says who saved the invoice and
+when, if CSP knows. Select **Refresh** to load the latest version, then make
+your change again. Closing the dialog also refreshes the page. Anything you
+hadn't saved is lost.
 <!-- /roles -->
 
 ## Buttons

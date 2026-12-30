@@ -24,7 +24,7 @@ function Editor({
   const [hasChanges, setHasChanges] = useState(false);
   const [isSaving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
-  const { discardPrompt } = useDiscardChangesPrompt({
+  const { discardPrompt, reloadDiscardingChanges } = useDiscardChangesPrompt({
     hasChanges,
     isSaving,
     saveFailed,
@@ -69,6 +69,9 @@ function Editor({
       >
         Save fails
       </button>
+      <button type="button" onClick={reloadDiscardingChanges}>
+        Refresh
+      </button>
       {discardPrompt}
     </>
   );
@@ -100,6 +103,7 @@ const asksBeforeUnload = () => {
 describe('useDiscardChangesPrompt', () => {
   afterEach(() => {
     vi.mocked(hasSignOutStarted).mockReturnValue(false);
+    vi.unstubAllGlobals();
   });
 
   it('holds a page change made during a save without asking, then goes once it saves', async () => {
@@ -173,6 +177,19 @@ describe('useDiscardChangesPrompt', () => {
 
     cleanup();
     expect(isSafeToReload('/editor')).toBe(true);
+  });
+
+  it("reloads a record someone else changed without the browser asking about this user's changes", () => {
+    const reload = vi.fn();
+    renderEditor();
+    click('Change');
+    expect(asksBeforeUnload()).toBe(true);
+
+    vi.stubGlobal('location', { reload });
+    click('Refresh');
+
+    expect(reload).toHaveBeenCalledOnce();
+    expect(asksBeforeUnload()).toBe(false);
   });
 
   // If the next page's chunk is gone, the tab reloads (stale-chunk recovery) with this page still mounted.

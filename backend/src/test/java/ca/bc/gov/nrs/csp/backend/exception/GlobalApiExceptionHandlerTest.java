@@ -1,9 +1,11 @@
 package ca.bc.gov.nrs.csp.backend.exception;
 
 import ca.bc.gov.nrs.csp.backend.controller.HealthController;
+import ca.bc.gov.nrs.csp.backend.controller.dto.error.StaleRecordError;
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.ValidationErrorResponse;
 import ca.bc.gov.nrs.csp.backend.service.HealthService;
 import ca.bc.gov.nrs.csp.backend.service.mapper.HealthMapper;
+import ca.bc.gov.nrs.csp.backend.service.model.LastSave;
 import ca.bc.gov.nrs.csp.backend.util.validation.MessageType;
 import ca.bc.gov.nrs.csp.backend.util.validation.ValidationMessage;
 import ca.bc.gov.nrs.csp.backend.util.validation.ValidationResult;
@@ -34,6 +36,8 @@ import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpMethod;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.Month;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -126,6 +130,16 @@ class GlobalApiExceptionHandlerTest {
         assertNotNull(response.getBody());
         assertEquals("CONFLICT", response.getBody().code());
         assertEquals("Duplicate entry", response.getBody().message());
+    }
+
+    @Test
+    void staleRecord_returns409WithWhoSavedItAndWhen() {
+        LastSave lastSave = new LastSave(LocalDateTime.of(2026, Month.DECEMBER, 30, 14, 35), "IDIR\\JSMITH");
+
+        var response = handler.handleStaleRecord(new StaleRecordException("Changed", lastSave), servletRequest);
+
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertEquals(new StaleRecordError("STALE_RECORD", "Changed", lastSave.savedAt(), "IDIR\\JSMITH"), response.getBody());
     }
 
     @Test

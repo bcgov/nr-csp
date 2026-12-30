@@ -85,6 +85,15 @@ export const formatShortDate = (dateStr: string | null | undefined): string => {
 };
 
 /**
+ * The time of a date-time that carries no offset, such as an audit time in BC time. It is read and
+ * written in the browser's zone, so it shows as stored.
+ *
+ * @example formatTimeOfDay('2026-12-30T14:35:00') // "2:35 p.m."
+ */
+export const formatTimeOfDay = (dateTime: string): string =>
+  new Date(dateTime).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit', hour12: true });
+
+/**
  * Format a Date as a `yyyy-MM-dd` string using LOCAL calendar components.
  * Preserves the user's picked calendar day instead of applying UTC shifts.
  *

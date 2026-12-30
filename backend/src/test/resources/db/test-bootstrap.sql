@@ -92,10 +92,11 @@ CREATE TABLE the.log_sale_sort_code (
     log_sale_sort_code VARCHAR2(3) PRIMARY KEY,
     description        VARCHAR2(200),
     effective_date     DATE,
-    expiry_date        DATE
+    expiry_date        DATE,
+    update_timestamp   DATE
 )
 /
-INSERT INTO the.log_sale_sort_code VALUES ('01', 'Sort 01', DATE '2000-01-01', DATE '9999-12-31')
+INSERT INTO the.log_sale_sort_code VALUES ('01', 'Sort 01', DATE '2000-01-01', DATE '9999-12-31', DATE '2000-01-01')
 /
 
 CREATE TABLE the.log_sale_species_code (
@@ -599,7 +600,7 @@ GRANT SELECT ON the.log_sale_entry_status_code TO ${APP_USER}
 /
 GRANT SELECT ON the.csp_submission_status_code TO ${APP_USER}
 /
-GRANT SELECT ON the.log_sale_sort_code TO ${APP_USER}
+GRANT SELECT, INSERT, UPDATE, DELETE ON the.log_sale_sort_code TO ${APP_USER}
 /
 GRANT SELECT ON the.log_sale_species_code TO ${APP_USER}
 /

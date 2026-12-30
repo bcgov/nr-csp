@@ -108,6 +108,7 @@ describe('SortCodePage', () => {
 
   afterEach(() => {
     window.sessionStorage.clear();
+    vi.unstubAllGlobals();
   });
 
   it('renders the page title', () => {
@@ -454,6 +455,27 @@ describe('SortCodePage', () => {
     expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
     expect(description).not.toHaveAttribute('readonly');
     expect(description).toHaveValue('Cedar lumber');
+  });
+
+  // As in LEXIS, another user's change gets its own dialog, and its only way on is to load the latest version.
+  it('says when someone else changed the sort code first, and refreshes', async () => {
+    vi.mocked(service.useUpdateSortCodeMutation).mockImplementation(useSlowUpdateMutation as any);
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit sort code A' }));
+    fireEvent.change(document.querySelector('#edit-description-input')!, { target: { value: 'Cedar lumber' } });
+    fireEvent.click(panel().getByRole('button', { name: 'Save sort code' }));
+    await panel().findByRole('button', { name: /saving/i });
+    const data = { code: 'STALE_RECORD', message: 'Not shown', savedAt: '2026-12-30T14:35:00', updatedBy: null };
+    await act(async () => pendingSave!.fail(Object.assign(new Error('Not shown'), { response: { data } })));
+
+    const dialog = await screen.findByRole('dialog', { name: 'This sort code was updated' });
+    expect(within(dialog).getByText(/^Changes were saved on Dec 30, 2026 at 2:35\sp\.m\., after/)).toBeInTheDocument();
+    expect(screen.queryByText('Not shown')).not.toBeInTheDocument();
+
+    const reload = vi.fn();
+    vi.stubGlobal('location', { reload });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Refresh' }));
+    expect(reload).toHaveBeenCalledOnce();
   });
 
   it('asks before discarding changes in the panel', () => {

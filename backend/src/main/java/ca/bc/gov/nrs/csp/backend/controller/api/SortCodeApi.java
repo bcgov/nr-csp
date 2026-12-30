@@ -1,6 +1,7 @@
 package ca.bc.gov.nrs.csp.backend.controller.api;
 
 import ca.bc.gov.nrs.csp.backend.controller.dto.error.ApiError;
+import ca.bc.gov.nrs.csp.backend.controller.dto.error.StaleRecordError;
 import ca.bc.gov.nrs.csp.backend.controller.dto.report.ReportFormat;
 import ca.bc.gov.nrs.csp.backend.controller.dto.sortcode.CreateSortCodeRequest;
 import ca.bc.gov.nrs.csp.backend.controller.dto.sortcode.SortCodeResponse;
@@ -64,7 +65,9 @@ public interface SortCodeApi {
             @ApiResponse(responseCode = "400", description = "Validation error",
                     content = @Content(schema = @Schema(implementation = ApiError.class))),
             @ApiResponse(responseCode = "404", description = "Sort code not found",
-                    content = @Content(schema = @Schema(implementation = ApiError.class)))
+                    content = @Content(schema = @Schema(implementation = ApiError.class))),
+            @ApiResponse(responseCode = "409", description = "Sort code was changed by another user since expectedUpdateTimestamp was read",
+                    content = @Content(schema = @Schema(implementation = StaleRecordError.class)))
     })
     @PutMapping("/{code}")
     ResponseEntity<SortCodeResponse> update(

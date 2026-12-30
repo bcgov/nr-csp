@@ -5,8 +5,10 @@ import ca.bc.gov.nrs.csp.backend.exception.ConflictException;
 import ca.bc.gov.nrs.csp.backend.exception.GlobalApiExceptionHandler;
 import ca.bc.gov.nrs.csp.backend.exception.ResourceNotFoundException;
 import ca.bc.gov.nrs.csp.backend.controller.dto.report.ReportFormat;
+import ca.bc.gov.nrs.csp.backend.exception.StaleRecordException;
 import ca.bc.gov.nrs.csp.backend.service.InvoiceService;
 import ca.bc.gov.nrs.csp.backend.service.R06Service;
+import ca.bc.gov.nrs.csp.backend.service.model.LastSave;
 import ca.bc.gov.nrs.csp.backend.service.model.ReportResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +22,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.Month;
 import java.util.List;
 
@@ -222,15 +225,19 @@ class InvoiceControllerTest {
     }
 
     @Test
-    void update_staleVersion_returns409WithReloadMessage() throws Exception {
+    void update_staleVersion_returns409WithWhoSavedItAndWhen() throws Exception {
         given(invoiceService.update(eq(1L), eq("v2"), any()))
-                .willThrow(new ConflictException(InvoiceService.STALE_INVOICE_MESSAGE));
+                .willThrow(new StaleRecordException(InvoiceService.STALE_INVOICE_MESSAGE,
+                        new LastSave(LocalDateTime.of(2026, Month.DECEMBER, 30, 14, 35), "IDIR\\JSMITH")));
 
         mockMvc.perform(put("/api/invoices/1?expectedVersion=v2")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(VALID_CREATE_BODY))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(InvoiceService.STALE_INVOICE_MESSAGE));
+                .andExpect(jsonPath("$.code").value("STALE_RECORD"))
+                .andExpect(jsonPath("$.message").value(InvoiceService.STALE_INVOICE_MESSAGE))
+                .andExpect(jsonPath("$.savedAt").value("2026-12-30T14:35:00"))
+                .andExpect(jsonPath("$.updatedBy").value("IDIR\\JSMITH"));
     }
 
     @Test

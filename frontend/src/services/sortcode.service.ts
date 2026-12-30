@@ -9,6 +9,8 @@ export interface SortCodeResponse {
   description: string;
   effectiveDate: string;
   expiryDate: string;
+  // When the row was last saved. Send it back as expectedUpdateTimestamp on the next change; an
+  // out-of-date one gets a 409.
   updateTimestamp: string;
 }
 
@@ -23,6 +25,7 @@ export interface UpdateSortCodeRequest {
   description: string;
   effectiveDate: string;
   expiryDate: string;
+  expectedUpdateTimestamp: string;
 }
 
 // Mirror of Spring Data's serialized Page<T>.

@@ -8,6 +8,7 @@ import ca.bc.gov.nrs.csp.backend.controller.dto.flatpriceconversion.UpdateFlatPr
 import ca.bc.gov.nrs.csp.backend.exception.BadRequestException;
 import ca.bc.gov.nrs.csp.backend.exception.ConflictException;
 import ca.bc.gov.nrs.csp.backend.exception.ResourceNotFoundException;
+import ca.bc.gov.nrs.csp.backend.exception.StaleRecordException;
 import ca.bc.gov.nrs.csp.backend.exception.UnprocessableEntityException;
 import ca.bc.gov.nrs.csp.backend.repository.FlatPriceConversionRepository;
 import ca.bc.gov.nrs.csp.backend.security.SecurityContextUtils;
@@ -157,7 +158,8 @@ public class FlatPriceConversionService {
                 .orElseThrow(() -> new ResourceNotFoundException("Record not found: " + id));
 
         if (!request.revisionCount().equals(existing.revisionCount())) {
-            throw new ConflictException("Record has been modified by another user. Please reload and try again.");
+            throw new StaleRecordException("Record has been modified by another user. Please reload and try again.",
+                    repository.findLastSave(id));
         }
 
         FlatPriceConversionDetails details = request.details();

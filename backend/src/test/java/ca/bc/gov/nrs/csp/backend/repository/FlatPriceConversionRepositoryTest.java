@@ -1,6 +1,7 @@
 package ca.bc.gov.nrs.csp.backend.repository;
 
 import ca.bc.gov.nrs.csp.backend.service.model.FlatPriceConversion;
+import ca.bc.gov.nrs.csp.backend.service.model.LastSave;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -14,7 +15,9 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.Month;
 import java.util.Collections;
 import java.util.List;
@@ -331,6 +334,18 @@ class FlatPriceConversionRepositoryTest {
 
         MapSqlParameterSource params = captureQueryParams();
         assertThat(params.getValue("id")).isEqualTo(77L);
+    }
+
+    @Test
+    void findLastSave_returnsWhoSavedTheRowAndWhen() throws SQLException {
+        ResultSet rs = mock(ResultSet.class);
+        given(rs.getString("update_userid")).willReturn("IDIR\\JSMITH");
+        given(rs.getTimestamp("update_timestamp")).willReturn(Timestamp.valueOf("2026-12-30 14:35:00"));
+        stubQueryMapsRow(rs);
+
+        assertThat(repo.findLastSave(77L))
+                .isEqualTo(new LastSave(LocalDateTime.of(2026, Month.DECEMBER, 30, 14, 35), "IDIR\\JSMITH"));
+        assertThat(captureQueryParams().getValue("id")).isEqualTo(77L);
     }
 
     @Test

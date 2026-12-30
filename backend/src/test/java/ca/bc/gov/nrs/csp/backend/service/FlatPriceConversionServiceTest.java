@@ -8,9 +8,11 @@ import ca.bc.gov.nrs.csp.backend.controller.dto.flatpriceconversion.UpdateFlatPr
 import ca.bc.gov.nrs.csp.backend.exception.BadRequestException;
 import ca.bc.gov.nrs.csp.backend.exception.ConflictException;
 import ca.bc.gov.nrs.csp.backend.exception.ResourceNotFoundException;
+import ca.bc.gov.nrs.csp.backend.exception.StaleRecordException;
 import ca.bc.gov.nrs.csp.backend.exception.UnprocessableEntityException;
 import ca.bc.gov.nrs.csp.backend.repository.FlatPriceConversionRepository;
 import ca.bc.gov.nrs.csp.backend.service.model.FlatPriceConversion;
+import ca.bc.gov.nrs.csp.backend.service.model.LastSave;
 import ca.bc.gov.nrs.csp.backend.util.validation.CommonValidation;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,6 +25,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.Month;
 import java.util.List;
 import java.util.Optional;
@@ -285,11 +288,14 @@ class FlatPriceConversionServiceTest {
     void update_throwsConflict_whenRevisionCountMismatch() {
         FlatPriceConversion existing = sampleDomain(); // revisionCount = 1
         UpdateFlatPriceConversionRequest request = new UpdateFlatPriceConversionRequest(99, sampleDetails()); // wrong count
+        LastSave lastSave = new LastSave(LocalDateTime.of(2026, Month.DECEMBER, 30, 14, 35), "IDIR\\JSMITH");
         given(repository.findById(1L)).willReturn(Optional.of(existing));
+        given(repository.findLastSave(1L)).willReturn(lastSave);
 
         assertThatThrownBy(() -> service.update(1L, request))
-                .isInstanceOf(ConflictException.class)
+                .isInstanceOfSatisfying(StaleRecordException.class, ex -> assertThat(ex.lastSave()).isEqualTo(lastSave))
                 .hasMessageContaining("modified by another user");
+        verify(repository, never()).update(any(), any(), any(), any());
     }
 
     @Test

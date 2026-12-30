@@ -10,7 +10,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import java.sql.Date;
-import java.time.LocalDate;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -54,7 +55,8 @@ public class SortCodeRepository {
             "     EFFECTIVE_DATE = :effectiveDate," +
             "     EXPIRY_DATE = :expiryDate," +
             "     UPDATE_TIMESTAMP = :updateTimestamp" +
-            " WHERE LOG_SALE_SORT_CODE = :code";
+            " WHERE LOG_SALE_SORT_CODE = :code" +
+            "   AND UPDATE_TIMESTAMP = :expectedUpdateTimestamp";
 
     private static final String DELETE =
             "DELETE FROM " + TABLE + " WHERE LOG_SALE_SORT_CODE = :code";
@@ -72,7 +74,7 @@ public class SortCodeRepository {
                         rs.getString("DESCRIPTION"),
                         RepositoryUtils.getLocalDateNullable(rs, "EFFECTIVE_DATE"),
                         RepositoryUtils.getLocalDateNullable(rs, "EXPIRY_DATE"),
-                        RepositoryUtils.getLocalDateNullable(rs, "UPDATE_TIMESTAMP")
+                        RepositoryUtils.getLocalDateTimeNullable(rs, "UPDATE_TIMESTAMP")
                 ))
                 .list();
     }
@@ -92,7 +94,7 @@ public class SortCodeRepository {
                         rs.getString("DESCRIPTION"),
                         RepositoryUtils.getLocalDateNullable(rs, "EFFECTIVE_DATE"),
                         RepositoryUtils.getLocalDateNullable(rs, "EXPIRY_DATE"),
-                        RepositoryUtils.getLocalDateNullable(rs, "UPDATE_TIMESTAMP")
+                        RepositoryUtils.getLocalDateTimeNullable(rs, "UPDATE_TIMESTAMP")
                 ))
                 .list();
 
@@ -124,7 +126,7 @@ public class SortCodeRepository {
                         rs.getString("DESCRIPTION"),
                         RepositoryUtils.getLocalDateNullable(rs, "EFFECTIVE_DATE"),
                         RepositoryUtils.getLocalDateNullable(rs, "EXPIRY_DATE"),
-                        RepositoryUtils.getLocalDateNullable(rs, "UPDATE_TIMESTAMP")
+                        RepositoryUtils.getLocalDateTimeNullable(rs, "UPDATE_TIMESTAMP")
                 ))
                 .optional();
     }
@@ -143,18 +145,20 @@ public class SortCodeRepository {
                 .param("description", sc.description())
                 .param("effectiveDate", Date.valueOf(sc.effectiveDate()))
                 .param("expiryDate", Date.valueOf(sc.expiryDate()))
-                .param("updateTimestamp", Date.valueOf(sc.updateTimestamp()))
+                .param("updateTimestamp", Timestamp.valueOf(sc.updateTimestamp()))
                 .update();
     }
 
-    public void update(String code, SortCode sc) {
-        jdbc.sql(UPDATE)
+    /** Updates the row only if it was last saved at expectedUpdateTimestamp; false when it wasn't. */
+    public boolean update(String code, SortCode sc, LocalDateTime expectedUpdateTimestamp) {
+        return jdbc.sql(UPDATE)
                 .param("description", sc.description())
                 .param("effectiveDate", Date.valueOf(sc.effectiveDate()))
                 .param("expiryDate", Date.valueOf(sc.expiryDate()))
-                .param("updateTimestamp", Date.valueOf(sc.updateTimestamp()))
+                .param("updateTimestamp", Timestamp.valueOf(sc.updateTimestamp()))
                 .param("code", code)
-                .update();
+                .param("expectedUpdateTimestamp", Timestamp.valueOf(expectedUpdateTimestamp))
+                .update() > 0;
     }
 
     public void delete(String code) {

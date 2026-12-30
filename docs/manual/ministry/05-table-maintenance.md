@@ -101,6 +101,14 @@ search: the whole table shows, in code order.
 > go to another page. While CSP is saving, the panel's fields can't be
 > changed. If you go to another page then, CSP waits: it goes once the save
 > succeeds, or keeps the panel open with the error if the save fails.
+
+### If someone else changed the row
+
+If another user changed the row after you loaded the table, CSP doesn't save
+your change. A dialog, such as **This sort code was updated**, says when the
+row was saved. For a flat price conversion it also says who saved it. Select
+**Refresh** to load the latest version, then make your change again. Closing
+the dialog also refreshes the page.
 <!-- /roles -->
 
 ### Export a table

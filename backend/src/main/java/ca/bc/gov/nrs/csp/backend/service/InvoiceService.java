@@ -15,6 +15,7 @@ import ca.bc.gov.nrs.csp.backend.exception.BadRequestException;
 import ca.bc.gov.nrs.csp.backend.exception.ConflictException;
 import ca.bc.gov.nrs.csp.backend.exception.ReportGenerationException;
 import ca.bc.gov.nrs.csp.backend.exception.ResourceNotFoundException;
+import ca.bc.gov.nrs.csp.backend.exception.StaleRecordException;
 import ca.bc.gov.nrs.csp.backend.exception.ValidationException;
 import ca.bc.gov.nrs.csp.backend.service.model.ReportResult;
 import com.lowagie.text.Document;
@@ -937,7 +938,7 @@ public class InvoiceService {
         if (!Objects.equals(currentVersion, expectedVersion)) {
             log.info("Refused stale change to invoice id={} expectedVersion={} currentVersion={}",
                     invoiceId, expectedVersion, currentVersion);
-            throw new ConflictException(STALE_INVOICE_MESSAGE);
+            throw new StaleRecordException(STALE_INVOICE_MESSAGE, invoiceRepo.findLastSave(invoiceId));
         }
     }
 

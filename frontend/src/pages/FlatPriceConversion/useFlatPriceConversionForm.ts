@@ -8,6 +8,7 @@ import {
 } from '@/services/flatPriceConversion.service';
 import { focusFirstInvalidField } from '@/utils/focusFirstInvalidField';
 import { isIsoDate } from '@/utils/format';
+import { staleRecordFrom } from '@/utils/staleRecord';
 
 import type React from 'react';
 
@@ -151,7 +152,10 @@ export function useFlatPriceConversionForm(
     }
   };
 
-  const apiErrorMessage = mutation.isError && mutation.error ? extractApiErrorMessage(mutation.error) : null;
+  // Another user's save shows in its own dialog, not in the panel.
+  const staleRecord = staleRecordFrom(mutation.error);
+  const apiErrorMessage =
+    mutation.isError && mutation.error && !staleRecord ? extractApiErrorMessage(mutation.error) : null;
 
   const isDirty = (Object.keys(values) as (keyof FormValues)[]).some((field) => values[field] !== openingValues[field]);
 
@@ -165,6 +169,7 @@ export function useFlatPriceConversionForm(
     // Any failed save, even one whose error has no message.
     saveFailed: mutation.isError,
     apiErrorMessage,
+    staleRecord,
     isDirty,
   };
 }
