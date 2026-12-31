@@ -908,18 +908,18 @@ export function InvoicePage() {
     return errors.length > 0 && page.length === 0;
   };
 
-  // The cards are inert during a write, so the first field in error takes focus once they are not.
-  const focusFieldErrorRef = useRef(false);
+  // Where the first field in error takes focus, once a write ends and the cards are no longer inert.
+  const errorFocusAreaRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!focusFieldErrorRef.current || headerWritePending) return;
-    focusFieldErrorRef.current = false;
-    focusFirstInvalidField('.invoice-page__cards');
+    if (!errorFocusAreaRef.current || headerWritePending) return;
+    focusFirstInvalidField(errorFocusAreaRef.current);
+    errorFocusAreaRef.current = null;
   });
 
   /** Save and Submit check the form when pressed, as in LEXIS. Returns whether it can be sent. */
   const checkHeader = (): boolean => {
     if (!headerCheck.hasErrors()) return true;
-    focusFieldErrorRef.current = applyHeaderErrors(headerCheck.messages);
+    if (applyHeaderErrors(headerCheck.messages)) errorFocusAreaRef.current = '.invoice-page__cards';
     return false;
   };
 
@@ -1027,7 +1027,9 @@ export function InvoicePage() {
     // Validation errors show on their fields or in the banners below; the result carries the server's
     // message only when there are none.
     const onFields = errors.length > 0 && applyHeaderErrors(errors);
-    focusFieldErrorRef.current = onFields;
+    // A refused comment takes focus itself, not an unsaved header edit that is also in error.
+    const isCommentRefused = errors.every((e) => HEADER_MESSAGE_KEY_TO_FIELD[e.messageKey] === 'reviewerComment');
+    if (onFields) errorFocusAreaRef.current = isCommentRefused ? '.invoice-page__review' : '.invoice-page__cards';
     setActionResult({
       kind: 'error',
       title: fallback,

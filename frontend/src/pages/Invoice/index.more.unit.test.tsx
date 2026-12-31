@@ -697,6 +697,27 @@ describe('InvoicePage — submit, status change, duplicate & delete results', ()
     await waitFor(() => expect(document.getElementById('reviewer-comment')).toHaveFocus());
   });
 
+  it('a refused comment takes focus even when an unsaved header edit is also in error', async () => {
+    h.extractValidationErrors.mockReturnValue([
+      {
+        messageKey: 'invoice.reviewer.notes.update.warning',
+        message: 'Change the reviewer comment.',
+        type: 'ERROR',
+        args: null,
+      },
+    ]);
+    h.mutations.changeStatus.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
+      opts.onError?.(new Error('422'));
+    });
+    await renderLoaded({ invStatus: 'PRO' });
+    fireEvent.change(document.getElementById('inv-number')!, { target: { value: 'BAD\\NUMBER' } });
+    fireEvent.change(screen.getByLabelText('Reviewer comment'), { target: { value: 'x' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Reject' }));
+
+    expect(document.getElementById('inv-number')).toBeInvalid();
+    await waitFor(() => expect(document.getElementById('reviewer-comment')).toHaveFocus());
+  });
+
   it('status change failure shows the status error', async () => {
     h.mutations.changeStatus.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onError?.(new Error('boom'));
@@ -800,7 +821,7 @@ describe('InvoicePage — submit, status change, duplicate & delete results', ()
     const { rerender } = render(tree());
     await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
     fireEvent.change(screen.getByLabelText('Reviewer comment'), { target: { value: 'Because.' } });
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel invoice' }));
     const dialog = await screen.findByRole('dialog', { name: 'Cancel this invoice?' });
 
     // Another user's change arrives while the dialog is open: the cancel must meet a version conflict.
