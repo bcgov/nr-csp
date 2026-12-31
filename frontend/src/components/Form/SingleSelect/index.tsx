@@ -10,7 +10,6 @@ const BLANK_SENTINEL: unique symbol = Symbol('single-select-blank');
 
 interface SingleSelectProps<ItemType> extends Omit<DropdownProps<ItemType>, 'label'> {
   label?: DropdownProps<ItemType>['label'];
-  blankOptionLabel?: string;
 }
 
 /**
@@ -18,12 +17,15 @@ interface SingleSelectProps<ItemType> extends Omit<DropdownProps<ItemType>, 'lab
  * menu items from truncating. The dropdown list expands to the longest
  * item's width and is never narrower than the trigger input.
  *
- * A blank option (default "Select...") is automatically prepended to the items list and
+ * A blank "Select..." option is automatically prepended to the items list and
  * is shown in the trigger whenever the parent's `selectedItem` is null or
  * undefined. Selecting it fires onChange with { selectedItem: null }, allowing
  * callers to reset their state with the standard `selectedItem ?? null` pattern.
  *
  * All other Carbon Dropdown props are forwarded unchanged.
+ *
+ * Used for a line item's species and grade: short code lists that narrow each other,
+ * plain in LEXIS too. Every other single-choice field is a SearchableSelect.
  *
  * @template ItemType The type of items in the list.
  * @param {DropdownProps<ItemType>} props - Carbon Dropdown props.
@@ -32,7 +34,6 @@ interface SingleSelectProps<ItemType> extends Omit<DropdownProps<ItemType>, 'lab
 const SingleSelect = <ItemType,>({
   className,
   label = 'Select...',
-  blankOptionLabel = 'Select...',
   items,
   itemToString,
   selectedItem,
@@ -44,7 +45,7 @@ const SingleSelect = <ItemType,>({
 
   const resolvedItemToString = (item: ItemType | null | undefined): string => {
     if (item === null || item === undefined || (item as unknown) === BLANK_SENTINEL) {
-      return blankOptionLabel;
+      return 'Select...';
     }
     return itemToString ? itemToString(item) : String(item);
   };

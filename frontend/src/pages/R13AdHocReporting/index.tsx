@@ -6,8 +6,8 @@ import ClientAutocomplete, { type ClientLocationResponse } from '@/components/Fo
 import ClientNumberAutocomplete from '@/components/Form/ClientNumberAutocomplete';
 import DateInput from '@/components/Form/DateInput';
 import RequiredLabel from '@/components/Form/RequiredLabel';
+import SearchableSelect from '@/components/Form/SearchableSelect';
 import SelectAllMultiSelect from '@/components/Form/SelectAllMultiSelect';
-import SingleSelect from '@/components/Form/SingleSelect';
 import ReportPageLayout from '@/components/Layout/ReportPageLayout';
 import { useEndDateAutoFill } from '@/hooks/useEndDateAutoFill';
 import { type ReportFormat, useReportGeneration } from '@/hooks/useReportGeneration';
@@ -406,15 +406,13 @@ export function R13AdHocReportingPage() {
               set({ endDate: dates[0] ?? null });
               clearFieldError('endDate');
               // Manually editing end date breaks its link to time frame — reset
-              // the selector back to "Select..."
+              // the selector to empty.
               if (filters.timeFrame) set({ timeFrame: '' });
             }}
           />
-          <SingleSelect
-            size="md"
+          <SearchableSelect
             id="time-frame"
             titleText={<RequiredLabel>Time frame (months)</RequiredLabel>}
-            label="Select..."
             items={TIME_FRAME_ITEMS}
             selectedItem={TIME_FRAME_ITEMS.find((i) => i.id === filters.timeFrame) ?? null}
             itemToString={itemToString}

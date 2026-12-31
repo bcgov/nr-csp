@@ -5,7 +5,7 @@ import ClientAutocomplete, { type ClientLocationResponse } from '@/components/Fo
 import ClientNumberAutocomplete from '@/components/Form/ClientNumberAutocomplete';
 import DateInput from '@/components/Form/DateInput';
 import RequiredLabel from '@/components/Form/RequiredLabel';
-import SingleSelect from '@/components/Form/SingleSelect';
+import SearchableSelect from '@/components/Form/SearchableSelect';
 import TaggedMultiSelect from '@/components/Form/TaggedMultiSelect';
 import ReportPageLayout from '@/components/Layout/ReportPageLayout';
 import { useEndDateAutoFill } from '@/hooks/useEndDateAutoFill';
@@ -134,10 +134,9 @@ export function R08InvoiceAuditPage() {
               if (timeFrame) setTimeFrame('');
             }}
           />
-          <SingleSelect
+          <SearchableSelect
             id="time-frame"
             titleText={<RequiredLabel>Time frame (in months)</RequiredLabel>}
-            label=""
             items={TIME_FRAME_ITEMS}
             selectedItem={TIME_FRAME_ITEMS.find((i) => i.id === timeFrame) ?? null}
             itemToString={itemToString}

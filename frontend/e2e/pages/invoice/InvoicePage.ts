@@ -21,10 +21,11 @@ import { expectResultShown } from '../common/resultBanner';
  * gives every control a short, stable `id` (frontend/src/pages/Invoice/index.tsx), so this object
  * uses those ids plus ARIA roles, and never a Carbon class name or `nth-child`.
  *
- * THREE CARBON PATTERNS THIS PAGE USES, and why each needs its own helper:
- *   * SingleSelect  = Carbon `Dropdown`  -> a BUTTON that opens a listbox. You cannot type into it;
- *     you click the trigger then click the option. (Invoice type, Submitted by, Maturity, and the
- *     Add-item modal's Secondary Sort / Species / Grade.)
+ * THREE KINDS OF FIELD THIS PAGE USES, and why each needs its own helper:
+ *   * Dropdowns over a LOCAL list. You click the field then click the option. SearchableSelect is a
+ *     Carbon `ComboBox` you can also type in (Invoice type, Submitted by, Maturity, Primary sort
+ *     code, and the line item panel's Secondary sort code). SingleSelect is a Carbon `Dropdown`
+ *     you can't type in (the line item panel's Species and Grade).
  *   * ClientAutocomplete / ClientNumberAutocomplete = Carbon `ComboBox` -> a real text INPUT that
  *     queries `/api/clients` after a 300 ms debounce and only at >= 2 typed characters. You type,
  *     then click the returned option; selecting one auto-fills the paired number/location fields.
@@ -111,7 +112,7 @@ export class InvoicePage {
   // -------------------------------------------------------------------------
 
   /**
-   * Choose an option from a Carbon `Dropdown` (the app's SingleSelect wrapper).
+   * Choose an option from a dropdown (SearchableSelect or SingleSelect); a click opens either.
    *
    * `optionLabel` is the rendered text, which is `itemToString` — the lookup DESCRIPTION for
    * Invoice type / Maturity ("Purchase", "Old Growth"), but `"<code> - <description>"` for the

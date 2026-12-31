@@ -105,3 +105,11 @@ export const formatDisplayDateV2 = (date: Date): string => {
   const d = String(date.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 };
+
+/**
+ * A sort code as legacy lists it, or the code alone when its description isn't known.
+ *
+ * @example sortCodeLabel({ code: 'A', description: 'Sawlog' }) // "A - Sawlog"
+ */
+export const sortCodeLabel = (item: { code: string; description: string } | null | undefined): string =>
+  [item?.code, item?.description].filter(Boolean).join(' - ');

@@ -9,6 +9,7 @@ import {
   formatUsername,
   formDateValue,
   isIsoDate,
+  sortCodeLabel,
 } from './format';
 
 // ── formatTimeOfDay ─────────────────────────────────────────────────────────
@@ -19,6 +20,19 @@ describe('formatTimeOfDay', () => {
     ['2026-12-30T09:05:00', /^9:05\sa\.m\.$/],
   ])('shows the time of %s as stored', (dateTime, expected) => {
     expect(formatTimeOfDay(dateTime)).toMatch(expected);
+  });
+});
+
+// ── sortCodeLabel ───────────────────────────────────────────────────────────
+
+describe('sortCodeLabel', () => {
+  it('joins the code and its description', () => {
+    expect(sortCodeLabel({ code: 'A', description: 'Sawlog' })).toBe('A - Sawlog');
+  });
+
+  it('shows the code alone without a description, and nothing without an item', () => {
+    expect(sortCodeLabel({ code: 'A', description: '' })).toBe('A');
+    expect(sortCodeLabel(null)).toBe('');
   });
 });
 

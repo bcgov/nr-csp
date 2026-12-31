@@ -6,7 +6,7 @@ import ClientAutocomplete, { type ClientLocationResponse } from '@/components/Fo
 import ClientNumberAutocomplete from '@/components/Form/ClientNumberAutocomplete';
 import DateInput from '@/components/Form/DateInput';
 import RequiredLabel from '@/components/Form/RequiredLabel';
-import SingleSelect from '@/components/Form/SingleSelect';
+import SearchableSelect from '@/components/Form/SearchableSelect';
 import TaggedMultiSelect from '@/components/Form/TaggedMultiSelect';
 import ReportPageLayout from '@/components/Layout/ReportPageLayout';
 import { type ReportFormat, useReportGeneration } from '@/hooks/useReportGeneration';
@@ -255,20 +255,18 @@ export function R06InvoicePrintOutPage() {
               clearFieldError('submissionNumber');
             }}
           />
-          <SingleSelect
+          <SearchableSelect
             id="invoice-status"
             titleText="Invoice status"
-            label=""
             items={statusItems}
             selectedItem={selectedInvoiceStatus}
             disabled={statusLoading}
             itemToString={lookupDescriptionToString}
             onChange={({ selectedItem }) => setSelectedInvoiceStatus(selectedItem ?? null)}
           />
-          <SingleSelect
+          <SearchableSelect
             id="invoice-type"
             titleText="Invoice type"
-            label=""
             items={typeItems}
             selectedItem={selectedInvoiceType}
             disabled={typeLoading}

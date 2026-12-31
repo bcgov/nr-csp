@@ -231,7 +231,7 @@ const renderLoaded = async (overrides: Record<string, any> = {}) => {
   return utils;
 };
 
-// Open a Carbon Dropdown and pick an option by its rendered text.
+// Open a dropdown and pick an option by its rendered text.
 const pickOption = async (combo: HTMLElement, optionName: string | RegExp) => {
   await userEvent.click(combo);
   await userEvent.click(await screen.findByRole('option', { name: optionName }));
@@ -1234,6 +1234,7 @@ describe('InvoicePage — group edit & delete', () => {
     const editor = await openGroupEdit();
     expect(editor.getByText('Edit group 1')).toBeInTheDocument();
     expect(editor.getByText(/change on the line in group 1/)).toBeInTheDocument();
+    await waitFor(() => expect(editor.getByRole('combobox', { name: /secondary sort code/i })).toHaveFocus());
     await userEvent.click(editor.getByRole('button', { name: 'Cancel' }));
     expect(panelElement()).toBeNull();
   });
@@ -1364,6 +1365,7 @@ describe('InvoicePage — add line item', () => {
     });
     await renderLoaded({ invStatus: 'DFT' });
     const editor = await openAddPanel();
+    await waitFor(() => expect(editor.getByRole('combobox', { name: /secondary sort code/i })).toHaveFocus());
     await fillValidNewLine(editor);
     // Computed amount preview = price × volume.
     expect(editor.getByLabelText('Amount ($)')).toHaveValue('20.00');

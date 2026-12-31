@@ -116,7 +116,7 @@ describe('R10LogSalesSpeciesPage interactions', () => {
     fireEvent.click(screen.getByRole('combobox', { name: /time frame/i }));
     fireEvent.click(screen.getByText('03'));
     // End date auto-fills from start date + time frame — leave it as-is here
-    // (manually editing it afterward would reset time frame back to Select...).
+    // (manually editing it afterward would clear the time frame).
     fireEvent.click(screen.getByRole('combobox', { name: /invoice type/i }));
     fireEvent.click(screen.getByText('Logging'));
 
@@ -279,7 +279,7 @@ describe('R10LogSalesSpeciesPage interactions', () => {
       expect(screen.getByLabelText(/end date/i)).toHaveValue('2026-03-31');
     });
 
-    it('keeps a manually-entered end date until start date or time frame change again, and resets time frame to Select...', () => {
+    it('keeps a manually-entered end date until start date or time frame change again, and clears the time frame', () => {
       renderPage();
       setDate(/start date/i, '2026-03-15');
       fireEvent.click(screen.getByRole('combobox', { name: /time frame/i }));
@@ -288,7 +288,7 @@ describe('R10LogSalesSpeciesPage interactions', () => {
 
       setDate(/end date/i, '2026-03-20');
       expect(screen.getByLabelText(/end date/i)).toHaveValue('2026-03-20');
-      expect(screen.getByRole('combobox', { name: /time frame/i })).toHaveTextContent('Select...');
+      expect(screen.getByRole('combobox', { name: /time frame/i })).toHaveValue('');
     });
   });
 });

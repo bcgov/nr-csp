@@ -64,12 +64,14 @@ export class SearchPage {
   }
 
   /**
-   * Pick from one of the filter dropdowns (Carbon `Dropdown` via the app's SingleSelect).
+   * Pick from one of the filter dropdowns (Carbon `ComboBox` via the app's SearchableSelect).
    * `optionLabel` is the DESCRIPTION — these dropdowns render `item.description`, so the Type
-   * option reads "Purchase", not "PUR".
+   * option reads "Purchase", not "PUR". Typing it narrows the list to that option.
    */
   private async selectFromDropdown(fieldId: string, optionLabel: string): Promise<void> {
-    await this.page.locator(fieldId).click();
+    const input = this.page.locator(fieldId);
+    await input.click();
+    await input.fill(optionLabel);
     await this.page.getByRole('option', { name: optionLabel, exact: true }).click();
   }
 

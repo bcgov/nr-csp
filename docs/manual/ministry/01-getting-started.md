@@ -79,6 +79,10 @@ Search pages share these controls.
 - A client name or number field suggests clients after you type two
   characters. Each suggestion shows the client's name and number, then its
   location code, location name, city and province. Choose one from the list.
+- In a list such as **Status** or **Maturity**, type part of a name or its
+  code to shorten the list, then choose from what is left. If nothing
+  matches, the field goes back to its last choice when you leave it. Select
+  **×** in the field to clear the choice.
 - Enter dates as year, month, day (`2026-11-04`). Type them, or pick
   one from the calendar. After typing a date, press **Tab** to close the
   calendar and move on. To use the calendar by keyboard, press **Tab** in

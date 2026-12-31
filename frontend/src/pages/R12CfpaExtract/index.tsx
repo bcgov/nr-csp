@@ -2,7 +2,7 @@ import React from 'react';
 
 import DateInput from '@/components/Form/DateInput';
 import RequiredLabel from '@/components/Form/RequiredLabel';
-import SingleSelect from '@/components/Form/SingleSelect';
+import SearchableSelect from '@/components/Form/SearchableSelect';
 import TaggedMultiSelect from '@/components/Form/TaggedMultiSelect';
 import ReportPageLayout from '@/components/Layout/ReportPageLayout';
 import { useEndDateAutoFill } from '@/hooks/useEndDateAutoFill';
@@ -96,19 +96,17 @@ export function R12CfpaExtractPage() {
       onClear={handleClear}
       fields={
         <>
-          <SingleSelect
+          <SearchableSelect
             id="report-year"
             titleText={<RequiredLabel>Report year</RequiredLabel>}
-            label="Select"
             items={YEAR_ITEMS}
             selectedItem={YEAR_ITEMS.find((i) => i.id === year) ?? null}
             itemToString={itemToString}
             onChange={({ selectedItem }) => setYear(selectedItem?.id ?? '')}
           />
-          <SingleSelect
+          <SearchableSelect
             id="report-month"
             titleText={<RequiredLabel>Report month</RequiredLabel>}
-            label="Select"
             items={MONTH_ITEMS}
             selectedItem={MONTH_ITEMS.find((i) => i.id === month) ?? null}
             itemToString={itemToString}
@@ -139,14 +137,13 @@ export function R12CfpaExtractPage() {
               setDateTo(dates[0] ?? null);
               clearFieldError('endDate');
               // Manually editing end date breaks its link to time frame — reset
-              // the selector back to "Select..."
+              // the selector to empty.
               if (timeFrame) setTimeFrame('');
             }}
           />
-          <SingleSelect
+          <SearchableSelect
             id="time-frame"
             titleText={<RequiredLabel>Time frame</RequiredLabel>}
-            label=""
             items={TIME_FRAME_ITEMS}
             selectedItem={TIME_FRAME_ITEMS.find((i) => i.id === timeFrame) ?? null}
             itemToString={itemToString}
