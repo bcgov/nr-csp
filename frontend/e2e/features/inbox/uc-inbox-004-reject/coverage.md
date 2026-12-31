@@ -42,7 +42,7 @@ decision are now covered, and both use the same borrow-and-restore fixture.
 | Status transitions to REJ | S01 `:26`, `:29` | `updateStatus(id, 'REJ', user)` | `reject` `@S01 @p0` (UI **and** API read-back) | covered | — |
 | The rejection reason is persisted | implied by the UC's "audit trail" intent | `updateReviewerNotes` when `reviewComments != null` | `reject` `@S01 @p0` (API read-back of the exact text) | covered, strengthened | — |
 | Success message `The Invoice has been Rejected successfully.` | S01 `:27` | banner `Invoice '<number>' rejected.` | `reject` `@S01 @p0` | covered, re-grounded | Spec gap #2 |
-| Reject button becomes disabled | S01 `:28` | `canChangeStatus` false once status is REJ | `reject` `@S01 @p0` | **covered, unchanged** — the one button assertion that re-grounds literally | — |
+| Reject button becomes disabled | S01 `:28` | `canChangeStatus` false once status is REJ | `reject` `@S01 @p0` (asserts **absent**) | covered, re-grounded | Spec gap #3 |
 | Approve also closed off after rejecting | not in the Gherkin (new assertion) | same `canChangeStatus` gate | `reject` `@S01 @p0` | covered (added — see note) | — |
 | Reviewer comment is REQUIRED to reject | `invoice.reject.need.reviewer.comment.error`; `runStatusChange('REJ', true)` | client gate **and** `validateForChangeStatus` | — (the happy path supplies one) | partially covered | **Coverage gap #1** |
 | Line items survive the rejection | not in the Gherkin | — | `reject` `@S01 @p0` | covered (added) | — |

@@ -95,6 +95,10 @@ a Timber mark alone satisfies the rule too. Both page fixtures also gained a boo
 described an invoice the backend would have rejected, so 12 existing save/submit tests had been
 passing against an unsaveable record. Awaiting BA/QA confirmation before this entry is closed.
 
+Since then the Invoice page follows LEXIS: Save stays enabled, checks the form when pressed, and shows
+*"Enter at least one boom number, timber mark or weigh slip"* on Boom numbers without a round trip.
+The note beside the three fields still states the rule up front.
+
 ### BUG-002 — Deleting an invoice leaves its submission record behind — FIXED
 
 **What's wrong.** Creating a manual invoice also creates a parent "submission" record. Deleting the
@@ -213,7 +217,7 @@ different process, not the one visible when the button is clicked.
 **How caught:** the API dry run during authoring; corroborated by the app's own code comment
 ("SUBMIT (DRAFT or UNAPPROVED → PROCESSING)") and the legacy detailed UC.
 **What the test does:** asserts `PRO`, the observable immediately after submitting. It also asserts
-Submit becomes **disabled** afterwards, where the legacy slice says it "remains enabled in UNA" —
+Submit is **no longer offered** afterwards, where the legacy slice says it "remains enabled in UNA" —
 consistent, since the invoice is in `PRO`, not `UNA`.
 **Next:** BA/QA to decide whether the spec should say `PRO` at this step, and whether anything is
 expected to move it on to `UNA`. **This is the one entry worth a second opinion** — if `UNA` really

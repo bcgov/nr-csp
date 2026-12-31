@@ -1,0 +1,13 @@
+.disabled-button-tooltip {
+  display: inline-flex;
+  cursor: not-allowed;
+
+  // The wrapper takes the pointer, including over a menu button, which wraps its trigger.
+  .cds--btn:disabled {
+    pointer-events: none;
+  }
+}
+
+.disabled-button-tooltip-popover > .cds--popover {
+  z-index: 9001;
+}

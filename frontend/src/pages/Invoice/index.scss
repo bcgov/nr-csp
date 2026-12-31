@@ -1,6 +1,4 @@
-@use 'sass:color';
 @use '@carbon/react/scss/spacing' as *;
-@use '@carbon/react/scss/colors' as *;
 @use '@carbon/react/scss/type' as type;
 
 .invoice-page {
@@ -114,142 +112,22 @@
     block-size: 2.5rem;
   }
 
-  // The one-of-three source-document rule. Reads as quiet helper text until it is unmet, at which
-  // point it carries the same colour as a Carbon field error so a disabled Save has a visible cause.
+  // The one-of-three source-document rule.
   &__field-note {
     margin: 0;
     font-size: 0.75rem;
     line-height: 1.33;
     color: var(--cds-text-secondary);
-
-    &--unmet {
-      color: var(--cds-text-error);
-    }
   }
 
-  // Each action is at least as wide as its label; a row too narrow for them all wraps, in order.
-  &__actions {
+  // The review's status decisions, as LEXIS places a card's own actions.
+  &__decisions {
     display: flex;
     flex-wrap: wrap;
-    gap: $spacing-05;
-    width: 100%;
-  }
-
-  // Print is a MenuButton, whose class lands on a wrapper around its trigger button.
-  &__action-menu {
-    flex: 1 1 0;
-    min-width: max-content;
-
-    .cds--menu-button__trigger {
-      width: 100%;
-      max-width: none;
-    }
-  }
-
-  // Inline loading spinner shown on the right of an action button (alongside
-  // its label) while its mutation is in flight. `margin-inline-start: auto`
-  // pushes it to the right edge — the same spot as the button's icon.
-  &__btn-spinner.cds--loading {
-    width: 1rem;
-    height: 1rem;
-    margin-inline-start: auto;
-  }
-
-  &__action-btn {
-    flex: 1 1 0 !important;
-    min-width: max-content !important;
-    max-width: none !important;
-    padding-left: $spacing-05 !important;
-    padding-right: $spacing-05 !important;
-
-    // Carbon places the icon absolutely, so a narrow button needs room for it or draws it over the label.
-    &:has(.cds--btn__icon) {
-      padding-right: $spacing-05 + $spacing-06 !important;
-    }
-
-    &--submit {
-      color: #005cb8 !important;
-      border-color: #005cb8 !important;
-      background-color: transparent !important;
-
-      &:hover {
-        background-color: rgba(0, 92, 184, 0.1) !important;
-        color: #005cb8 !important;
-      }
-    }
-
-    &--approve {
-      color: #0073e6 !important;
-      border-color: #0073e6 !important;
-      background-color: transparent !important;
-
-      &:hover {
-        background-color: rgba(0, 115, 230, 0.1) !important;
-        color: #0073e6 !important;
-      }
-    }
-
-    &--cancel {
-      color: #b32001 !important;
-      border-color: #b32001 !important;
-      background-color: transparent !important;
-
-      &:hover {
-        background-color: rgba(179, 32, 1, 0.1) !important;
-      }
-    }
-
-    &--reject {
-      color: #fa5300 !important;
-      border-color: #fa5300 !important;
-      background-color: transparent !important;
-
-      &:hover {
-        background-color: rgba(250, 83, 0, 0.1) !important;
-      }
-    }
-
-    &--success {
-      &.cds--btn {
-        background-color: #007b00 !important;
-        border-color: #007b00 !important;
-        color: $white !important;
-
-        &:hover {
-          background-color: color.adjust(#007b00, $lightness: -8%) !important;
-          border-color: color.adjust(#007b00, $lightness: -8%) !important;
-        }
-      }
-    }
-
-    &--delete {
-      background-color: #e72000 !important;
-      border-color: #e72000 !important;
-      color: $white !important;
-
-      &:hover {
-        background-color: color.adjust(#e72000, $lightness: -8%) !important;
-        border-color: color.adjust(#e72000, $lightness: -8%) !important;
-      }
-    }
-
-    // Greyed-out state — applied to every branded modifier when the button
-    // is disabled. The branded `!important` colours above otherwise win
-    // over Carbon's default disabled styling, so we re-apply the disabled
-    // look here with higher specificity (compound class selector).
-    &.cds--btn:disabled,
-    &.cds--btn[disabled],
-    &.cds--btn:disabled:hover,
-    &.cds--btn[disabled]:hover {
-      background-color: var(--cds-button-disabled) !important;
-      border-color: var(--cds-button-disabled) !important;
-      color: var(--cds-text-on-color-disabled) !important;
-      cursor: not-allowed !important;
-
-      svg {
-        fill: var(--cds-text-on-color-disabled) !important;
-      }
-    }
+    align-items: center;
+    justify-content: flex-end;
+    gap: $spacing-04;
+    margin-block-start: $spacing-06;
   }
 }
 
@@ -264,6 +142,10 @@
 
     &__subtitle {
       flex-direction: column;
+    }
+
+    &__subtitle-item {
+      white-space: normal;
     }
 
     &__subtitle-separator {

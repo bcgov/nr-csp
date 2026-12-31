@@ -12,6 +12,8 @@ type Props = {
   disabled?: boolean;
   size?: 'sm' | 'md' | 'lg';
   hideLabel?: boolean;
+  invalid?: boolean;
+  invalidText?: string;
   /**
    * Controlled selection. When provided (e.g. the Invoice page), the field
    * mirrors this value exactly — selecting sets it via `onSelect`, clearing
@@ -34,6 +36,8 @@ const ClientAutocomplete = ({
   disabled,
   size = 'md',
   hideLabel,
+  invalid,
+  invalidText,
   selectedClient,
   onSelect,
   onTypedChange,
@@ -49,6 +53,8 @@ const ClientAutocomplete = ({
       disabled={disabled}
       size={size}
       hideLabel={hideLabel}
+      invalid={invalid}
+      invalidText={invalidText}
       placeholder=""
       onAutoCompleteChange={getClientsByName}
       itemToString={itemToString}

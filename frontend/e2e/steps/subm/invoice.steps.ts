@@ -267,11 +267,10 @@ Then('the invoice moves to {string} status on screen', async ({ invoicePage, wor
 });
 
 Then('Submit is no longer offered', async ({ invoicePage }) => {
-  // SUBMITTABLE_STATUSES is {DFT, UNA}: a PROCESSING invoice is already submitted, so the button
-  // stays visible but disabled. Asserting this is what proves the status change actually took
-  // effect in the page's own state rather than only in the status pill's text.
-  await expect(invoicePage.submitButton).toBeVisible();
-  await expect(invoicePage.submitButton).toBeDisabled();
+  // SUBMITTABLE_STATUSES is {DFT, UNA}: a PROCESSING invoice is already submitted, so the button is
+  // gone. Asserting this is what proves the status change actually took effect in the page's own
+  // state rather than only in the status pill's text.
+  await expect(invoicePage.submitButton).toHaveCount(0);
 });
 
 // ---------------------------------------------------------------------------

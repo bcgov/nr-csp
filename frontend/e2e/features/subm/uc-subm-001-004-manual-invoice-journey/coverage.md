@@ -35,7 +35,7 @@ listed as coverage gaps below so nothing looks silently covered.
 | Source item | Source citation | App enforcement point | Scenario (tags) | Status | Gap/defect |
 |---|---|---|---|---|---|
 | **UC-SUBM-001-S01** — new invoice entered with no id in the URL | S01 `:20`; slices "Entry Point Reachability" | `ROUTES.INVOICE` + `useParams` id branch (`Invoice/index.tsx:251`) | `journey` `@S01 @p0` | covered | — |
-| Invoice Number, Type, Date, Submitted By, Submitting Client + Location, Other Party + Location, Maturity, FOB all entered | S01 `:24-32`; slices "Relevant Controls"/"Relevant Fields" (11 fields) | `requiredFieldsFilled` (`Invoice/index.tsx:516`) | `journey` `@S01 @p0` | covered | — |
+| Invoice Number, Type, Date, Submitted By, Submitting Client + Location, Other Party + Location, Maturity, FOB all entered | S01 `:24-32`; slices "Relevant Controls"/"Relevant Fields" (11 fields) | the form check on Save (`validations/invoice/invoice.ts`) | `journey` `@S01 @p0` | covered | — |
 | Client auto-complete resolves a real client and fills number + location | S01 `:27-28` | `ClientAutocomplete` → `/api/clients` → `handleSubmittingClientSelect` | `journey` `@S01 @p0` | covered | — |
 | Save creates the invoice in **DFT** | S01 `:34`; BR "transitions to DFT after full save" | `InvoiceService.create` → `INVENTRYSTATUS_DRAFT` | `journey` `@S01 @p0` | covered (UI **and** API read-back) | — |
 | STA-002 — after save, Submit / Add-line-item become available | slices STA-002 | `canSubmit`, `canAddLineItem` (`Invoice/index.tsx:808,815`) | `journey` `@S01 @p0` | covered (implicitly — both are exercised next) | — |
@@ -55,14 +55,14 @@ listed as coverage gaps below so nothing looks silently covered.
 | Save is an UPDATE, not a second create | not in the Gherkin (new-app behaviour) | `handleSave` `isExisting` branch | `journey` `@S01 @p0` (route-spy verb count) | covered | — |
 | SUC-001 — `The Invoice has been Saved successfully.` | slices SUC-001 (exact text given) | banner `Invoice '<num>' saved.` | `journey` `@S01 @p0` | covered, re-grounded | Spec gap #4 |
 | WRN-001 — submit reminder on a draft save | slices WRN-001 (exact text given) | `invoice.submit.saved.warning` on the PUT | `journey` `@S01 @p0` | covered (exact legacy text, unchanged) | — |
-| At least one of Boom / Timber Mark / Weigh Slip | S01 `:26`; `InvoiceValidator` | `checkSourceDocumentRefs` **and** `requiredFieldsFilled` | `journey` `@S01 @p0` (complies); the gate itself by unit test | covered (was BUG-001, now fixed) | BUG-001 (fixed) |
+| At least one of Boom / Timber Mark / Weigh Slip | S01 `:26`; `InvoiceValidator` | `checkSourceDocumentRefs` **and** the form check on Save | `journey` `@S01 @p0` (complies); the gate itself by unit test | covered (was BUG-001, now fixed) | BUG-001 (fixed) |
 | DRAFT invoices are not in the reviewer's inbox (`LOB`) | slices BR | `SUBMSTATUS_LOBBY` on create | — | deferred | Coverage gap #3 |
 | **UC-SUBM-004-S01** — submit a valid DRAFT invoice | S01 `:22-31` | `POST /api/invoices/{id}/submit` | `journey` `@S01 @p0` | covered | — |
 | Submit requires at least one line item | `invoice.noline.item.error`; `checkInvoiceLines` | validator on `ActionType.SUBMIT` + `!hasLineItems` gate | — (journey complies) | partially covered | Coverage gap #2 |
 | Status transitions on submit | S01 `:33`; BR-SUBM-004-05 (UNA); detailed step 5 (PRO in transit) | `updateStatus(..., INVENTRYSTATUS_PROCESSING)` | `journey` `@S01 @p0` (asserts **PRO**) | covered, re-grounded | **Spec gap #2** |
 | Submission moves to the reviewer's inbox (`INB`) | S01 outcome; BR | `submissionRepo.updateSubmissionStatus(..., SUBMSTATUS_INBOX)` | — | deferred | Coverage gap #3 |
 | SUC-001 — `The Invoice has been Submitted successfully.` | UC-SUBM-004 detailed `:46` | banner `Invoice '<num>' submitted.` | `journey` `@S01 @p0` | covered, re-grounded | Spec gap #4 |
-| Submit button state after submit | slices STA-002 ("remains enabled in UNA") | `SUBMITTABLE_STATUSES` excludes PRO | `journey` `@S01 @p0` (asserts visible **but disabled**) | covered, re-grounded | Spec gap #2 |
+| Submit button state after submit | slices STA-002 ("remains enabled in UNA") | `SUBMITTABLE_STATUSES` excludes PRO | `journey` `@S01 @p0` (asserts **absent**) | covered, re-grounded | Spec gap #2 |
 | Background — "authenticated via WebADE", per-action provisioning | all four S01 Backgrounds | FAM roles / `usePermission` | — | not-applicable | Coverage gap #4 |
 
 **Symmetry check.** Two mirror matrices exist in these UCs and **neither arm is covered** by this
@@ -80,7 +80,7 @@ authoring next.
 
 **Role / permission coverage:** every scenario runs as `CSP_ADMIN`, which holds all seven
 `invoiceDetails/*` permissions the page gates on (`context/auth/permissions.ts`). The
-`VIEW`-role arms (Save/Submit hidden or disabled) are not authored — Coverage gap #5.
+`VIEW`-role arms (Save/Submit not offered) are not authored — Coverage gap #5.
 
 ## Parallel-safety notes for anyone extending this UC
 
