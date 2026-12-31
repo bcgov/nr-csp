@@ -240,6 +240,8 @@ class FlatPriceConversionServiceTest {
         given(commonValidation.isValidMaturity("S", DATE)).willReturn(true);
         given(commonValidation.isDuplicateFlatPriceConversion("P", "A", 42L, "S", DATE, 1L)).willReturn(false);
 
+        given(repository.update(eq(1L), any(FlatPriceConversion.class), eq(42L), eq("TESTUSER"))).willReturn(true);
+
         FlatPriceConversionResponse response = service.update(1L, request);
 
         verify(repository).update(eq(1L), any(FlatPriceConversion.class), eq(42L), eq("TESTUSER"));
@@ -296,6 +298,23 @@ class FlatPriceConversionServiceTest {
                 .isInstanceOfSatisfying(StaleRecordException.class, ex -> assertThat(ex.lastSave()).isEqualTo(lastSave))
                 .hasMessageContaining("modified by another user");
         verify(repository, never()).update(any(), any(), any(), any());
+    }
+
+    @Test
+    void update_throwsConflict_whenAnotherSaveLandsAfterTheRevisionCheck() {
+        LastSave lastSave = new LastSave(LocalDateTime.of(2026, Month.DECEMBER, 30, 14, 35), "IDIR\\JSMITH");
+        given(repository.findById(1L)).willReturn(Optional.of(sampleDomain()));
+        given(commonValidation.isValidDateRange(DATE, null)).willReturn(true);
+        given(commonValidation.isValidSpeciesGradeCombination("FD", "U")).willReturn(true);
+        given(commonValidation.findSpeciesGradeXrefId("FD", "U", DATE)).willReturn(Optional.of(42L));
+        given(commonValidation.isValidSortCode("A", DATE)).willReturn(true);
+        given(commonValidation.isValidMaturity("S", DATE)).willReturn(true);
+        given(repository.update(eq(1L), any(FlatPriceConversion.class), eq(42L), eq("TESTUSER"))).willReturn(false);
+        given(repository.findLastSave(1L)).willReturn(lastSave);
+        UpdateFlatPriceConversionRequest request = new UpdateFlatPriceConversionRequest(1, sampleDetails());
+
+        assertThatThrownBy(() -> service.update(1L, request))
+                .isInstanceOfSatisfying(StaleRecordException.class, ex -> assertThat(ex.lastSave()).isEqualTo(lastSave));
     }
 
     @Test

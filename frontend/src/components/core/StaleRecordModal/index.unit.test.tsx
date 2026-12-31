@@ -32,12 +32,17 @@ describe('StaleRecordModal', () => {
 
   it.each([
     [
+      'the time of day',
+      { ...SAVED_BY_JSMITH, savedAt: '2026-12-30T00:00:00' },
+      /^JSMITH saved changes on Dec 30, 2026, after you opened this invoice\. Your changes were not saved\.$/,
+    ],
+    [
       'the user',
       { ...SAVED_BY_JSMITH, updatedBy: null },
       /^Changes were saved on Dec 30, 2026 at 2:35\sp\.m\., after you opened this invoice\. Your changes were not saved\.$/,
     ],
     [
-      'the time',
+      'the date and time',
       { ...SAVED_BY_JSMITH, savedAt: null },
       /^JSMITH saved changes after you opened this invoice\. Your changes were not saved\.$/,
     ],

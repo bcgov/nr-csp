@@ -158,8 +158,7 @@ public class FlatPriceConversionService {
                 .orElseThrow(() -> new ResourceNotFoundException("Record not found: " + id));
 
         if (!request.revisionCount().equals(existing.revisionCount())) {
-            throw new StaleRecordException("Record has been modified by another user. Please reload and try again.",
-                    repository.findLastSave(id));
+            throw staleRecord(id);
         }
 
         FlatPriceConversionDetails details = request.details();
@@ -223,7 +222,10 @@ public class FlatPriceConversionService {
                 null
         );
 
-        repository.update(id, record, speciesGradeXrefId, SecurityContextUtils.requireUsername());
+        // Another save can land after the revision check above.
+        if (!repository.update(id, record, speciesGradeXrefId, SecurityContextUtils.requireUsername())) {
+            throw staleRecord(id);
+        }
 
         FlatPriceConversionResponse response = repository.findById(id)
                 .map(this::toResponse)
@@ -231,6 +233,11 @@ public class FlatPriceConversionService {
 
         log.debug("Flat price conversion updated successfully id={}", id);
         return response;
+    }
+
+    private StaleRecordException staleRecord(Long id) {
+        return new StaleRecordException("Record has been modified by another user. Please reload and try again.",
+                repository.findLastSave(id));
     }
 
     /**

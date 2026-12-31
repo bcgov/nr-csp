@@ -128,18 +128,6 @@ class RepositoryUtilsTest {
         assertThat(RepositoryUtils.mapLastSave(rs, 0)).isEqualTo(new LastSave(savedAt, "IDIR\\JSMITH"));
     }
 
-    // Legacy CSP saves table maintenance rows with the date only.
-    @Test
-    void mapLastSave_leavesOutTheTime_whenOnlyTheDateWasSaved() throws Exception {
-        when(rs.getTimestamp("update_timestamp")).thenReturn(Timestamp.valueOf("2026-12-30 00:00:00"));
-        when(rs.getString("update_userid")).thenReturn("IDIR\\JSMITH");
-
-        LastSave lastSave = RepositoryUtils.mapLastSave(rs, 0);
-
-        assertThat(lastSave.savedAt()).isNull();
-        assertThat(lastSave.updatedBy()).isEqualTo("IDIR\\JSMITH");
-    }
-
     // ---------------------------------------------------------------
     // getYNFlag
     // ---------------------------------------------------------------

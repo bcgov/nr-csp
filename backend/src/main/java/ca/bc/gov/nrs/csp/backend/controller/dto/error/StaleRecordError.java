@@ -11,7 +11,7 @@ public record StaleRecordError(
         String code,
         @Schema(description = "Human-readable description of the error")
         String message,
-        @Schema(description = "When the record was last saved, in BC time. Null when not known.", example = "2026-12-30T14:35:00")
+        @Schema(description = "When the record was last saved, in BC time. Midnight when only the date is known, null when neither is.", example = "2026-12-30T14:35:00")
         LocalDateTime savedAt,
         @Schema(description = "Audit id of the user who last saved the record. Null when not known.", example = "IDIR\\JSMITH")
         String updatedBy

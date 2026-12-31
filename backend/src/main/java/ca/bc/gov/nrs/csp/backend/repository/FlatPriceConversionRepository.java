@@ -119,6 +119,7 @@ public class FlatPriceConversionRepository {
                 update_userid             = :userId,
                 update_timestamp          = CURRENT_TIMESTAMP
             WHERE log_sale_flat_price_cnvrsn_id = :id
+              AND revision_count = :expectedRevisionCount
             """;
 
     private static final String SQL_AUDIT_DELETE_BY_ID = """
@@ -271,7 +272,8 @@ public class FlatPriceConversionRepository {
         jdbc.update(SQL_INSERT, params);
     }
 
-    public void update(Long id, FlatPriceConversion record, Long speciesGradeXrefId, String userId) {
+    /** Updates the row only if it is still at the record's revision count; false when it isn't. */
+    public boolean update(Long id, FlatPriceConversion record, Long speciesGradeXrefId, String userId) {
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("id", id)
                 .addValue("sortCode", record.sortCode())
@@ -280,8 +282,9 @@ public class FlatPriceConversionRepository {
                 .addValue("flatPriceConversion", record.flatPriceConversion())
                 .addValue("effectiveDate", record.effectiveDate() != null ? Date.valueOf(record.effectiveDate()) : null)
                 .addValue("expiryDate", record.expiryDate() != null ? Date.valueOf(record.expiryDate()) : null)
-                .addValue("userId", userId);
-        jdbc.update(SQL_UPDATE, params);
+                .addValue("userId", userId)
+                .addValue("expectedRevisionCount", record.revisionCount());
+        return jdbc.update(SQL_UPDATE, params) > 0;
     }
 
     public void auditDelete(Long id, String userId) {

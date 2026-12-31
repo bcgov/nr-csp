@@ -16,7 +16,9 @@ interface StaleRecordModalProps {
 }
 
 const savedMessage = ({ savedAt, updatedBy }: StaleRecord, recordNoun: string): string => {
-  const when = savedAt ? ` on ${formatShortDate(savedAt.slice(0, 10))} at ${formatTimeOfDay(savedAt)},` : '';
+  // Legacy CSP saves table maintenance rows with the date only, which arrives as midnight.
+  const time = savedAt && savedAt.slice(11, 16) !== '00:00' ? ` at ${formatTimeOfDay(savedAt)}` : '';
+  const when = savedAt ? ` on ${formatShortDate(savedAt.slice(0, 10))}${time},` : '';
   return updatedBy
     ? `${formatUsername(updatedBy)} saved changes${when} after you opened this ${recordNoun}.`
     : `Changes were saved${when} after you opened this ${recordNoun}.`;
