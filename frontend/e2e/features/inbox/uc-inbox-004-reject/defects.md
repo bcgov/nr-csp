@@ -15,8 +15,9 @@ Stack: seeded DB `nr-mof-oracle-csp-real-test-data-seeded:2026-09-23` on
 ## Divergence (app behaves differently from the Gherkin)
 
 _None found._ Rejection behaves as the slice describes: an UNAPPROVED invoice with a reviewer
-comment becomes REJECTED, the reason is stored, and the Reject button goes disabled. The two
-differences below are a wrong precondition and restyled message text, not faults.
+comment becomes REJECTED, the reason is stored, and Reject is no longer offered. The three
+differences below are a wrong precondition, restyled message text and a button that is removed rather
+than disabled, not faults.
 
 ---
 
@@ -100,21 +101,19 @@ UC-INBOX-003 — every success message was restyled to name the invoice.
 number, because invoice numbers are not unique within a submission.
 **Next:** BA/QA to decide which wording is canonical, once, for all of these.
 
+### #3 — "The Reject button is disabled" — there is no Reject button left to disable — OPEN
+**What's wrong:** UC-INBOX-004-S01 expects Reject to become disabled after rejecting. The Invoice
+page shows only the decisions the status allows, so a rejected invoice shows neither Reject nor
+Approve.
+**Expected vs actual:** Expected a disabled button; actual no button.
+**What the test does:** asserts both are absent once the status reads REJ.
+**Next:** BA/QA to fix the wording together with UC-INBOX-003 and UC-INBOX-005 (Spec gap #1 there).
+
 ---
 
 ## Verified — not a defect
 
-### #1 — "The Reject button is disabled" re-grounds literally, where its Approve twin did not — VERIFIED
-**What's wrong:** nothing, and the contrast is worth recording because it looks inconsistent. After
-rejecting, the Reject button **stays on screen and goes disabled**, exactly as the legacy slice
-says. After approving, the Approve button **disappears**, replaced by an Unapprove button (logged
-as Spec gap #2 in the UC-INBOX-001..003 folder).
-**Why they differ:** Approve and Unapprove share one slot in the button row
-(`canUnapprove ? <Unapprove/> : <Approve/>`), so approving swaps the control. Reject has no paired
-opposite, so it simply falls out of `STATUS_CHANGEABLE` (= {PRO, UNA}) and disables.
-**Why not a defect:** both are coherent; only the Gherkin's uniform wording made them look alike.
-
-### #2 — Rejecting does not move the submission out of the inbox — VERIFIED
+### #1 — Rejecting does not move the submission out of the inbox — VERIFIED
 **What's wrong:** nothing. Measured on invoice 2005369: rejecting left submission 119351 in
 "Lobby", its `invRejected` count going 0 → 1 → 0 across the round trip, and the Inbox total at 50
 throughout.
@@ -125,7 +124,7 @@ raised.
 **Why not a defect:** correct per the implemented rule. It is also the premise the borrow-and-restore
 teardown depends on, which is why it was measured before the scenario was written.
 
-### #3 — Borrowing and restoring survives a reject, including the reviewer note — VERIFIED
+### #2 — Borrowing and restoring survives a reject, including the reviewer note — VERIFIED
 **What's wrong:** nothing, but this is the one way the reject scenario is riskier than its approve
 twin, so it carries the record. Rejecting writes the reviewer note as well as the status, so a
 teardown that restored only the status would leave the test's rejection reason on a seeded row

@@ -14,14 +14,21 @@ const validInvoice = (): InvoiceFieldValues => ({
   invType: 'SAL',
   fobCode: 'V',
   submittedBy: 'Seller',
+  submittingClientNumber: '00000123',
   submitterLocation: '00',
+  otherParty: '00000456',
   otherClientLocation: '',
+  maturity: 'O',
+  hasSourceDocument: true,
   clientPrimarySortCode: '',
   reviewerComment: '',
   submitterComment: '',
 });
 
 const validLineItem = (): LineItemFieldValues => ({
+  secondSort: 'SORT01',
+  species: 'FIR',
+  grade: '1',
   pieces: '10',
   volume: '25.5',
   price: '100',
@@ -41,16 +48,22 @@ describe('validate (invoice fields)', () => {
     { field: 'invNumber', value: '  ', key: 'invoice.client.invnumber.required.error' },
     { field: 'invNumber', value: 'INV\t100', key: 'invoice.client.invnumber.pattern.error' },
     { field: 'invNumber', value: 'INV\\100', key: 'invoice.client.invnumber.pattern.error' },
+    { field: 'fobCode', value: ' ', key: 'invoice.client.fob.required.error' },
     { field: 'fobCode', value: 'A'.repeat(121), key: 'invoice.client.fob.maxlength.error' },
     { field: 'invNumber', value: 'INV-1234567890AB', key: 'invoice.client.invnumber.maxlength.error' },
     { field: 'invDate', value: '', key: 'invoice.client.invdate.required.error' },
+    { field: 'invDate', value: '2026-13-45', key: 'invoice.client.invdate.pattern.error' },
     { field: 'invType', value: '', key: 'invoice.client.invtype.required.error' },
     { field: 'invType', value: 'sal1', key: 'invoice.client.invtype.pattern.error' },
     { field: 'submittedBy', value: '', key: 'invoice.client.submittedby.required.error' },
     { field: 'submittedBy', value: 'Broker', key: 'invoice.client.submittedby.pattern.error' },
+    { field: 'submittingClientNumber', value: '', key: 'invoice.client.submittingclient.required.error' },
     { field: 'submitterLocation', value: '', key: 'invoice.client.submitterlocation.required.error' },
     { field: 'submitterLocation', value: '7', key: 'invoice.client.submitterlocation.pattern.error' },
+    { field: 'otherParty', value: '', key: 'invoice.client.otherparty.required.error' },
     { field: 'otherClientLocation', value: 'AB', key: 'invoice.client.otherlocation.pattern.error' },
+    { field: 'maturity', value: '', key: 'invoice.client.maturity.required.error' },
+    { field: 'hasSourceDocument', value: false, key: 'invoice.client.sourcedocument.required.error' },
     {
       field: 'clientPrimarySortCode',
       value: 'A'.repeat(101),
@@ -90,9 +103,22 @@ describe('validateLineItem', () => {
     expect(result.messages).toEqual([]);
   });
 
-  it('passes when all inputs are blank (structural checks only)', () => {
-    const result = validateLineItem({ pieces: '', volume: ' ', price: '', invType: 'SAL' });
-    expect(result.hasErrors()).toBe(false);
+  it('needs the sort code, species, grade and pieces, but not the volume or price', () => {
+    const result = validateLineItem({
+      secondSort: '',
+      species: '',
+      grade: '',
+      pieces: '',
+      volume: ' ',
+      price: '',
+      invType: 'SAL',
+    });
+    expect(keys(result)).toEqual([
+      'invoice.client.secondarysort.required.error',
+      'invoice.client.species.required.error',
+      'invoice.client.grade.required.error',
+      'invoice.client.pieces.required.error',
+    ]);
   });
 
   it.each([
@@ -110,10 +136,16 @@ describe('validateLineItem', () => {
   });
 
   it('skips the sign rules for adjustment invoices but keeps the numeric rules', () => {
-    const result = validateLineItem({ pieces: '-2', volume: '-1', price: '-1', invType: 'ADJ' });
+    const result = validateLineItem({ ...validLineItem(), pieces: '-2', volume: '-1', price: '-1', invType: 'ADJ' });
     expect(result.hasErrors()).toBe(false);
 
-    const stillNumeric = validateLineItem({ pieces: '1.5', volume: 'abc', price: 'abc', invType: 'ADJ' });
+    const stillNumeric = validateLineItem({
+      ...validLineItem(),
+      pieces: '1.5',
+      volume: 'abc',
+      price: 'abc',
+      invType: 'ADJ',
+    });
     expect(keys(stillNumeric)).toEqual([
       'invoice.client.pieces.integer.error',
       'invoice.client.volume.numeric.error',

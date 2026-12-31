@@ -95,10 +95,9 @@ the test now checks.
 
 ### #2 — "Unapprove is disabled" — there is no Unapprove button to disable — OPEN
 **What's wrong:** UC-INBOX-002-S01 expects a disabled Unapprove button on an UNAPPROVED invoice,
-and UC-INBOX-003-S01 expects Approve to "become disabled" after approving. This app renders Approve
-and Unapprove into the **same slot** — one or the other, never both
-(`canUnapprove ? <Unapprove/> : <Approve/>`). So an UNA invoice has no Unapprove button at all, and
-approving *replaces* Approve with Unapprove rather than disabling it.
+and UC-INBOX-003-S01 expects Approve to "become disabled" after approving. This app shows only the
+decisions the status allows. So an UNA invoice has no Unapprove button at all, and approving
+*replaces* Approve with Unapprove rather than disabling it.
 **Expected vs actual:** Expected a disabled button; actual no button.
 **How caught:** re-grounding the button-state assertions against `pages/Invoice/index.tsx`.
 **What the test does:** asserts absence before, and the swap after — same intent, stated the way the

@@ -291,6 +291,14 @@ const SHOTS: Shot[] = [
   },
   {
     edition: 'ministry',
+    file: '04-invoice-review',
+    scenario: 'ministry',
+    route: `/invoice/${SAMPLE_INVOICE_ID}`,
+    ready: (page) => card(page, 'Review'),
+    area: (page) => page.locator('.invoice-page__review'),
+  },
+  {
+    edition: 'ministry',
     file: '04-add-line-item',
     scenario: 'ministry',
     route: `/invoice/${SAMPLE_INVOICE_ID}`,

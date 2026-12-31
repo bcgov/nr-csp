@@ -56,4 +56,9 @@
   .cds--list-box__field {
     background-color: transparent !important;
   }
+
+  // The same for a combo box in error, whose input would cover the red outline on the parent.
+  .cds--list-box--invalid .cds--text-input {
+    background-color: transparent !important;
+  }
 }

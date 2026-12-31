@@ -18,8 +18,8 @@
 #   * auth       WebADE + 'invoiceDetails/Unapprove' -> CSP mock auth as CSP_ADMIN
 #
 # THREE RE-GROUNDINGS THAT CHANGE AN ASSERTION, all written up in defects.md:
-#   * SPEC-001  "the Unapprove button is disabled" becomes "Unapprove is absent". Approve and
-#               Unapprove share one slot in the button row, so unapproving SWAPS the control back
+#   * SPEC-001  "the Unapprove button is disabled" becomes "Unapprove is absent". The Review card
+#               shows only the decisions the status allows, so unapproving SWAPS the control back
 #               to Approve rather than disabling it — the exact mirror of UC-INBOX-003.
 #   * SPEC-002  The success text differs: a result banner reading "Invoice '<number>' unapproved." rather
 #               than "The Invoice has been Un-Approved successfully."
@@ -64,12 +64,12 @@ Feature: Unapprove an invoice — a reviewer reverses an approval
 
   # Guards the fix for BUG-001: Unapprove was the one decision button that checked no permission,
   # so a VIEW user — who holds none of the four invoice decision permissions — saw a live-looking
-  # button that could only ever 403. This scenario failed before that fix.
+  # button that could only ever 403. An action the role doesn't allow is now left out altogether.
   @VIEW-role
-  Scenario: A viewer sees Unapprove on an approved invoice but cannot use it
+  Scenario: A viewer is offered no decision on an approved invoice
     Given an UNAPPROVED invoice is waiting to be reviewed
     And that invoice has already been approved
     And I open that invoice directly as a CSP VIEW
     Then the invoice is shown as APPROVED
-    But Unapprove is shown but not available to me
-    And no other decision is available to me either
+    But Unapprove is not offered to me
+    And no other decision is offered to me either

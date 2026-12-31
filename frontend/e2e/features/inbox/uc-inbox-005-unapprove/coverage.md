@@ -28,7 +28,7 @@ Unapprove (here) are now all covered, sharing one borrow-and-restore fixture.
 | Scenario | File | Tags | Result |
 |---|---|---|---|
 | Unapproving an APPROVED invoice returns it to UNAPPROVED with a reason recorded | `unapprove.feature` | `@p0 @UC-INBOX-005 @S01` | green |
-| A viewer sees Unapprove on an approved invoice but cannot use it | `unapprove.feature` | `@p0 @UC-INBOX-005 @S01 @VIEW-role` | green (guards BUG-001) |
+| A viewer is offered no decision on an approved invoice | `unapprove.feature` | `@p0 @UC-INBOX-005 @S01 @VIEW-role` | green (guards BUG-001) |
 
 ## Coverage matrix
 
@@ -36,7 +36,7 @@ Unapprove (here) are now all covered, sharing one borrow-and-restore fixture.
 |---|---|---|---|---|---|
 | An invoice exists in APPROVED status | S01 `:19` | — | `unapprove` `@S01 @p0` (arranged via `PATCH … {status:"APP"}`) | covered | — |
 | The invoice is open on the Invoice Details page | S01 `:20` | `/invoice/:id` | `unapprove` `@S01 @p0` | covered | — |
-| Unapprove button is enabled | S01 `:21` | `canUnapprove = isExisting && status === 'APP'` | `unapprove` `@S01 @p0` (+ asserts Approve is absent — they share a slot) | covered, strengthened | — |
+| Unapprove button is enabled | S01 `:21` | `canUnapprove = isExisting && status === 'APP'` | `unapprove` `@S01 @p0` (+ asserts Approve is absent) | covered, strengthened | — |
 | Click Unapprove | S01 `:22` | `handleUnapprove` | `unapprove` `@S01 @p0` | covered | — |
 | Message `The Invoice has been Un-Approved successfully.` | S01 `:23` | banner `Invoice '<number>' unapproved.` | `unapprove` `@S01 @p0` | covered, re-grounded | Spec gap #2 |
 | Status updated to UNAPPROVED | S01 `:24` | `updateStatus(id, 'UNA', user)` | `unapprove` `@S01 @p0` (UI **and** API read-back) | covered | — |

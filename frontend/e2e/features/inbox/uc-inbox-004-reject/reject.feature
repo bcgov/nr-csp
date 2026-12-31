@@ -15,7 +15,7 @@
 #   * growl       "[id$='msgs']"                            -> a result banner in the page
 #   * auth        WebADE + 'invoiceDetails/Reject'          -> CSP mock auth as CSP_ADMIN
 #
-# TWO RE-GROUNDINGS THAT CHANGE AN ASSERTION, both written up in defects.md:
+# THREE RE-GROUNDINGS THAT CHANGE AN ASSERTION, all written up in defects.md:
 #   * SPEC-001  The reviewer comment box is NOT empty to begin with. The slice's precondition says
 #               it "has not yet been filled"; every seeded UNAPPROVED invoice arrives with a note
 #               already in it. The scenario asserts the note is there and then REPLACES it, which
@@ -23,11 +23,8 @@
 #               the old one rather than being appended.
 #   * SPEC-002  The success text differs: a result banner reading "Invoice '<number>' rejected." rather
 #               than the growl's "The Invoice has been Rejected successfully."
-#
-# ONE ASSERTION RE-GROUNDS UNCHANGED, which is worth noting because its Approve counterpart did
-# not: "the Reject button is disabled" is literally true here. REJ is not in STATUS_CHANGEABLE, so
-# the button stays on screen and goes disabled — whereas Approve is swapped out for an Unapprove
-# button rather than disabled.
+#   * SPEC-003  "the Reject button is disabled" becomes "Reject is absent". REJ is not in
+#               STATUS_CHANGEABLE, and the Review card shows only the decisions the status allows.
 #
 # ⚠ THIS SCENARIO BORROWS SEEDED DATA AND PUTS IT BACK — status *and* reviewer comment.
 # Rejecting overwrites the invoice's reviewer note, so unlike the approve journey the teardown has

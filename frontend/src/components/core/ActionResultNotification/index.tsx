@@ -7,10 +7,12 @@ type ActionResultNotificationProps = {
   /** Omit for a result that stays until the next attempt. */
   onClose?: () => void;
   className?: string;
+  /** Moves focus to the result when it appears, such as when the button that made it has gone. */
+  focusOnReveal?: boolean;
 };
 
 /** The latest action result of the page, card, panel or dialog that owns it, as in LEXIS. */
-export function ActionResultNotification({ result, onClose, className }: ActionResultNotificationProps) {
+export function ActionResultNotification({ result, onClose, className, focusOnReveal }: ActionResultNotificationProps) {
   // A release reload waits while a result is on screen: a create, duplicate or delete changes page with one.
   useHoldReleaseReload(true);
   return (
@@ -21,6 +23,7 @@ export function ActionResultNotification({ result, onClose, className }: ActionR
       className={className}
       onCloseButtonClick={onClose}
       revealKey={result}
+      focusOnReveal={focusOnReveal}
     />
   );
 }
