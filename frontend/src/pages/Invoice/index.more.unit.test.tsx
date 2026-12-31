@@ -787,6 +787,33 @@ describe('InvoicePage — submit, status change, duplicate & delete results', ()
     );
   });
 
+  it('a cancel sends the version its dialog opened at, even after a background refetch', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => (
+      <QueryClientProvider client={qc}>
+        <InvoicePage />
+      </QueryClientProvider>
+    );
+    h.params.id = '1';
+    // Without a number, the dialog still names what it cancels.
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'PRO', invNumber: null }), isLoading: false };
+    const { rerender } = render(tree());
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    fireEvent.change(screen.getByLabelText('Reviewer comment'), { target: { value: 'Because.' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cancel this invoice?' });
+
+    // Another user's change arrives while the dialog is open: the cancel must meet a version conflict.
+    h.invoiceQuery = { data: makeInvoice({ invStatus: 'PRO', invNumber: null, version: 'v5' }), isLoading: false };
+    rerender(tree());
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel invoice' }));
+
+    expect(h.mutations.changeStatus.mutate).toHaveBeenCalledWith(
+      { id: 1, expectedVersion: 'v4', body: { status: 'CAN', reviewComments: 'Because.' } },
+      expect.anything(),
+    );
+  });
+
   it('Duplicate failure shows the duplicate error', async () => {
     h.mutations.duplicate.mutate.mockImplementation((_id: unknown, opts: MutationOpts) => {
       opts.onError?.(new Error('boom'));
