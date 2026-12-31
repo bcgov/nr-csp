@@ -77,12 +77,17 @@ const SearchableSelect = <ItemType,>({
     labelOf(option).toLowerCase().includes(query) || codeOf(option).toLowerCase().includes(query);
 
   const query = queryFrom(inputText);
-  const hasMatch = query !== '' && options.some((option) => isMatch(option, query));
+  const isTypedInFull = (option: Option<ItemType>): boolean =>
+    labelOf(option).toLowerCase() === query || codeOf(option).toLowerCase() === query;
+  const matches = query ? options.filter((option) => isMatch(option, query)) : [];
+  // Enter takes a name or code typed in full, then the first real option: "L" is grade L, not All.
+  const bestMatch = matches.find(isTypedInFull) ?? matches.find((option) => option !== ALL_OPTION) ?? matches[0];
+  const bestMatchIndex = matches.indexOf(bestMatch);
 
   // Carbon highlights a match on the label only, so Enter would drop a match on the code.
   useEffect(() => {
-    if (hasMatch) downshiftActions.current?.setHighlightedIndex(0);
-  }, [inputText, hasMatch]);
+    if (bestMatchIndex !== -1) downshiftActions.current?.setHighlightedIndex(bestMatchIndex);
+  }, [inputText, bestMatchIndex]);
 
   return (
     <ComboBox<Option<ItemType>>

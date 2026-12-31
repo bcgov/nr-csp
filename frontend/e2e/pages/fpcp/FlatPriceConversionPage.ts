@@ -80,8 +80,9 @@ export class FlatPriceConversionPage {
     await this.selectFilter('#maturity-filter', label);
   }
 
-  async filterBySortCode(code: string): Promise<void> {
-    await this.selectFilter('#sort-code-filter', code);
+  /** The label holds the code and the description, e.g. "D - Deciduous". */
+  async filterBySortCode(label: string): Promise<void> {
+    await this.selectFilter('#sort-code-filter', label);
   }
 
   /** The filter-row Grade dropdown. Lists ALL grades — it is not narrowed by species (see 3 above). */

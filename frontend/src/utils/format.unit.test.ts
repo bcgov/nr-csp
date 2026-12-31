@@ -8,7 +8,21 @@ import {
   formatUsername,
   formDateValue,
   isIsoDate,
+  sortCodeLabel,
 } from './format';
+
+// ── sortCodeLabel ───────────────────────────────────────────────────────────
+
+describe('sortCodeLabel', () => {
+  it('joins the code and its description', () => {
+    expect(sortCodeLabel({ code: 'A', description: 'Sawlog' })).toBe('A - Sawlog');
+  });
+
+  it('shows the code alone without a description, and nothing without an item', () => {
+    expect(sortCodeLabel({ code: 'A', description: '' })).toBe('A');
+    expect(sortCodeLabel(null)).toBe('');
+  });
+});
 
 // ── formatNumber ────────────────────────────────────────────────────────────
 

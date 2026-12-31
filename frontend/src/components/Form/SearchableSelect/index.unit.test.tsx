@@ -235,6 +235,38 @@ describe('SearchableSelect — All option', () => {
     expect(input).toHaveValue('All');
   });
 
+  it.each([
+    ['l', 'L'],
+    ['h', 'H'],
+    ['all', null],
+  ])('takes the option typed in full on Enter, not the first that contains it: %s', async (typedText, expected) => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <SearchableSelect
+        id="grade"
+        titleText="Grade"
+        allOptionLabel="All"
+        items={['BH', 'H', 'L']}
+        selectedItem="BH"
+        onChange={onChange}
+      />,
+    );
+    await user.click(screen.getByRole('combobox', { name: 'Grade' }));
+    await user.keyboard(`${typedText}{Enter}`);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ selectedItem: expected });
+  });
+
+  it('takes a partial match over All on Enter', async () => {
+    const { input, onChange, user } = renderField({
+      allOptionLabel: 'All',
+      items: [{ code: 'BAL', description: 'Balsam' }],
+    });
+    await user.click(input);
+    await user.keyboard('al{Enter}');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ selectedItem: { code: 'BAL', description: 'Balsam' } });
+  });
+
   it('shows All again when its own text is deleted', async () => {
     const { input, onChange, user } = renderField({ allOptionLabel: 'All' });
     await user.clear(input);

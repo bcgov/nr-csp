@@ -37,7 +37,7 @@ import {
 } from '@/services/invoice.service';
 import { fieldErrorText } from '@/utils/fieldErrorText';
 import { focusFirstInvalidField } from '@/utils/focusFirstInvalidField';
-import { formatCurrency, formatNumber } from '@/utils/format';
+import { formatCurrency, formatNumber, sortCodeLabel } from '@/utils/format';
 import { computeLineAmount, validateLineItem } from '@/validations/invoice/invoice';
 import { splitMessages } from '@/validations/validationResult';
 
@@ -151,9 +151,6 @@ type InvoiceLineItemsProps = {
 
 const findByCode = (items: LookupItemResponse[], code: string): LookupItemResponse | null =>
   code ? (items.find((item) => item.code === code) ?? null) : null;
-
-const sortCodeLabel = (item: LookupItemResponse | null | undefined): string =>
-  item ? `${item.code} - ${item.description}` : '';
 
 const lookupCode = (item: LookupItemResponse | null | undefined): string => item?.code ?? '';
 
@@ -821,9 +818,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
             title={panelTitle}
             contentSelector=".invoice-page"
             initialFocusSelector={
-              panel?.kind === 'edit-group'
-                ? '#line-item-group-secondary-sort button'
-                : '#line-item-secondary-sort button'
+              panel?.kind === 'edit-group' ? '#line-item-group-secondary-sort' : '#line-item-secondary-sort'
             }
             launcherRef={panelLauncherRef}
             fallbackFocusSelector="#invoice-line-items"

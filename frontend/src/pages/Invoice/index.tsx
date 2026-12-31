@@ -92,7 +92,7 @@ import {
   useSpeciesLookupQuery,
 } from '@/services/lookup.service';
 import { getClientsByNumber } from '@/services/search.service';
-import { formatCurrency, formatIsoDate, formatNumber, formatUsername } from '@/utils/format';
+import { formatCurrency, formatIsoDate, formatNumber, formatUsername, sortCodeLabel } from '@/utils/format';
 import { downloadBlob } from '@/utils/report';
 import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
 
@@ -170,9 +170,6 @@ type InvoiceActionResult = ActionResult & {
 
 const findByCode = (items: LookupItemResponse[], code: string | null | undefined): LookupItemResponse | null =>
   code ? (items.find((i) => i.code === code) ?? null) : null;
-
-const sortCodeLabel = (item: LookupItemResponse | null | undefined): string =>
-  item ? `${item.code} - ${item.description}` : '';
 
 /** The header fields the form holds and a save sends. */
 type InvoiceHeaderValues = {
