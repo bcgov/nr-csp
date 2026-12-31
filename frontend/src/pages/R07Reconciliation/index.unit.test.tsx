@@ -147,7 +147,7 @@ describe('R07ReconciliationPage', () => {
       expect(screen.getByLabelText(/end date/i)).toHaveValue('2026-03-31');
     });
 
-    it('keeps a manually-entered end date until start date or time frame change again, and resets time frame to Select...', () => {
+    it('keeps a manually-entered end date until start date or time frame change again, and clears the time frame', () => {
       renderPage();
       fireEvent.input(screen.getByLabelText(/start date/i), { target: { value: '2026-03-15' } });
       fireEvent.click(screen.getByRole('combobox', { name: /time frame/i }));
@@ -156,7 +156,7 @@ describe('R07ReconciliationPage', () => {
 
       fireEvent.input(screen.getByLabelText(/end date/i), { target: { value: '2026-03-20' } });
       expect(screen.getByLabelText(/end date/i)).toHaveValue('2026-03-20');
-      expect(screen.getByRole('combobox', { name: /time frame/i })).toHaveTextContent('Select...');
+      expect(screen.getByRole('combobox', { name: /time frame/i })).toHaveValue('');
     });
   });
 

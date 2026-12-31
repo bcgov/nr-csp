@@ -30,7 +30,8 @@ the invoice date. Mixed growth invoices use the old growth rows.
 ### Find flat price conversions
 
 1. **Table maintenance › Flat price conversion**.
-2. Choose any of **Maturity**, **Species**, **Sort** and **Grade**.
+2. Choose any of **Maturity**, **Species**, **Sort** and **Grade**, or leave
+   them on **All**.
 3. Select **Search**.
 
 ![Flat price conversion rows](images/05-flat-price-conversion.png)

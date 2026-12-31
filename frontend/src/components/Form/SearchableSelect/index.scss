@@ -12,4 +12,10 @@
     background: transparent;
     color: inherit;
   }
+
+  // All and a read-only value can't be cleared.
+  &--all .cds--list-box__selection,
+  .cds--combo-box--readonly .cds--list-box__selection {
+    display: none;
+  }
 }

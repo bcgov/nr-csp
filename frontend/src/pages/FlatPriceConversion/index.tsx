@@ -37,7 +37,7 @@ import {
   useGradesBySpeciesLookupQuery,
   type LookupItemResponse,
 } from '@/services/lookup.service';
-import { formatShortDate, formDateValue } from '@/utils/format';
+import { formatShortDate, formDateValue, sortCodeLabel } from '@/utils/format';
 import { downloadBlob, type TableExportFormat } from '@/utils/report';
 import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
 
@@ -59,34 +59,32 @@ type FlatPriceConversionTableRow = Omit<FlatPriceConversionResponse, 'id'> & { i
 const DEFAULT_PAGE_SIZE = 100;
 const PendingIcon = () => <Loading small withOverlay={false} description="" />;
 
+// Falls back to the code alone, so a chosen value never shows as empty or All when its lookup hasn't loaded.
+const itemForCode = (items: LookupItemResponse[], code: string | null): LookupItemResponse | null =>
+  code ? (items.find((item) => item.code === code) ?? { code, description: '' }) : null;
+
+const descriptionOrCode = (item: LookupItemResponse): string => item.description || item.code;
+
 function FlatPriceConversionFormFields({
   form,
   mode,
   maturityItems,
   speciesItems,
   gradeOptions,
-  sortCodeOptions,
+  sortCodeItems,
 }: {
   form: ReturnType<typeof useFlatPriceConversionForm>;
   mode: 'add' | 'edit';
   maturityItems: LookupItemResponse[];
   speciesItems: LookupItemResponse[];
   gradeOptions: string[];
-  sortCodeOptions: string[];
+  sortCodeItems: LookupItemResponse[];
 }) {
   const { values, errors, set, setValue, apiErrorMessage } = form;
   // As in legacy, an existing row's maturity, species, sort and grade can't change.
   const isEdit = mode === 'edit';
   // Locked while saving, so nothing typed is left out of the save and lost when the panel closes.
   const isSaving = form.isPending;
-
-  const maturityDescriptions = maturityItems.map((m) => m.description);
-  const maturityByDescription = Object.fromEntries(maturityItems.map((m) => [m.description, m.code]));
-  const selectedMaturityDescription = maturityItems.find((m) => m.code === values.maturity)?.description ?? null;
-
-  const speciesDescriptions = speciesItems.map((s) => s.description);
-  const speciesByDescription = Object.fromEntries(speciesItems.map((s) => [s.description, s.code]));
-  const selectedSpeciesDescription = speciesItems.find((s) => s.code === values.species)?.description ?? null;
 
   return (
     <>
@@ -110,11 +108,11 @@ function FlatPriceConversionFormFields({
           id={`${mode}-species`}
           titleText={<RequiredLabel>Species</RequiredLabel>}
           readOnly={isEdit || isSaving}
-          label=""
-          items={speciesDescriptions}
-          selectedItem={selectedSpeciesDescription}
+          items={speciesItems}
+          itemToString={descriptionOrCode}
+          selectedItem={itemForCode(speciesItems, values.species)}
           onChange={({ selectedItem }) => {
-            setValue('species', selectedItem ? (speciesByDescription[selectedItem] ?? '') : '');
+            setValue('species', selectedItem?.code ?? '');
             setValue('grade', '');
           }}
           invalid={!!errors.species}
@@ -124,10 +122,10 @@ function FlatPriceConversionFormFields({
           id={`${mode}-sort-code`}
           titleText={<RequiredLabel>Sort</RequiredLabel>}
           readOnly={isEdit || isSaving}
-          label=""
-          items={sortCodeOptions}
-          selectedItem={values.sortCode || null}
-          onChange={({ selectedItem }) => setValue('sortCode', selectedItem ?? '')}
+          items={sortCodeItems}
+          itemToString={sortCodeLabel}
+          selectedItem={itemForCode(sortCodeItems, values.sortCode)}
+          onChange={({ selectedItem }) => setValue('sortCode', selectedItem?.code ?? '')}
           invalid={!!errors.sortCode}
           invalidText={errors.sortCode}
         />
@@ -135,7 +133,6 @@ function FlatPriceConversionFormFields({
           id={`${mode}-grade`}
           titleText={<RequiredLabel>Grade</RequiredLabel>}
           readOnly={isEdit || isSaving}
-          label=""
           items={gradeOptions}
           selectedItem={values.grade || null}
           onChange={({ selectedItem }) => setValue('grade', selectedItem ?? '')}
@@ -147,12 +144,10 @@ function FlatPriceConversionFormFields({
           id={`${mode}-maturity`}
           titleText={<RequiredLabel>Maturity</RequiredLabel>}
           readOnly={isEdit || isSaving}
-          label=""
-          items={maturityDescriptions}
-          selectedItem={selectedMaturityDescription}
-          onChange={({ selectedItem }) =>
-            setValue('maturity', selectedItem ? (maturityByDescription[selectedItem] ?? '') : '')
-          }
+          items={maturityItems}
+          itemToString={descriptionOrCode}
+          selectedItem={itemForCode(maturityItems, values.maturity)}
+          onChange={({ selectedItem }) => setValue('maturity', selectedItem?.code ?? '')}
           invalid={!!errors.maturity}
           invalidText={errors.maturity}
         />
@@ -253,17 +248,13 @@ export function FlatPriceConversionPage() {
   const sortCodeQuery = useSortCodesLookupQuery();
 
   const gradeFilterOptions = (gradeQuery.data ?? []).map((g) => g.code);
-  const sortCodeOptions = (sortCodeQuery.data ?? []).map((s) => s.code);
+  const maturityItems = maturityQuery.data ?? [];
+  const speciesItems = speciesQuery.data ?? [];
+  const sortCodeItems = sortCodeQuery.data ?? [];
 
-  const maturityDescriptions = Object.fromEntries((maturityQuery.data ?? []).map((m) => [m.code, m.description]));
-  const speciesDescriptions = Object.fromEntries((speciesQuery.data ?? []).map((s) => [s.code, s.description]));
-  const sortCodeDescriptions = Object.fromEntries((sortCodeQuery.data ?? []).map((s) => [s.code, s.description]));
-
-  const maturityFilterItems = (maturityQuery.data ?? []).map((m) => m.description);
-  const maturityCodeByDescription = Object.fromEntries((maturityQuery.data ?? []).map((m) => [m.description, m.code]));
-
-  const speciesFilterItems = (speciesQuery.data ?? []).map((s) => s.description);
-  const speciesCodeByDescription = Object.fromEntries((speciesQuery.data ?? []).map((s) => [s.description, s.code]));
+  const maturityDescriptions = Object.fromEntries(maturityItems.map((m) => [m.code, m.description]));
+  const speciesDescriptions = Object.fromEntries(speciesItems.map((s) => [s.code, s.description]));
+  const sortCodeDescriptions = Object.fromEntries(sortCodeItems.map((s) => [s.code, s.description]));
 
   const editRow = modal.kind === 'edit' ? modal.row : undefined;
 
@@ -446,38 +437,37 @@ export function FlatPriceConversionPage() {
             <SearchableSelect
               id="maturity-filter"
               titleText="Maturity"
-              label=""
-              items={maturityFilterItems}
-              selectedItem={filterMaturity ? (maturityDescriptions[filterMaturity] ?? null) : null}
-              onChange={({ selectedItem }) =>
-                setFilterMaturity(selectedItem ? (maturityCodeByDescription[selectedItem] ?? null) : null)
-              }
+              allOptionLabel="All"
+              items={maturityItems}
+              itemToString={descriptionOrCode}
+              selectedItem={itemForCode(maturityItems, filterMaturity)}
+              onChange={({ selectedItem }) => setFilterMaturity(selectedItem?.code ?? null)}
             />
             <SearchableSelect
               id="species-filter"
               titleText="Species"
-              label=""
-              items={speciesFilterItems}
-              selectedItem={filterSpecies ? (speciesDescriptions[filterSpecies] ?? null) : null}
-              onChange={({ selectedItem }) =>
-                setFilterSpecies(selectedItem ? (speciesCodeByDescription[selectedItem] ?? null) : null)
-              }
+              allOptionLabel="All"
+              items={speciesItems}
+              itemToString={descriptionOrCode}
+              selectedItem={itemForCode(speciesItems, filterSpecies)}
+              onChange={({ selectedItem }) => setFilterSpecies(selectedItem?.code ?? null)}
             />
             <SearchableSelect
               id="sort-code-filter"
               titleText="Sort"
-              label=""
-              items={sortCodeOptions}
-              selectedItem={filterSortCode}
-              onChange={({ selectedItem }) => setFilterSortCode(selectedItem ?? null)}
+              allOptionLabel="All"
+              items={sortCodeItems}
+              itemToString={sortCodeLabel}
+              selectedItem={itemForCode(sortCodeItems, filterSortCode)}
+              onChange={({ selectedItem }) => setFilterSortCode(selectedItem?.code ?? null)}
             />
             <SearchableSelect
               id="grade-filter"
               titleText="Grade"
-              label=""
+              allOptionLabel="All"
               items={gradeFilterOptions}
               selectedItem={filterGrade}
-              onChange={({ selectedItem }) => setFilterGrade(selectedItem ?? null)}
+              onChange={({ selectedItem }) => setFilterGrade(selectedItem)}
             />
           </>
         }
@@ -541,10 +531,10 @@ export function FlatPriceConversionPage() {
         <FlatPriceConversionFormFields
           form={editorForm}
           mode={modal.kind === 'edit' ? 'edit' : 'add'}
-          maturityItems={maturityQuery.data ?? []}
-          speciesItems={speciesQuery.data ?? []}
+          maturityItems={maturityItems}
+          speciesItems={speciesItems}
           gradeOptions={(modal.kind === 'edit' ? editGradeQuery : addGradeQuery).data?.map((g) => g.code) ?? []}
-          sortCodeOptions={sortCodeOptions}
+          sortCodeItems={sortCodeItems}
         />
       </DetailSidePanel>
 

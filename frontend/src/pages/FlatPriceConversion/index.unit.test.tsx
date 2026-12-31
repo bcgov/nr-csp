@@ -388,6 +388,9 @@ describe('FlatPriceConversionPage', () => {
     }
     expect(document.querySelector('#edit-flat-price-conversion')).not.toHaveAttribute('readonly');
     expect(document.querySelector('#edit-flat-price-conversion')).toHaveValue(100);
+    // The lookups list active codes only, so a row's own code shows even when it isn't one of them.
+    expect(document.querySelector('#edit-species')).toHaveValue('FD');
+    expect(document.querySelector('#edit-sort-code')).toHaveValue('C');
   });
 
   it('keeps a typed date and saves it', async () => {
@@ -540,5 +543,43 @@ describe('FlatPriceConversionPage', () => {
     expect((pageSelect as HTMLSelectElement).value).toBe('2');
 
     expect(await screen.findByDisplayValue(/Douglas Fir/i)).toBeInTheDocument();
+  });
+
+  it('shows the code of a restored filter whose lookup failed, and All clears it', async () => {
+    const user = userEvent.setup();
+    window.sessionStorage.setItem(`${NS}.filterSpecies`, JSON.stringify('FD'));
+    vi.mocked(lookup.useSpeciesLookupQuery).mockReturnValue({ data: undefined, isError: true } as any);
+    renderPage();
+    const species = screen.getByRole('combobox', { name: 'Species' });
+    expect(species).toHaveValue('FD');
+
+    await user.click(species);
+    await user.click(screen.getByRole('option', { name: 'All' }));
+    clickSearch();
+    expect(species).toHaveValue('All');
+    expect(service.useSearchFlatPriceConversionsQuery).toHaveBeenLastCalledWith(
+      expect.objectContaining({ species: null }),
+      true,
+    );
+  });
+
+  it('finds a sort by its description and searches by its code', async () => {
+    const user = userEvent.setup();
+    vi.mocked(lookup.useSortCodesLookupQuery).mockReturnValue({
+      data: [
+        { code: 'A', description: 'Sawlog' },
+        { code: 'P', description: 'Pulp' },
+      ],
+    } as any);
+    renderPage();
+    const sort = screen.getByRole('combobox', { name: 'Sort' });
+    await user.click(sort);
+    await user.keyboard('sawlog{Enter}');
+    expect(sort).toHaveValue('A - Sawlog');
+    clickSearch();
+    expect(service.useSearchFlatPriceConversionsQuery).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sortCode: 'A' }),
+      true,
+    );
   });
 });

@@ -37,7 +37,7 @@ import ClientNumberAutocomplete from '@/components/Form/ClientNumberAutocomplete
 import DateInput from '@/components/Form/DateInput';
 import RequiredFieldsLegend from '@/components/Form/RequiredFieldsLegend';
 import RequiredLabel from '@/components/Form/RequiredLabel';
-import SingleSelect from '@/components/Form/SingleSelect';
+import SearchableSelect from '@/components/Form/SearchableSelect';
 import TagInput from '@/components/Form/TagInput';
 import TextArea from '@/components/Form/TextArea';
 import { useDiscardChangesPrompt } from '@/hooks/useDiscardChangesPrompt';
@@ -94,7 +94,14 @@ import {
 import { getClientsByNumber } from '@/services/search.service';
 import { fieldErrorText } from '@/utils/fieldErrorText';
 import { focusFirstInvalidField } from '@/utils/focusFirstInvalidField';
-import { formatCurrency, formatIsoDate, formatNumber, formatUsername, formDateValue } from '@/utils/format';
+import {
+  formatCurrency,
+  formatIsoDate,
+  formatNumber,
+  formatUsername,
+  formDateValue,
+  sortCodeLabel,
+} from '@/utils/format';
 import { downloadBlob } from '@/utils/report';
 import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
 
@@ -183,9 +190,6 @@ type InvoiceActionResult = ActionResult & {
 
 const findByCode = (items: LookupItemResponse[], code: string | null | undefined): LookupItemResponse | null =>
   code ? (items.find((i) => i.code === code) ?? null) : null;
-
-const sortCodeLabel = (item: LookupItemResponse | null | undefined): string =>
-  item ? `${item.code} - ${item.description}` : '';
 
 /** The header fields the form holds and a save sends. */
 type InvoiceHeaderValues = {
@@ -1538,7 +1542,7 @@ export function InvoicePage() {
                   label="Invoice type"
                   value={lookupDescription(findByCode(invoiceTypeItems, invTypeCode)) || invTypeCode}
                   edit={
-                    <SingleSelect
+                    <SearchableSelect
                       id="inv-type"
                       titleText={<RequiredLabel>Invoice type</RequiredLabel>}
                       items={invoiceTypeItems}
@@ -1611,7 +1615,7 @@ export function InvoicePage() {
                   label="Submitted by"
                   value={submittedByCode}
                   edit={
-                    <SingleSelect
+                    <SearchableSelect
                       id="submitted-by"
                       titleText={<RequiredLabel>Submitted by</RequiredLabel>}
                       items={SUBMITTED_BY_OPTIONS}
@@ -1746,7 +1750,7 @@ export function InvoicePage() {
                   label="Maturity"
                   value={lookupDescription(findByCode(maturityItems, maturityCode)) || maturityCode}
                   edit={
-                    <SingleSelect
+                    <SearchableSelect
                       id="maturity"
                       titleText={<RequiredLabel>Maturity</RequiredLabel>}
                       items={maturityItems}
@@ -1777,7 +1781,7 @@ export function InvoicePage() {
                   label="Primary sort code"
                   value={sortCodeLabel(findByCode(sortCodeItems, primarySortCodeValue)) || primarySortCodeValue}
                   edit={
-                    <SingleSelect
+                    <SearchableSelect
                       id="primary-sort-code"
                       titleText="Primary sort code"
                       items={sortCodeItems}

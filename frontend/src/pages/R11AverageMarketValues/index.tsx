@@ -3,7 +3,7 @@ import React from 'react';
 
 import DateInput from '@/components/Form/DateInput';
 import RequiredLabel from '@/components/Form/RequiredLabel';
-import SingleSelect from '@/components/Form/SingleSelect';
+import SearchableSelect from '@/components/Form/SearchableSelect';
 import TaggedMultiSelect from '@/components/Form/TaggedMultiSelect';
 import ReportPageLayout from '@/components/Layout/ReportPageLayout';
 import { useEndDateAutoFill } from '@/hooks/useEndDateAutoFill';
@@ -99,14 +99,13 @@ export function R11AverageMarketValuesPage() {
               setDateTo(dates[0] ?? null);
               clearFieldError('endDate');
               // Manually editing end date breaks its link to time frame — reset
-              // the selector back to "Select..." so it doesn't imply it's still driving the value.
+              // the selector to empty so it doesn't imply it's still driving the value.
               if (timeFrame) setTimeFrame('');
             }}
           />
-          <SingleSelect
+          <SearchableSelect
             id="time-frame"
             titleText={<RequiredLabel>Time frame</RequiredLabel>}
-            label=""
             items={TIME_FRAME_ITEMS}
             selectedItem={TIME_FRAME_ITEMS.find((i) => i.id === timeFrame) ?? null}
             itemToString={itemToString}
@@ -123,10 +122,9 @@ export function R11AverageMarketValuesPage() {
             itemToKey={(m) => m.code}
             onChange={({ selectedItems }) => setSelectedMaturities(selectedItems ?? [])}
           />
-          <SingleSelect
+          <SearchableSelect
             id="report-type"
             titleText={<RequiredLabel>Report type</RequiredLabel>}
-            label=""
             items={modellingCodeItems}
             selectedItem={selectedModellingCode}
             disabled={false}
