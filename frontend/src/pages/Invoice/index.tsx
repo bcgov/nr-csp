@@ -93,6 +93,7 @@ import {
   useSpeciesLookupQuery,
 } from '@/services/lookup.service';
 import { getClientsByNumber } from '@/services/search.service';
+import { fieldErrorText } from '@/utils/fieldErrorText';
 import { formatCurrency, formatIsoDate, formatNumber, formatUsername } from '@/utils/format';
 import { downloadBlob } from '@/utils/report';
 import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
@@ -589,7 +590,8 @@ export function InvoicePage() {
   // The invoice and version the open delete dialog confirms, captured when it opened, so a refetch
   // meanwhile fails the version check rather than deleting changes the user never saw.
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; version: string } | null>(null);
-  const [isAskingToCancel, setAskingToCancel] = useState(false);
+  // The version the open cancel dialog confirms, captured like deleteTarget's.
+  const [versionToCancel, setVersionToCancel] = useState<string | null>(null);
   // Why the last delete failed; the dialog stays open with it, as in LEXIS.
   const [deleteError, setDeleteError] = useState<string | null>(null);
   // Someone else saved the invoice first, so the last change to it or its line items was refused.
@@ -649,7 +651,7 @@ export function InvoicePage() {
     setDeleteTarget(null);
     setDeleteError(null);
     setStaleRecord(null);
-    setAskingToCancel(false);
+    setVersionToCancel(null);
 
     applyHeaderValues(isExisting ? EMPTY_HEADER_VALUES : NEW_INVOICE_HEADER_VALUES);
     setSubmittingClientCity('');
@@ -969,7 +971,7 @@ export function InvoicePage() {
     const page: ValidationMessageResponse[] = [];
     errors.forEach((err) => {
       const field = fieldMap[err.messageKey];
-      if (field) inline[field] = err.message || err.messageKey;
+      if (field) inline[field] = fieldErrorText(err.message || err.messageKey);
       else page.push(err);
     });
     setFieldErrors(inline);
@@ -1246,12 +1248,15 @@ export function InvoicePage() {
     return false;
   };
 
-  const runStatusChange = (status: 'APP' | 'REJ' | 'CAN' | 'UNA', requiresComment: boolean) => {
-    if (!invoiceId || !loadedInvoice) return;
+  const runStatusChange = (
+    status: 'APP' | 'REJ' | 'CAN' | 'UNA',
+    requiresComment: boolean,
+    expectedVersion = loadedInvoice?.version,
+  ) => {
+    if (!invoiceId || !expectedVersion) return;
     if (requiresComment && !hasRequiredReviewerComment()) return;
     setReviewerCommentError('');
     clearErrors();
-    const expectedVersion = loadedInvoice.version;
     const failHeaderWrite = beginHeaderWrite();
     changeStatusMutation.mutate(
       {
@@ -1284,12 +1289,13 @@ export function InvoicePage() {
   const handleReject = () => runStatusChange('REJ', true);
   // Asked only once the comment is there, so the answer is always acted on.
   const requestCancelInvoice = () => {
-    if (!invoiceId || !hasRequiredReviewerComment()) return;
-    setAskingToCancel(true);
+    if (!loadedInvoice || !hasRequiredReviewerComment()) return;
+    setVersionToCancel(loadedInvoice.version);
   };
   const handleCancel = () => {
-    setAskingToCancel(false);
-    runStatusChange('CAN', true);
+    if (versionToCancel === null) return;
+    setVersionToCancel(null);
+    runStatusChange('CAN', true, versionToCancel);
   };
   const handleUnapprove = () => runStatusChange('UNA', true);
 
@@ -2088,14 +2094,15 @@ export function InvoicePage() {
       />
 
       <ConfirmationModal
-        open={isAskingToCancel}
+        open={versionToCancel !== null}
         danger
-        title={`Cancel invoice ${loadedInvoice?.invNumber}?`}
+        // Legacy and electronic invoices can lack a number.
+        title={loadedInvoice?.invNumber ? `Cancel invoice ${loadedInvoice.invNumber}?` : 'Cancel this invoice?'}
         description="The invoice's status will change to Cancelled."
         cancelLabel="Keep invoice"
         confirmLabel="Cancel invoice"
         onConfirm={handleCancel}
-        onClose={() => setAskingToCancel(false)}
+        onClose={() => setVersionToCancel(null)}
       />
 
       {discardPrompt}

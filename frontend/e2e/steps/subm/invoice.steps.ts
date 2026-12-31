@@ -227,7 +227,7 @@ Then('the invoice totals reflect the added line item', async ({ invoicePage }) =
   // Both must agree, which is what catches a grouping bug that leaves the header right and the
   // summary wrong.
   await expect(invoicePage.fieldValue('Total pieces')).toHaveText(singleLineItem.rendered.pieces);
-  await expect(invoicePage.fieldValue('Total volume (m3)')).toHaveText(singleLineItem.rendered.volume);
+  await expect(invoicePage.fieldValue('Total volume (m³)')).toHaveText(singleLineItem.rendered.volume);
   await expect(invoicePage.fieldValue('Total amount')).toHaveText(singleLineItem.rendered.amount);
 
   const totals = await invoicePage.rowCells(invoicePage.invoiceTotalsRow);

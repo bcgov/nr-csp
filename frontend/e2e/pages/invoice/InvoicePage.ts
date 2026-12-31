@@ -310,7 +310,7 @@ export class InvoicePage {
 
   /**
    * A read-only field's value in the header cards, addressed by its visible label ("Total pieces",
-   * "Total volume (m3)", "Total amount", or any field of a header the user can't edit).
+   * "Total volume (m³)", "Total amount", or any field of a header the user can't edit).
    *
    * Each read-only field is a `dl.record-field` holding its label `dt` and value `dd`, so this
    * filters to the field whose label matches exactly and reads its value — no positional indexing.
