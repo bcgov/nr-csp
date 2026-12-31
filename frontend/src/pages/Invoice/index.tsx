@@ -588,7 +588,8 @@ export function InvoicePage() {
   // The invoice and version the open delete dialog confirms, captured when it opened, so a refetch
   // meanwhile fails the version check rather than deleting changes the user never saw.
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; version: string } | null>(null);
-  const [isAskingToCancel, setAskingToCancel] = useState(false);
+  // The version the open cancel dialog confirms, captured like deleteTarget's.
+  const [versionToCancel, setVersionToCancel] = useState<string | null>(null);
   // Why the last delete failed; the dialog stays open with it, as in LEXIS.
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -645,7 +646,7 @@ export function InvoicePage() {
     setActionResult((current) => (current?.keepFor === (invoiceId ?? 'new') ? current : null));
     setDeleteTarget(null);
     setDeleteError(null);
-    setAskingToCancel(false);
+    setVersionToCancel(null);
 
     applyHeaderValues(isExisting ? EMPTY_HEADER_VALUES : NEW_INVOICE_HEADER_VALUES);
     setSubmittingClientCity('');
@@ -1237,12 +1238,15 @@ export function InvoicePage() {
     return false;
   };
 
-  const runStatusChange = (status: 'APP' | 'REJ' | 'CAN' | 'UNA', requiresComment: boolean) => {
-    if (!invoiceId || !loadedInvoice) return;
+  const runStatusChange = (
+    status: 'APP' | 'REJ' | 'CAN' | 'UNA',
+    requiresComment: boolean,
+    expectedVersion = loadedInvoice?.version,
+  ) => {
+    if (!invoiceId || !expectedVersion) return;
     if (requiresComment && !hasRequiredReviewerComment()) return;
     setReviewerCommentError('');
     clearErrors();
-    const expectedVersion = loadedInvoice.version;
     const failHeaderWrite = beginHeaderWrite();
     changeStatusMutation.mutate(
       {
@@ -1275,12 +1279,13 @@ export function InvoicePage() {
   const handleReject = () => runStatusChange('REJ', true);
   // Asked only once the comment is there, so the answer is always acted on.
   const requestCancelInvoice = () => {
-    if (!invoiceId || !hasRequiredReviewerComment()) return;
-    setAskingToCancel(true);
+    if (!loadedInvoice || !hasRequiredReviewerComment()) return;
+    setVersionToCancel(loadedInvoice.version);
   };
   const handleCancel = () => {
-    setAskingToCancel(false);
-    runStatusChange('CAN', true);
+    if (versionToCancel === null) return;
+    setVersionToCancel(null);
+    runStatusChange('CAN', true, versionToCancel);
   };
   const handleUnapprove = () => runStatusChange('UNA', true);
 
@@ -2072,14 +2077,15 @@ export function InvoicePage() {
       />
 
       <ConfirmationModal
-        open={isAskingToCancel}
+        open={versionToCancel !== null}
         danger
-        title={`Cancel invoice ${loadedInvoice?.invNumber}?`}
+        // Legacy and electronic invoices can lack a number.
+        title={loadedInvoice?.invNumber ? `Cancel invoice ${loadedInvoice.invNumber}?` : 'Cancel this invoice?'}
         description="The invoice's status will change to Cancelled."
         cancelLabel="Keep invoice"
         confirmLabel="Cancel invoice"
         onConfirm={handleCancel}
-        onClose={() => setAskingToCancel(false)}
+        onClose={() => setVersionToCancel(null)}
       />
 
       {discardPrompt}

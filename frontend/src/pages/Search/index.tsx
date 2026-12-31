@@ -28,6 +28,7 @@ import {
 } from '@/services/search.service';
 import { formatIsoDate, formatShortDate } from '@/utils/format';
 import { isModifiedClick } from '@/utils/link';
+import { searchErrorMessage } from '@/utils/searchErrorMessage';
 
 type InvoiceRow = {
   id: string;
@@ -157,10 +158,10 @@ export function SearchPage() {
     keyword: keyword || undefined,
   };
 
-  const { data, isLoading, isPlaceholderData, isError, refetch } = useSearchQuery(queryParams, hasSearched);
+  const { data, isLoading, isPlaceholderData, isError, error, refetch } = useSearchQuery(queryParams, hasSearched);
 
   // The message above stands in for the table, unless rows from an earlier load are still there to show.
-  const isLoadFailure = hasSearched && isError && !data;
+  const isLoadFailure = hasSearched && isError && !data?.content.length;
 
   const rows: InvoiceRow[] = hasSearched ? (data?.content ?? []).map(toInvoiceRow) : [];
   const totalElements = hasSearched ? (data?.totalElements ?? 0) : 0;
@@ -217,7 +218,7 @@ export function SearchPage() {
       subtitle="Find invoices by number, date, client or status."
       onSearch={executeSearch}
       onClear={handleClearFilters}
-      error={hasSearched && isError ? 'Failed to load results. Please try again.' : null}
+      error={hasSearched && isError ? searchErrorMessage(error) : null}
       filters={
         <>
           <TextInput
