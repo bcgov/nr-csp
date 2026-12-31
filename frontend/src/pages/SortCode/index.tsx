@@ -22,7 +22,7 @@ import {
   type SortCodeResponse,
   extractApiErrorMessage,
 } from '@/services/sortcode.service';
-import { formatDisplayDate, formDateValue } from '@/utils/format';
+import { formatShortDate, formDateValue } from '@/utils/format';
 import { downloadBlob, type TableExportFormat } from '@/utils/report';
 import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
 
@@ -204,16 +204,14 @@ export function SortCodePage() {
     saveFailed: isEditorOpen && editorForm.saveFailed,
     discard: closeModal,
   });
+  // An edit that changes nothing closes without saving, as in LEXIS.
+  const saveEditor = () => (modal.kind === 'edit' && !editorForm.isDirty ? closeModal() : editorForm.handleSubmit());
 
   const columns: ResultsTableColumn<SortCodeRow>[] = [
     { key: 'sortCode', header: 'Sort code' },
     { key: 'description', header: 'Description' },
-    { key: 'effectiveDate', header: 'Effective date', renderCell: (row) => formatDisplayDate(row.effectiveDate) },
-    {
-      key: 'expiryDate',
-      header: 'Expiry date',
-      renderCell: (row) => (row.expiryDate ? formatDisplayDate(row.expiryDate) : '-'),
-    },
+    { key: 'effectiveDate', header: 'Effective date', renderCell: (row) => formatShortDate(row.effectiveDate) },
+    { key: 'expiryDate', header: 'Expiry date', renderCell: (row) => formatShortDate(row.expiryDate) },
     ...(canEditOrDelete
       ? [
           {
@@ -296,7 +294,10 @@ export function SortCodePage() {
         ) : null}
 
         <Column sm={4} md={8} lg={16}>
-          <TableResultsToolbar totalItems={isLoading || isError ? undefined : (data?.totalElements ?? 0)}>
+          <TableResultsToolbar
+            itemName="sort code"
+            totalItems={isLoading || isError ? undefined : (data?.totalElements ?? 0)}
+          >
             <MenuButton label="Export table" kind="ghost" size="md" className="table-maintenance-page__export-btn">
               <MenuItem label="Export as CSV" onClick={() => handleExport('csv')} />
               <MenuItem label="Export as PDF" onClick={() => handleExport('pdf')} />
@@ -339,7 +340,7 @@ export function SortCodePage() {
             kind: 'primary',
             renderIcon: editorForm.isPending ? PendingIcon : undefined,
             disabled: editorForm.isPending,
-            onClick: editorForm.handleSubmit,
+            onClick: saveEditor,
           },
         ]}
       >

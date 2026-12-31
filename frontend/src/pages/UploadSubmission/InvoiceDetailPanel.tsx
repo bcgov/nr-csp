@@ -45,8 +45,8 @@ const orEmpty = (value: string | null | undefined): ReactNode =>
 const lineItemColumns: DataPreviewColumn<LineItemRow>[] = [
   { key: 'species', header: 'Species', renderCell: (r) => r.species ?? '—' },
   { key: 'grade', header: 'Grade', renderCell: (r) => r.grade ?? '—' },
-  { key: 'secondarySortCode', header: 'Sort Code', renderCell: (r) => r.secondarySortCode ?? '—' },
-  { key: 'clientSecondarySortCode', header: 'Client Sort Code', renderCell: (r) => r.clientSecondarySortCode ?? '—' },
+  { key: 'secondarySortCode', header: 'Sort code', renderCell: (r) => r.secondarySortCode ?? '—' },
+  { key: 'clientSecondarySortCode', header: 'Client sort code', renderCell: (r) => r.clientSecondarySortCode ?? '—' },
   { key: 'numberOfPieces', header: '# Pieces', align: 'right', renderCell: (r) => formatNumber(r.numberOfPieces) },
   { key: 'volume', header: 'Volume', align: 'right', renderCell: (r) => formatNumber(r.volume, 3) },
   { key: 'price', header: 'Price', align: 'right', renderCell: (r) => formatCurrency(r.price) },
@@ -84,33 +84,33 @@ const InvoiceDetailPanel: FC<InvoiceDetailPanelProps> = ({
 
   const detailItems: DetailItem[] = [
     {
-      label: 'Replaces Invoice Numbers',
+      label: 'Replaces invoice numbers',
       value: withMarker('replacesInvoiceNumbers', orEmpty(invoice.replacesInvoiceNumbers)),
     },
     {
-      label: 'Adjusts Invoice Numbers',
+      label: 'Adjusts invoice numbers',
       value: withMarker('adjustsInvoiceNumbers', orEmpty(invoice.adjustsInvoiceNumbers)),
     },
     {
-      label: 'Seller Client Location Code',
+      label: 'Seller client location code',
       value: withMarker('sellerClientLocnCode', orEmpty(invoice.sellerClientLocnCode)),
     },
     {
-      label: 'Buyer Client Location Code',
+      label: 'Buyer client location code',
       value: withMarker('buyerClientLocnCode', orEmpty(invoice.buyerClientLocnCode)),
     },
-    { label: 'Other Party Name', value: withMarker('otherPartyName', orEmpty(invoice.otherPartyName)) },
-    { label: 'Other Party City', value: withMarker('otherPartyCity', orEmpty(invoice.otherPartyCity)) },
-    { label: 'Other Party Prov/State', value: withMarker('otherPartyProvState', orEmpty(invoice.otherPartyProvState)) },
-    { label: 'Primary Sort Code', value: withMarker('primarySortCode', orEmpty(invoice.primarySortCode)) },
+    { label: 'Other party name', value: withMarker('otherPartyName', orEmpty(invoice.otherPartyName)) },
+    { label: 'Other party city', value: withMarker('otherPartyCity', orEmpty(invoice.otherPartyCity)) },
+    { label: 'Other party prov/state', value: withMarker('otherPartyProvState', orEmpty(invoice.otherPartyProvState)) },
+    { label: 'Primary sort code', value: withMarker('primarySortCode', orEmpty(invoice.primarySortCode)) },
     {
-      label: 'Client Primary Sort Code',
+      label: 'Client primary sort code',
       value: withMarker('clientPrimarySortCode', orEmpty(invoice.clientPrimarySortCode)),
     },
-    { label: 'Boom Numbers', value: withMarker('boomNumbers', orEmpty(invoice.boomNumbers)) },
-    { label: 'Timber Marks', value: withMarker('timberMarks', orEmpty(invoice.timberMarks)) },
-    { label: 'Weigh Slip Numbers', value: withMarker('weighSlipNumbers', orEmpty(invoice.weighSlipNumbers)) },
-    { label: 'Submitter Notes', value: withMarker('submitterNotes', orEmpty(invoice.submitterNotes)), fullWidth: true },
+    { label: 'Boom numbers', value: withMarker('boomNumbers', orEmpty(invoice.boomNumbers)) },
+    { label: 'Timber marks', value: withMarker('timberMarks', orEmpty(invoice.timberMarks)) },
+    { label: 'Weigh slip numbers', value: withMarker('weighSlipNumbers', orEmpty(invoice.weighSlipNumbers)) },
+    { label: 'Submitter notes', value: withMarker('submitterNotes', orEmpty(invoice.submitterNotes)), fullWidth: true },
   ];
 
   return (

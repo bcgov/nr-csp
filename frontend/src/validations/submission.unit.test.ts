@@ -139,7 +139,7 @@ describe('validateSubmissionMetadata', () => {
         const result = validateSubmissionMetadata({ ...valid(), telephone });
         expect(keys(result)).toEqual(['submission.client.telephone.pattern.error']);
         expect(result.messages[0].message).toBe(
-          'Telephone Number must be 10 digits, starting with the area code, with no spaces or dashes. For example: 6045542233.',
+          'Telephone number must be 10 digits, starting with the area code, with no spaces or dashes. For example: 6045542233.',
         );
       },
     );

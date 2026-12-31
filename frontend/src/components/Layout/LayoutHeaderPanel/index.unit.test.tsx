@@ -48,4 +48,27 @@ describe('LayoutHeaderPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close profile panel' }));
     expect(closeHeaderPanel).toHaveBeenCalledTimes(1);
   });
+
+  it('closes on Escape and puts focus back on the profile button', () => {
+    vi.mocked(useLayout).mockReturnValue({ isHeaderPanelOpen: true, closeHeaderPanel } as unknown as ReturnType<
+      typeof useLayout
+    >);
+    render(
+      <>
+        <button type="button" className="profile-action-button">
+          Profile
+        </button>
+        <LayoutHeaderPanel />
+      </>,
+    );
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(closeHeaderPanel).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Profile' })).toHaveFocus();
+  });
+
+  it('leaves Escape alone while the panel is closed', () => {
+    arrange({ isHeaderPanelOpen: false });
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(closeHeaderPanel).not.toHaveBeenCalled();
+  });
 });

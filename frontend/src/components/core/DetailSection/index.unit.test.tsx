@@ -31,7 +31,7 @@ describe('DetailSection', () => {
     const { container } = render(<DetailSection items={items} />);
     const values = container.querySelectorAll('.detail-section__value');
     expect(values).toHaveLength(3);
-    values.forEach((v) => expect(v.textContent).toBe('—'));
+    values.forEach((v) => expect(v).toHaveTextContent('—Not provided'));
   });
 
   it('adds the full-width class when fullWidth is true', () => {

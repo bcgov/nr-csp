@@ -34,6 +34,8 @@ import {
   useUpdateInvoiceLineItemGroupMutation,
   useUpdateInvoiceLineItemMutation,
 } from '@/services/invoice.service';
+import { fieldErrorText } from '@/utils/fieldErrorText';
+import { focusFirstInvalidField } from '@/utils/focusFirstInvalidField';
 import { formatCurrency, formatNumber } from '@/utils/format';
 import { computeLineAmount, validateLineItem } from '@/validations/invoice/invoice';
 import { splitMessages } from '@/validations/validationResult';
@@ -184,7 +186,7 @@ const splitLineServerErrors = (errors: ValidationMessageResponse[]) => {
   const pageErrors: ValidationMessageResponse[] = [];
   errors.forEach((error) => {
     const field = LINE_ITEM_MESSAGE_KEY_TO_FIELD[error.messageKey];
-    if (field) fieldErrors[field] = error.message || error.messageKey;
+    if (field) fieldErrors[field] = fieldErrorText(error.message || error.messageKey);
     else pageErrors.push(error);
   });
   return { fieldErrors, pageErrors };
@@ -416,6 +418,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
     }
     const { fieldErrors, pageErrors } = splitLineServerErrors(errors);
     setPanelServerErrors(placeFieldErrors(fieldErrors));
+    focusFirstInvalidField('.detail-side-panel');
     if (pageErrors.length > 0) {
       setPanelError({ title: failureTitle, messages: pageErrors.map((e) => relabel(e.message || e.messageKey)) });
     }
@@ -492,9 +495,10 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
     const { secondSort, species } = panel.draft;
     if (!secondSort || !species) {
       setPanelServerErrors({
-        ...(secondSort ? {} : { secondSort: 'Secondary sort is required.' }),
-        ...(species ? {} : { species: 'Species is required.' }),
+        ...(secondSort ? {} : { secondSort: 'Secondary sort is required' }),
+        ...(species ? {} : { species: 'Species is required' }),
       });
+      focusFirstInvalidField('.detail-side-panel');
       return;
     }
     onBeforeWrite();

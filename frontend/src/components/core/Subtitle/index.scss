@@ -3,8 +3,8 @@
 
 .subtitle-section {
   @include type.type-style('body-02');
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 1rem;
+  line-height: 1.5;
   font-weight: 400;
   color: var(--#{vars.$bcgov-prefix}-text-secondary);
 }

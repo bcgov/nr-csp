@@ -6,6 +6,7 @@ import {
   extractApiErrorMessage,
   type SortCodeResponse,
 } from '@/services/sortcode.service';
+import { focusFirstInvalidField } from '@/utils/focusFirstInvalidField';
 import { isIsoDate } from '@/utils/format';
 
 import type React from 'react';
@@ -29,17 +30,17 @@ const empty: FormValues = { sortCode: '', description: '', effectiveDate: '', ex
 function validate(values: FormValues, mode: 'add' | 'edit'): FormErrors {
   const errors: FormErrors = {};
   if (mode === 'add') {
-    if (!values.sortCode.trim()) errors.sortCode = 'Sort code is required.';
-    else if (values.sortCode.trim().length > 1) errors.sortCode = 'Sort code must be at most 1 character.';
+    if (!values.sortCode.trim()) errors.sortCode = 'Sort code is required';
+    else if (values.sortCode.trim().length > 1) errors.sortCode = 'Sort code must be at most 1 character';
   }
-  if (!values.description.trim()) errors.description = 'Description is required.';
-  if (!values.effectiveDate) errors.effectiveDate = 'Effective date is required.';
-  else if (!isIsoDate(values.effectiveDate)) errors.effectiveDate = 'Effective date must be a valid date (YYYY-MM-DD).';
-  if (!values.expiryDate) errors.expiryDate = 'Expiry date is required.';
-  else if (!isIsoDate(values.expiryDate)) errors.expiryDate = 'Expiry date must be a valid date (YYYY-MM-DD).';
+  if (!values.description.trim()) errors.description = 'Description is required';
+  if (!values.effectiveDate) errors.effectiveDate = 'Effective date is required';
+  else if (!isIsoDate(values.effectiveDate)) errors.effectiveDate = 'Effective date must be a valid date (YYYY-MM-DD)';
+  if (!values.expiryDate) errors.expiryDate = 'Expiry date is required';
+  else if (!isIsoDate(values.expiryDate)) errors.expiryDate = 'Expiry date must be a valid date (YYYY-MM-DD)';
   if (!errors.effectiveDate && !errors.expiryDate && values.effectiveDate && values.expiryDate) {
     if (values.effectiveDate > values.expiryDate) {
-      errors.expiryDate = 'Expiry date must not be before effective date.';
+      errors.expiryDate = 'Expiry date must not be before effective date';
     }
   }
   return errors;
@@ -80,15 +81,19 @@ export function useSortCodeForm(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const set = (field: keyof FormValues) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setValues((v) => ({ ...v, [field]: e.target.value }));
+  // Changing a field clears its own error; the next save checks it again.
+  const setValue = (field: keyof FormValues, value: string) => {
+    setValues((v) => ({ ...v, [field]: value }));
+    setErrors((current) => ({ ...current, [field]: undefined }));
+  };
 
-  const setValue = (field: keyof FormValues, value: string) => setValues((v) => ({ ...v, [field]: value }));
+  const set = (field: keyof FormValues) => (e: React.ChangeEvent<HTMLInputElement>) => setValue(field, e.target.value);
 
   const handleSubmit = () => {
     const errs = validate(values, mode);
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
+      focusFirstInvalidField('.detail-side-panel');
       return;
     }
     setErrors({});

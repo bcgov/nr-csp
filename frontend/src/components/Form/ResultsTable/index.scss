@@ -20,6 +20,18 @@
     background-color: var(--cds-background) !important;
   }
 
+  // LEXIS's rows: near-black text, sorted column included, told apart by the stripes alone.
+  .cds--data-table tbody tr td,
+  .cds--data-table tbody tr:hover td {
+    border-block-color: transparent !important;
+    color: var(--cds-text-primary);
+  }
+
+  // The keyword bar runs edge to edge between the count and the header, so it has no rounded corners.
+  .cds--search-input {
+    border-radius: 0;
+  }
+
   // In dark mode Carbon's table header and body rows can look very similar.
   // Give headers a stronger background and bold text so they read clearly
   // against data rows in both light and dark themes.

@@ -57,6 +57,8 @@
   // scale table does, instead of spilling out of the card or under an open panel.
   > .results-table .cds--data-table-content {
     overflow-x: auto;
+    border: 1px solid var(--cds-border-subtle);
+    border-radius: 0.25rem;
   }
 
   // The totals row sits in the expandable table's tbody, where the paired-zebra rules (high

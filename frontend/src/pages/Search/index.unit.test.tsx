@@ -187,15 +187,29 @@ describe('SearchPage', () => {
     expect(screen.getByText(/no results found/i)).toBeInTheDocument();
   });
 
-  it('shows error message when search fails', () => {
+  it.each([
+    ['with nothing loaded', undefined],
+    ['refreshing an empty result', { content: [], totalElements: 0, totalPages: 0, size: 10, number: 0 }],
+  ])('shows only the error when a search fails %s', (_case, data) => {
+    vi.mocked(useSearchQuery).mockReturnValue({ data, isLoading: false, isError: true } as any);
+    renderSearchPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect(screen.getByText(/failed to load results/i)).toBeInTheDocument();
+    // The message stands in for the table, so nothing says there were no matches.
+    expect(screen.queryByText(/no results found/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it("shows the server's reason when it refuses a search", () => {
     vi.mocked(useSearchQuery).mockReturnValue({
       data: undefined,
       isLoading: false,
       isError: true,
+      error: { response: { data: { message: 'Submitter client number must be numeric.' } } },
     } as any);
     renderSearchPage();
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-    expect(screen.getByText(/failed to load results/i)).toBeInTheDocument();
+    expect(screen.getByText('Submitter client number must be numeric.')).toBeInTheDocument();
   });
 
   it('status dropdown shows descriptions from the API', () => {

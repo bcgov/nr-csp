@@ -150,7 +150,7 @@ describe('R12CfpaExtractPage interactions', () => {
     render(<R12CfpaExtractPage />);
     fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
-    expect(await screen.findByText('Server: start date missing.')).toBeInTheDocument();
+    expect(await screen.findByText('Server: start date missing')).toBeInTheDocument();
     expect(screen.getByText('Server: form level problem.')).toBeInTheDocument();
     expect(screen.getByText('Server: heads up.')).toBeInTheDocument();
   });
@@ -193,10 +193,10 @@ describe('R12CfpaExtractPage interactions', () => {
     );
     render(<R12CfpaExtractPage />);
     fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
-    expect(await screen.findByText('Start date is required.')).toBeInTheDocument();
+    expect(await screen.findByText('Start date is required')).toBeInTheDocument();
 
     setDate(/start date/i, '2024-01-10');
-    expect(screen.queryByText('Start date is required.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Start date is required')).not.toBeInTheDocument();
     setDate(/end date/i, '2024-02-20');
     expect(screen.queryByText('End date needed.')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('combobox', { name: /time frame/i }));

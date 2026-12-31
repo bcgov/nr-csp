@@ -57,8 +57,8 @@ const ADMIN_MENU: MenuPage[] = [
     heading: 'R12 - CFPA detailed data extract',
   },
   { group: 'Reports', link: 'R13 - Ad hoc', path: '/reports/r13-ad-hoc', heading: 'R13 - Ad hoc report' },
-  { group: 'Submissions', link: 'Upload Submission', path: '/upload-submission', heading: 'CSP Submission' },
-  { group: 'Submissions', link: 'Submission History', path: '/submission-history', heading: 'Submission History' },
+  { group: 'Submissions', link: 'Upload submission', path: '/upload-submission', heading: 'CSP submission' },
+  { group: 'Submissions', link: 'Submission history', path: '/submission-history', heading: 'Submission history' },
 ];
 
 const menuPage = (link: string): MenuPage => {
@@ -237,13 +237,13 @@ test.describe('TEST IDIR admin regression', () => {
   test('lists submission history and opens a submission', async () => {
     const page = await signedInPage();
 
-    await openFromMenu(page, menuPage('Submission History'));
+    await openFromMenu(page, menuPage('Submission history'));
     // Manual submissions have no detail page. The largest page, 50 rows, makes an uploaded one all but certain.
     const listed = waitForApi(page, 'GET', /^\/api\/submission-history$/);
     await page.getByLabel('Submissions per page:').selectOption('50');
     expect((await listed).status()).toBe(200);
 
-    const firstSubmission = resultRows(page, 'Submission Date').locator('a[href^="/submission-history/"]').first();
+    const firstSubmission = resultRows(page, 'Submission date').locator('a[href^="/submission-history/"]').first();
     await expect(firstSubmission, 'No uploaded submission among the 50 newest').toBeVisible();
     const submissionNumber = (await firstSubmission.getAttribute('href'))?.split('/').pop();
     const opened = waitForApi(page, 'GET', /^\/api\/submission-history\/\d+$/);
@@ -251,7 +251,7 @@ test.describe('TEST IDIR admin regression', () => {
     expect((await opened).status()).toBe(200);
     // The title comes from the address, so the loaded sections and an invoice row are what prove the read.
     await expect(pageHeading(page, `Submission ${submissionNumber}`)).toBeVisible();
-    await expect(page.getByRole('heading', { level: 2, name: 'Submission Details', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Submission details', exact: true })).toBeVisible();
     await expect(resultRows(page, 'Invoice #').first()).toBeVisible();
   });
 

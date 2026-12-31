@@ -11,27 +11,29 @@ import './index.scss';
 interface SearchPageLayoutProps {
   title: string;
   subtitle: string;
+  /** The page's latest action result, shown under the title. */
+  notice?: ReactNode;
   filters: ReactNode;
   onSearch: () => void;
   onClear: () => void;
-  searchDisabled: boolean;
-  error: string | null;
+  error?: string | null;
   children: ReactNode;
 }
 
 export default function SearchPageLayout({
   title,
   subtitle,
+  notice,
   filters,
   onSearch,
   onClear,
-  searchDisabled,
   error,
   children,
 }: SearchPageLayoutProps) {
   return (
     <div className="search-page">
       <PageTitle title={title} subtitle={subtitle} />
+      {notice && <div className="search-page__notice">{notice}</div>}
       <form
         role="search"
         aria-label={title}
@@ -41,7 +43,7 @@ export default function SearchPageLayout({
           // CSP date fields validate ISO dates themselves. Carbon's native pattern expects MM/DD/YYYY.
           const invalidField = event.currentTarget.querySelector<HTMLInputElement>('input[aria-invalid="true"]');
           if (invalidField) invalidField.focus();
-          else if (!searchDisabled) onSearch();
+          else onSearch();
         }}
       >
         <div className="search-page__filters">{filters}</div>
@@ -49,7 +51,7 @@ export default function SearchPageLayout({
           <Button kind="tertiary" size="md" type="button" onClick={onClear}>
             Clear filters
           </Button>
-          <Button kind="primary" size="md" type="submit" renderIcon={Search} disabled={searchDisabled}>
+          <Button kind="primary" size="md" type="submit" renderIcon={Search}>
             Search
           </Button>
         </div>

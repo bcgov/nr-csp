@@ -74,10 +74,10 @@ describe('useSortCodeForm', () => {
     act(() => {
       result.current.handleSubmit();
     });
-    expect(result.current.errors.sortCode).toBe('Sort code is required.');
-    expect(result.current.errors.description).toBe('Description is required.');
-    expect(result.current.errors.effectiveDate).toBe('Effective date is required.');
-    expect(result.current.errors.expiryDate).toBe('Expiry date is required.');
+    expect(result.current.errors.sortCode).toBe('Sort code is required');
+    expect(result.current.errors.description).toBe('Description is required');
+    expect(result.current.errors.effectiveDate).toBe('Effective date is required');
+    expect(result.current.errors.expiryDate).toBe('Expiry date is required');
   });
 
   it('sets validation error when sort code exceeds 1 character', () => {
@@ -88,7 +88,7 @@ describe('useSortCodeForm', () => {
     act(() => {
       result.current.handleSubmit();
     });
-    expect(result.current.errors.sortCode).toBe('Sort code must be at most 1 character.');
+    expect(result.current.errors.sortCode).toBe('Sort code must be at most 1 character');
   });
 
   it('sets validation error when expiryDate is before effectiveDate', () => {
@@ -102,7 +102,7 @@ describe('useSortCodeForm', () => {
     act(() => {
       result.current.handleSubmit();
     });
-    expect(result.current.errors.expiryDate).toBe('Expiry date must not be before effective date.');
+    expect(result.current.errors.expiryDate).toBe('Expiry date must not be before effective date');
   });
 
   it('refuses typed dates that are not real dates', () => {
@@ -116,8 +116,8 @@ describe('useSortCodeForm', () => {
     act(() => {
       result.current.handleSubmit();
     });
-    expect(result.current.errors.effectiveDate).toBe('Effective date must be a valid date (YYYY-MM-DD).');
-    expect(result.current.errors.expiryDate).toBe('Expiry date must be a valid date (YYYY-MM-DD).');
+    expect(result.current.errors.effectiveDate).toBe('Effective date must be a valid date (YYYY-MM-DD)');
+    expect(result.current.errors.expiryDate).toBe('Expiry date must be a valid date (YYYY-MM-DD)');
   });
 
   it('calls createMutation with uppercased sort code', () => {

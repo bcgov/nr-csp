@@ -251,7 +251,7 @@ describe('R06InvoicePrintOutPage interactions', () => {
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
-    expect(await screen.findByText('Server: start date missing.')).toBeInTheDocument();
+    expect(await screen.findByText('Server: start date missing')).toBeInTheDocument();
     expect(screen.getByText('Server: form level problem.')).toBeInTheDocument();
     expect(screen.getByText('Server: heads up.')).toBeInTheDocument();
   });
@@ -298,13 +298,13 @@ describe('R06InvoicePrintOutPage interactions', () => {
     );
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
-    expect(await screen.findByText('Start date is required.')).toBeInTheDocument();
+    expect(await screen.findByText('Start date is required')).toBeInTheDocument();
 
     setDate(/start date/i, '2024-01-10');
-    expect(screen.queryByText('Start date is required.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Start date is required')).not.toBeInTheDocument();
     setDate(/end date/i, '2024-02-20');
     expect(screen.queryByText('End date is required.')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/submission number/i), { target: { value: '789' } });
-    expect(screen.queryByText('Submission number must be numeric.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Submission number must be numeric')).not.toBeInTheDocument();
   });
 });

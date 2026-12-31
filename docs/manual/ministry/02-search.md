@@ -41,7 +41,7 @@ client that reported the invoice. **Submission type** is **Electronic** for
 an invoice that came in an XML file and **Manual** for one entered by staff.
 
 If the start date is after the end date, CSP shows **Start date must be before
-or equal to End date.** and doesn't search.
+or equal to end date** and doesn't search.
 
 > **Tip:** Hold Ctrl (Cmd on a Mac) as you select an invoice number to open
 > it in a new tab and keep your results in this one.

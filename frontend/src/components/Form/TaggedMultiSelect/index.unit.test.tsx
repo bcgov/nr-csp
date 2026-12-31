@@ -45,18 +45,18 @@ describe('TaggedMultiSelect — object items', () => {
 
   it('renders no tag container when nothing is selected', () => {
     const { container } = renderObjects({ selectedItems: [] });
-    expect(container.querySelector('.tagged-multi-select__tags')).toBeNull();
+    expect(container.querySelector('.selected-item-tags')).toBeNull();
   });
 
   it('renders no tag container when selectedItems is undefined', () => {
     const { container } = renderObjects();
-    expect(container.querySelector('.tagged-multi-select__tags')).toBeNull();
+    expect(container.querySelector('.selected-item-tags')).toBeNull();
   });
 
   it('removes only the dismissed item, keyed via itemToKey', () => {
     const onChange = vi.fn();
     renderObjects({ selectedItems: [FRUITS[0], FRUITS[1], FRUITS[2]], onChange });
-    const removeButtons = screen.getAllByRole('button', { name: 'Remove' });
+    const removeButtons = screen.getAllByRole('button', { name: /^Remove / });
     fireEvent.click(removeButtons[1]); // dismiss Banana
     expect(onChange).toHaveBeenCalledWith({ selectedItems: [FRUITS[0], FRUITS[2]] });
   });
@@ -64,7 +64,7 @@ describe('TaggedMultiSelect — object items', () => {
   it('falls back to itemToString for keys when itemToKey is not provided', () => {
     const onChange = vi.fn();
     renderObjects({ selectedItems: [FRUITS[0], FRUITS[1]], onChange, withItemToKey: false });
-    const removeButtons = screen.getAllByRole('button', { name: 'Remove' });
+    const removeButtons = screen.getAllByRole('button', { name: /^Remove / });
     fireEvent.click(removeButtons[0]); // dismiss Apple
     expect(onChange).toHaveBeenCalledWith({ selectedItems: [FRUITS[1]] });
   });
@@ -84,14 +84,14 @@ describe('TaggedMultiSelect — string items without itemToString', () => {
     );
     expect(screen.getByText('A')).toBeInTheDocument();
     expect(screen.getByText('B')).toBeInTheDocument();
-    const removeButtons = screen.getAllByRole('button', { name: 'Remove' });
+    const removeButtons = screen.getAllByRole('button', { name: /^Remove / });
     fireEvent.click(removeButtons[0]);
     expect(onChange).toHaveBeenCalledWith({ selectedItems: ['B'] });
   });
 
   it('does not crash when dismissing without an onChange handler', () => {
     render(<TaggedMultiSelect id="letters" titleText="Letters" items={['A']} selectedItems={['A']} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Remove / }));
     expect(screen.getByText('A')).toBeInTheDocument();
   });
 });

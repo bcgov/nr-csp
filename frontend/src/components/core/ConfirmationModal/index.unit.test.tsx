@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import ConfirmationModal from './index';
@@ -37,16 +37,21 @@ describe('ConfirmationModal', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it('shows the pending label and blocks both buttons while pending', () => {
+  it('shows the pending label and blocks every way out while pending', () => {
     const { onClose } = renderModal({ pending: true });
     expect(screen.getByRole('button', { name: /deleting/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(document.querySelector('.cds--modal-close')).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('shows an error from the action', () => {
+  it('shows an error from the action and moves focus to it', async () => {
     renderModal({ errorMessage: 'Sort code is in use.' });
     expect(screen.getByText('Sort code is in use.')).toBeInTheDocument();
+    // jsdom lays nothing out, and the notice only takes focus once it has a box.
+    await waitFor(() =>
+      expect(document.querySelector('.confirmation-modal [role="alert"]')).toHaveAttribute('tabindex', '-1'),
+    );
   });
 });

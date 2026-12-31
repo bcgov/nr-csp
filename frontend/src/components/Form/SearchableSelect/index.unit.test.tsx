@@ -79,13 +79,16 @@ describe('SearchableSelect — query highlighting', () => {
     expect(match?.textContent).toBe('Ban');
   });
 
-  it('renders non-matching items as plain text', () => {
+  it('narrows the list to the items that contain the text', () => {
+    const { input } = renderSelect();
+    fireEvent.change(input, { target: { value: 'an' } });
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Banana']);
+  });
+
+  it('lists nothing when no item matches', () => {
     const { input } = renderSelect();
     fireEvent.change(input, { target: { value: 'zzz' } });
-    // Nothing matches, so no highlight span is rendered for any option.
-    for (const option of screen.getAllByRole('option')) {
-      expect(option.querySelector('.searchable-select__match')).toBeNull();
-    }
+    expect(screen.queryByRole('option')).not.toBeInTheDocument();
   });
 });
 

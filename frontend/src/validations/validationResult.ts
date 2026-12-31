@@ -1,3 +1,5 @@
+import { fieldErrorText } from '@/utils/fieldErrorText';
+
 import { ALL_MESSAGES } from './messages';
 
 export type MessageType = 'ERROR' | 'WARNING';
@@ -79,7 +81,7 @@ export const splitMessages = (messages: ValidationMessage[], keyToField: Record<
     }
     const field = keyToField[m.messageKey];
     if (field) {
-      if (!fieldErrors[field]) fieldErrors[field] = m.message;
+      if (!fieldErrors[field]) fieldErrors[field] = fieldErrorText(m.message);
     } else {
       formErrors.push(m.message);
     }

@@ -131,7 +131,7 @@ describe('R11AverageMarketValuesPage interactions', () => {
     render(<R11AverageMarketValuesPage />);
     fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
-    expect(await screen.findByText('Server: start date missing.')).toBeInTheDocument();
+    expect(await screen.findByText('Server: start date missing')).toBeInTheDocument();
     expect(screen.getByText('Server: form level problem.')).toBeInTheDocument();
     expect(screen.getByText('Server: heads up.')).toBeInTheDocument();
   });
@@ -173,15 +173,15 @@ describe('R11AverageMarketValuesPage interactions', () => {
     );
     render(<R11AverageMarketValuesPage />);
     fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
-    expect(await screen.findByText('Start date is required.')).toBeInTheDocument();
-    expect(screen.getByText('Report type is required.')).toBeInTheDocument();
+    expect(await screen.findByText('Start date is required')).toBeInTheDocument();
+    expect(screen.getByText('Report type is required')).toBeInTheDocument();
 
     setDate(/start date/i, '2024-01-10');
-    expect(screen.queryByText('Start date is required.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Start date is required')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('combobox', { name: /report type/i }));
     fireEvent.click(screen.getByText('Scenario 1'));
-    expect(screen.queryByText('Report type is required.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Report type is required')).not.toBeInTheDocument();
   });
 
   it('omits empty criteria and sends blended=false by default', () => {

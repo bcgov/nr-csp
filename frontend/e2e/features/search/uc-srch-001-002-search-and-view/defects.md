@@ -225,7 +225,7 @@ should historical records be exempt on read?
 
 ### #2 — Two dates, two formats, and the grid shows the long one — VERIFIED
 **What's wrong:** nothing. The API returns `2013-06-28`; the results grid renders
-`June 28, 2013` (`formatDisplayDate`, `toLocaleDateString('en-CA', { month: 'long', … })`).
+`Jun 28, 2013` (`formatShortDate`, `toLocaleDateString('en-US', { month: 'short', … })`).
 **How caught:** already learned on the Inbox (Verified-not-a-defect #3 in the UC-INBOX-001..003
 folder); pinned here too so the next author does not rediscover it.
 **Why not a defect:** intended display formatting. Both forms are in the fixture, with a note

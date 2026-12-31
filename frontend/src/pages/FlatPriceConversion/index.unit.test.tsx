@@ -210,7 +210,7 @@ describe('FlatPriceConversionPage', () => {
     clickSearch();
 
     expect(screen.getByText(/no flat price conversions found/i)).toBeInTheDocument();
-    expect(screen.getByText('0 results found')).toBeInTheDocument();
+    expect(screen.getByText('0 flat price conversions found')).toBeInTheDocument();
     expect(screen.getByLabelText(/page of \d+ page/i)).toBeInTheDocument();
     expect(screen.getByText(/0 – 0 of 0 results/i)).toBeInTheDocument();
   });
@@ -262,7 +262,7 @@ describe('FlatPriceConversionPage', () => {
     renderPage();
     expect(screen.queryByText(/results? found/i)).not.toBeInTheDocument();
     clickSearch();
-    expect(screen.getByText('1 result found')).toBeInTheDocument();
+    expect(screen.getByText('1 flat price conversion found')).toBeInTheDocument();
   });
 
   it('shows error notification when query fails', () => {
@@ -321,11 +321,21 @@ describe('FlatPriceConversionPage', () => {
     expect(await screen.findByText('Inbox page')).toBeInTheDocument();
   });
 
-  it('stays in the panel with the error when a held save of an unchanged row fails', async () => {
+  it('closes without saving when nothing changed', () => {
+    renderPage();
+    clickSearch();
+    fireEvent.click(screen.getAllByRole('button', { name: /^edit flat price conversion/i })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Save flat price conversion' }));
+    expect(screen.queryByRole('heading', { name: /^edit flat price conversion$/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/flat price conversion updated/i)).not.toBeInTheDocument();
+  });
+
+  it('stays in the panel with the error when a held save fails', async () => {
     vi.mocked(service.useUpdateFlatPriceConversionMutation).mockImplementation(useSlowUpdateMutation as any);
     const router = renderPage();
     clickSearch();
     fireEvent.click(screen.getAllByRole('button', { name: /^edit flat price conversion/i })[0]);
+    fireEvent.change(document.querySelector('#edit-flat-price-conversion')!, { target: { value: '90' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save flat price conversion' }));
     expect(await screen.findByRole('button', { name: /saving/i })).toBeInTheDocument();
     act(() => void router.navigate('/inbox'));
@@ -414,7 +424,7 @@ describe('FlatPriceConversionPage', () => {
     await user.click(screen.getByRole('button', { name: 'Save flat price conversion' }));
 
     expect(expiry).toHaveValue('2099-02-30');
-    expect(screen.getByText('Expiry date must be a valid date (YYYY-MM-DD).')).toBeInTheDocument();
+    expect(screen.getByText('Expiry date must be a valid date (YYYY-MM-DD)')).toBeInTheDocument();
     const updateMutation = vi.mocked(service.useUpdateFlatPriceConversionMutation).mock.results.at(-1)!.value;
     expect(updateMutation.mutate).not.toHaveBeenCalled();
   });
@@ -425,7 +435,7 @@ describe('FlatPriceConversionPage', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /delete/i })[0]);
     expect(screen.getByRole('heading', { name: /delete this flat price conversion/i })).toBeInTheDocument();
     // No lookups are loaded in these tests, so the row is named by its codes.
-    expect(screen.getByText(/O FD C grade D effective January 1, 1990, relative price 100,/)).toBeInTheDocument();
+    expect(screen.getByText(/O FD C grade D effective Jan 1, 1990, relative price 100,/)).toBeInTheDocument();
   });
 
   it('renders Export table menu button', () => {

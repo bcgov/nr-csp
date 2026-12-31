@@ -66,22 +66,22 @@ export function ViewSubmissionPage() {
 
   const metadataItems: DetailItem[] = data
     ? [
-        { label: 'Email Address', value: cleanEmail(data.email) },
-        { label: 'Telephone Number', value: data.telephone },
+        { label: 'Email address', value: cleanEmail(data.email) },
+        { label: 'Telephone number', value: data.telephone },
       ]
     : [];
 
   const detailItems: DetailItem[] = data
     ? [
-        { label: 'Month Complete', value: data.monthComplete },
-        { label: 'Seller Submission', value: data.sellerSubmission },
+        { label: 'Month complete', value: data.monthComplete },
+        { label: 'Seller submission', value: data.sellerSubmission },
       ]
     : [];
 
   const submitterItems: DetailItem[] = data
     ? [
-        { label: 'Submission Client Number', value: data.clientNumber },
-        { label: 'Submission Client Location Code', value: data.clientLocnCode },
+        { label: 'Submission client number', value: data.clientNumber },
+        { label: 'Submission client location code', value: data.clientLocnCode },
       ]
     : [];
 
@@ -155,7 +155,7 @@ export function ViewSubmissionPage() {
         <Column lg={16} md={8} sm={4} className="view-submission-page__summary">
           <SubmissionStatusTag status={data.submissionStatus} />
           <span className="view-submission-page__summary-text">
-            Submission by <strong>{submitterName(data.submittedBy)}</strong> — Client Name{' '}
+            Submission by <strong>{submitterName(data.submittedBy)}</strong> — Client name{' '}
             <strong>
               {data.clientName ?? '—'}
               {data.clientNumber ? ` (${data.clientNumber})` : ''}
@@ -166,13 +166,13 @@ export function ViewSubmissionPage() {
         </Column>
 
         <Column lg={16} md={8} sm={4} className="view-submission-page__section">
-          <DetailSection title="Submission Metadata" items={metadataItems} />
+          <DetailSection title="Submission metadata" items={metadataItems} />
         </Column>
         <Column lg={16} md={8} sm={4} className="view-submission-page__section">
-          <DetailSection title="Submission Details" items={detailItems} />
+          <DetailSection title="Submission details" items={detailItems} />
         </Column>
         <Column lg={16} md={8} sm={4} className="view-submission-page__section">
-          <DetailSection title="Submitter Information" items={submitterItems} />
+          <DetailSection title="Submitter information" items={submitterItems} />
         </Column>
 
         <Column lg={16} md={8} sm={4} className="view-submission-page__section">
@@ -253,36 +253,36 @@ export function ViewSubmissionPage() {
       header: 'Decision',
       renderCell: (row) => (row.status ? <InvoiceStatusTag status={row.status} /> : '—'),
     },
-    { key: 'invoiceDate', header: 'Date', renderCell: (r) => r.invoiceDate ?? '—' },
+    { key: 'invoiceDate', header: 'Date', renderCell: (r) => formatShortDate(r.invoiceDate) },
     { key: 'type', header: 'Type', renderCell: (r) => r.type ?? '—' },
-    { key: 'sellerClient', header: 'Seller Client #', renderCell: (r) => r.sellerClient ?? '—' },
-    { key: 'buyerClient', header: 'Buyer Client #', renderCell: (r) => r.buyerClient ?? '—' },
+    { key: 'sellerClient', header: 'Seller client #', renderCell: (r) => r.sellerClient ?? '—' },
+    { key: 'buyerClient', header: 'Buyer client #', renderCell: (r) => r.buyerClient ?? '—' },
     { key: 'maturity', header: 'Maturity', renderCell: (r) => r.maturity ?? '—' },
-    { key: 'fobLocation', header: 'FOB Location', renderCell: (r) => r.fobLocation ?? '—' },
+    { key: 'fobLocation', header: 'FOB location', renderCell: (r) => r.fobLocation ?? '—' },
     {
       key: 'totalAmount',
-      header: 'Total Amount',
+      header: 'Total amount',
       headerAlign: 'right',
       cellAlign: 'right',
       renderCell: (r) => formatNumber(r.totalAmount, 2),
     },
     {
       key: 'totalVolume',
-      header: 'Total Volume',
+      header: 'Total volume',
       headerAlign: 'right',
       cellAlign: 'right',
       renderCell: (r) => formatNumber(r.totalVolume, 3),
     },
     {
       key: 'totalPieces',
-      header: 'Total Pieces',
+      header: 'Total pieces',
       headerAlign: 'right',
       cellAlign: 'right',
       renderCell: (r) => formatNumber(r.totalPieces),
     },
     {
       key: 'lineItemCount',
-      header: 'Line Items',
+      header: 'Line items',
       headerAlign: 'right',
       cellAlign: 'right',
       renderCell: (r) => formatNumber(r.lineItemCount),
@@ -299,7 +299,7 @@ export function ViewSubmissionPage() {
             className="view-submission-page__back-link"
           >
             <ArrowLeft aria-hidden="true" />
-            Back to {fromInbox ? 'Inbox' : 'Submission History'}
+            Back to {fromInbox ? 'Inbox' : 'Submission history'}
           </Link>
         </Column>
 

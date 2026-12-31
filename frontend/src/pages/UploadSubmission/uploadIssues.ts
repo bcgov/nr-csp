@@ -12,11 +12,11 @@ export interface UploadIssue {
 }
 
 const METADATA_LABELS: Record<string, string> = {
-  submissionClientNumber: 'Submission Client Number',
-  submissionClientLocnCode: 'Submission Client Location Code',
-  monthComplete: 'Month Complete',
-  sellerSubmission: 'Seller Submission',
-  telephone: 'Telephone Number',
+  submissionClientNumber: 'Submission client number',
+  submissionClientLocnCode: 'Submission client location code',
+  monthComplete: 'Month complete',
+  sellerSubmission: 'Seller submission',
+  telephone: 'Telephone number',
 };
 
 function sourceLocation(upload: Upload, field?: string, invoice?: number, item?: number): string {
@@ -48,7 +48,7 @@ export function issuesForUpload(upload: Upload): UploadIssue[] {
         severity: 'Unconfirmed',
         context: 'Submission',
         location: '',
-        detail: 'Your invoices may have been saved. Check Submission History before you upload this file again.',
+        detail: 'Your invoices may have been saved. Check Submission history before you upload this file again.',
       },
     ];
   }

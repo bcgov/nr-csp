@@ -87,7 +87,7 @@ Then('the grid returns only the matching invoices', async ({ searchPage }) => {
     expect(cells[columnIndex('Invoice status')], `row ${i + 1} Invoice status`).toBe(
       purchase2013Filter.everyRowStatus,
     );
-    // The grid renders dates long-form via formatDisplayDate, not as the API's ISO string.
+    // The grid renders dates short-form via formatShortDate, not as the API's ISO string.
     expect(cells[columnIndex('Invoice date')], `row ${i + 1} Invoice date`).toBe(
       purchase2013Filter.everyRowDateRendered,
     );
@@ -233,7 +233,7 @@ Then('the group summary and totals match the record', async ({ invoicePage }) =>
   await expect(invoicePage.groupRows).toHaveCount(viewTargetInvoice.groupCount);
 
   await expect(invoicePage.fieldValue('Total pieces')).toHaveText(viewTargetInvoice.rendered.pieces);
-  await expect(invoicePage.fieldValue('Total volume (m3)')).toHaveText(viewTargetInvoice.rendered.volume);
+  await expect(invoicePage.fieldValue('Total volume (m³)')).toHaveText(viewTargetInvoice.rendered.volume);
   await expect(invoicePage.fieldValue('Total amount')).toHaveText(viewTargetInvoice.rendered.amount);
 
   // The bold footer row is derived from the grouped rows while the meta values come from the

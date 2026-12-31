@@ -16,6 +16,8 @@ import {
 } from '@carbon/react';
 import React, { useState, useMemo, useEffect, type ReactElement, type ReactNode } from 'react';
 
+import DisplayValue from '@/components/core/DisplayValue';
+
 import './index.scss';
 
 /**
@@ -428,9 +430,10 @@ const ResultsTable = <T extends { id: string }>({
                   if (!dataRow) return null;
                   const cells = tableRow.cells.map((cell) => {
                     const column = columns.find((c) => c.key === cell.info.header);
+                    const content = column?.renderCell ? column.renderCell(dataRow) : String(cell.value ?? '');
                     return (
                       <TableCell key={cell.id} style={column?.cellAlign ? { textAlign: column.cellAlign } : undefined}>
-                        {column?.renderCell ? column.renderCell(dataRow) : String(cell.value)}
+                        {typeof content === 'string' ? <DisplayValue value={content} /> : content}
                       </TableCell>
                     );
                   });

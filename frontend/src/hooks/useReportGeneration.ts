@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { parseReportErrorMessage, parseReportValidationError } from '@/services/reportValidation';
+import { focusFirstInvalidField } from '@/utils/focusFirstInvalidField';
 import { downloadBlob, isNoDataError } from '@/utils/report';
 import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE, type ReportFile } from '@/utils/reportDelivery';
 import { splitMessages, type ValidationResult } from '@/validations/validationResult';
@@ -46,25 +47,31 @@ export function useReportGeneration<TRequest>(
     setFieldErrors(split.fieldErrors);
     setFormErrors(split.formErrors);
     setWarnings(split.warnings);
+    return split;
+  };
+
+  // Errors about the whole report show at the top of the page; the rest show under their fields.
+  const showErrors = (messages: ValidationResult['messages']) => {
+    if (showMessages(messages).formErrors.length > 0) window.scrollTo({ top: 0, behavior: 'smooth' });
+    else focusFirstInvalidField('.report-page__panel');
   };
 
   const clearFieldError = (field: string) => setFieldErrors((prev) => ({ ...prev, [field]: '' }));
 
   const generate = (validation: ValidationResult, buildRequest: (format: ReportFormat) => TRequest) => {
     setNotice(null);
-    showMessages(validation.messages);
     if (validation.hasErrors()) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      showErrors(validation.messages);
       return;
     }
+    showMessages(validation.messages);
     const format = outputFormat;
     mutation.mutate(buildRequest(format), {
       onSuccess: (file) => setNotice(deliverReport(file, format)),
       onError: async (error) => {
         const serverMessages = await parseReportValidationError(error);
         if (serverMessages.length > 0) {
-          showMessages(serverMessages);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          showErrors(serverMessages);
           return;
         }
         if (isNoDataError(error)) {

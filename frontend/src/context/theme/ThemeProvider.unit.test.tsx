@@ -1,5 +1,5 @@
 import { render, screen, act } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 
 vi.mock('@carbon/react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@carbon/react')>();
@@ -23,6 +23,8 @@ function Consumer() {
 }
 
 describe('ThemeProvider', () => {
+  beforeEach(() => window.localStorage.clear());
+
   it('provides g10 as the default theme', () => {
     render(
       <ThemeProvider>
@@ -60,5 +62,42 @@ describe('ThemeProvider', () => {
       </ThemeProvider>,
     );
     expect(document.documentElement.dataset.carbonTheme).toBe('g10');
+  });
+
+  it('keeps the chosen theme for the next visit', () => {
+    const firstVisit = render(
+      <ThemeProvider>
+        <Consumer />
+      </ThemeProvider>,
+    );
+    act(() => screen.getByText('toggle').click());
+    firstVisit.unmount();
+
+    render(
+      <ThemeProvider>
+        <Consumer />
+      </ThemeProvider>,
+    );
+    expect(screen.getByTestId('theme').textContent).toBe('g100');
+    expect(document.documentElement.dataset.carbonTheme).toBe('g100');
+  });
+
+  it('still changes the theme when storage is unavailable', () => {
+    const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    render(
+      <ThemeProvider>
+        <Consumer />
+      </ThemeProvider>,
+    );
+    expect(screen.getByTestId('theme').textContent).toBe('g10');
+    act(() => screen.getByText('toggle').click());
+    expect(screen.getByTestId('theme').textContent).toBe('g100');
+    getItem.mockRestore();
+    setItem.mockRestore();
   });
 });

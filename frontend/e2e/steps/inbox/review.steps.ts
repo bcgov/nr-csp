@@ -53,7 +53,7 @@ Then("the submission holding that invoice is listed in the inbox results", async
   const expected = reviewSubmissions[submissionId];
   const cells = await inboxPage.rowCells(row);
   expect(cells, `Inbox row for submission ${submissionId}`).toContain(expected.submissionStatus);
-  // The RENDERED date ("April 22, 2016"), not the API's ISO form — the grid formats it.
+  // The RENDERED date ("Apr 22, 2016"), not the API's ISO form — the grid formats it.
   expect(cells, `Inbox row for submission ${submissionId}`).toContain(expected.submissionDateRendered);
 });
 

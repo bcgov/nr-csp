@@ -71,11 +71,11 @@ export const NAVIGATION_ITEMS = [
     icon: Upload,
     children: [
       {
-        name: 'Upload Submission',
+        name: 'Upload submission',
         path: ROUTES.UPLOAD_SUBMISSION,
       },
       {
-        name: 'Submission History',
+        name: 'Submission history',
         path: ROUTES.SUBMISSION_HISTORY,
       },
     ],

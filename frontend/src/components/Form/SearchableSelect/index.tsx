@@ -55,6 +55,10 @@ const SearchableSelect = ({
       onChange={({ selectedItem: sel }) => onChange({ selectedItem: sel ?? null })}
       onInputChange={(val) => setInputQuery(val ?? '')}
       itemToString={(item) => item ?? ''}
+      // Opening the menu on a chosen item still lists them all; typing narrows the list.
+      shouldFilterItem={({ item, inputValue }) =>
+        !inputValue || inputValue === selectedItem || item.toLowerCase().includes(inputValue.toLowerCase())
+      }
       itemToElement={(item) => <span>{renderWithHighlight(item, inputQuery)}</span>}
       disabled={disabled}
       readOnly={readOnly}

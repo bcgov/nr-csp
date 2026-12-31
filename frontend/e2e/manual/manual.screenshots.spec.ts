@@ -153,14 +153,14 @@ const SHOTS: Shot[] = [
     file: '01-home',
     scenario: 'industry',
     route: '/upload-submission',
-    ready: (page) => heading(page, 'CSP Submission'),
+    ready: (page) => heading(page, 'CSP submission'),
   },
   {
     edition: 'industry',
     file: '01-profile',
     scenario: 'industry',
     route: '/upload-submission',
-    ready: (page) => heading(page, 'CSP Submission'),
+    ready: (page) => heading(page, 'CSP submission'),
     steps: openProfilePanel,
   },
   {
@@ -168,7 +168,7 @@ const SHOTS: Shot[] = [
     file: '02-upload-files',
     scenario: 'industry',
     route: '/upload-submission',
-    ready: (page) => heading(page, 'CSP Submission'),
+    ready: (page) => heading(page, 'CSP submission'),
     steps: uploadSampleFiles,
     focus: (page) => page.getByRole('heading', { name: 'Submission files', exact: true }),
   },
@@ -177,7 +177,7 @@ const SHOTS: Shot[] = [
     file: '02-upload-review',
     scenario: 'industry',
     route: '/upload-submission',
-    ready: (page) => heading(page, 'CSP Submission'),
+    ready: (page) => heading(page, 'CSP submission'),
     steps: async (page) => {
       await uploadSampleFiles(page);
       await button(page, 'Review 2 files').click();
@@ -189,7 +189,7 @@ const SHOTS: Shot[] = [
     file: '02-upload-submission',
     scenario: 'industry',
     route: '/upload-submission',
-    ready: (page) => heading(page, 'CSP Submission'),
+    ready: (page) => heading(page, 'CSP submission'),
     steps: uploadSampleFile,
     maxHeight: 1000,
   },
@@ -198,13 +198,13 @@ const SHOTS: Shot[] = [
     file: '02-upload-invoices',
     scenario: 'industry',
     route: '/upload-submission',
-    ready: (page) => heading(page, 'CSP Submission'),
+    ready: (page) => heading(page, 'CSP submission'),
     steps: async (page) => {
       await uploadSampleFile(page);
       await page.getByText('Collapse all', { exact: true }).first().click();
       await expandRow(page, 'EX-24108', 'Warnings for EX-24108');
     },
-    focus: (page) => page.getByText('Invoice Details', { exact: true }).first(),
+    focus: (page) => page.getByText('Invoice details', { exact: true }).first(),
   },
   {
     edition: 'industry',
@@ -220,7 +220,7 @@ const SHOTS: Shot[] = [
     scenario: 'industry',
     route: `/submission-history/${SAMPLE_SUBMISSION_ID}`,
     ready: (page) => heading(page, `Submission ${SAMPLE_SUBMISSION_ID}`),
-    steps: (page) => expandRow(page, 'EX-24109', 'Staff Comment:'),
+    steps: (page) => expandRow(page, 'EX-24109', 'Staff comment:'),
     focus: (page) => page.getByRole('row').filter({ hasText: 'EX-24109' }).first(),
   },
 
@@ -353,7 +353,7 @@ const SHOTS: Shot[] = [
     file: '07-upload-files',
     scenario: 'ministry',
     route: '/upload-submission',
-    ready: (page) => heading(page, 'CSP Submission'),
+    ready: (page) => heading(page, 'CSP submission'),
     steps: uploadSampleFiles,
     focus: (page) => page.getByRole('heading', { name: 'Submission files', exact: true }),
   },
@@ -362,7 +362,7 @@ const SHOTS: Shot[] = [
     file: '07-upload-review',
     scenario: 'ministry',
     route: '/upload-submission',
-    ready: (page) => heading(page, 'CSP Submission'),
+    ready: (page) => heading(page, 'CSP submission'),
     steps: async (page) => {
       await uploadSampleFiles(page);
       await button(page, 'Review 2 files').click();
@@ -374,7 +374,7 @@ const SHOTS: Shot[] = [
     file: '07-upload-submission',
     scenario: 'ministry',
     route: '/upload-submission',
-    ready: (page) => heading(page, 'CSP Submission'),
+    ready: (page) => heading(page, 'CSP submission'),
     steps: uploadSampleFile,
     maxHeight: 1000,
   },

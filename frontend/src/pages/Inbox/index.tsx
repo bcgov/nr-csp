@@ -2,6 +2,7 @@ import { Link, TextInput } from '@carbon/react';
 import { useState } from 'react';
 import { Link as RouterLink } from 'react-router';
 
+import TableResultsToolbar from '@/components/core/TableResultsToolbar';
 import SubmissionStatusTag from '@/components/core/Tags/SubmissionStatusTag';
 import ClientAutocomplete, { type ClientLocationResponse } from '@/components/Form/ClientAutocomplete';
 import DateInput from '@/components/Form/DateInput';
@@ -13,7 +14,8 @@ import { useSearchTableState } from '@/hooks/useSearchTableState';
 import { ROUTES, submissionDetailLinkProps } from '@/routes/routePaths';
 import { type InboxSearchParams, type InboxRowResponse, useInboxSearchQuery } from '@/services/inbox.service';
 import { type LookupItemResponse, useSubmissionStatusesQuery } from '@/services/lookup.service';
-import { formatDisplayDate, formatIsoDate } from '@/utils/format';
+import { formatIsoDate, formatShortDate } from '@/utils/format';
+import { searchErrorMessage } from '@/utils/searchErrorMessage';
 
 type InboxRow = {
   id: string;
@@ -45,7 +47,7 @@ function toInboxRow(r: InboxRowResponse, index: number): InboxRow {
   return {
     id: r.coastalLogSaleId?.toString() ?? `row-${index}`,
     submissionId: r.submissionId,
-    submissionDate: formatDisplayDate(r.submissionDate),
+    submissionDate: formatShortDate(r.submissionDate),
     submissionStatus: r.submissionStatus,
     submissionType: r.submissionType,
     invTotal: r.invTotal,
@@ -105,13 +107,8 @@ export function InboxPage() {
 
   const { data, isLoading, isPlaceholderData, isError, error, refetch } = useInboxSearchQuery(queryParams, hasSearched);
 
-  // Extract the most specific message from a backend 400 validation response.
-  const apiErrorMessage = (() => {
-    if (!hasSearched || !isError) return null;
-    const axiosError = error as { response?: { data?: { errors?: { message?: string }[]; message?: string } } };
-    const firstError = axiosError?.response?.data?.errors?.[0]?.message;
-    return firstError ?? axiosError?.response?.data?.message ?? 'Failed to load results. Please try again.';
-  })();
+  // The message above stands in for the table, unless rows from an earlier load are still there to show.
+  const isLoadFailure = hasSearched && isError && !data?.content.length;
 
   const rows: InboxRow[] = hasSearched ? (data?.content ?? []).map((r, index) => toInboxRow(r, index)) : [];
   const totalElements = hasSearched ? (data?.totalElements ?? 0) : 0;
@@ -158,7 +155,7 @@ export function InboxPage() {
 
   const validateDateRange = (start: string, end: string) => {
     if (start && end && start > end) {
-      setDateRangeError('Submission Date Start must be before or equal to Submission Date End.');
+      setDateRangeError('Date start must be before or equal to date end');
     } else {
       setDateRangeError(null);
     }
@@ -189,8 +186,7 @@ export function InboxPage() {
       subtitle="Review manual and electronic invoice submissions."
       onSearch={executeSearch}
       onClear={handleClearFilters}
-      searchDisabled={!!dateRangeError}
-      error={apiErrorMessage}
+      error={hasSearched && isError ? searchErrorMessage(error) : null}
       filters={
         <>
           <TextInput
@@ -264,41 +260,47 @@ export function InboxPage() {
         </>
       }
     >
-      <ResultsTable
-        key={tableKey}
-        rows={rows}
-        columns={inboxColumns}
-        size="md"
-        isSortable
-        serverSide
-        initialSort={sortParam}
-        hasSearched={hasSearched}
-        isLoading={hasSearched && isLoading}
-        isFetching={hasSearched && (isPlaceholderData || isRerunning)}
-        page={currentPage}
-        pageSize={pageSize}
-        totalItems={totalElements}
-        pageSizes={[10, 20, 30, 40, 50, 100]}
-        paginationItemsPerPageText="Submissions per page:"
-        paginationItemRangeText={(min, max, total) => `${min} – ${max} of ${total} submissions`}
-        searchKeyword={keyword}
-        onSearchKeywordChange={
-          hasSearched
-            ? (kw) => {
-                setKeyword(kw);
-                setCurrentPage(1);
-              }
-            : undefined
-        }
-        onSortChange={(sortKey, sortDir) => {
-          setSortParam(sortKey && sortDir !== 'NONE' ? `${sortKey},${sortDir.toLowerCase()}` : undefined);
-          setCurrentPage(1);
-        }}
-        onPaginationChange={({ page, pageSize: newPageSize }) => {
-          setCurrentPage(page);
-          setPageSize(newPageSize);
-        }}
-      />
+      {/* A failed search with nothing to show keeps only its error: an empty table would say nothing was found. */}
+      {!isLoadFailure && (
+        <>
+          <TableResultsToolbar itemName="submission" totalItems={hasSearched && data ? totalElements : undefined} />
+          <ResultsTable
+            key={tableKey}
+            rows={rows}
+            columns={inboxColumns}
+            size="md"
+            isSortable
+            serverSide
+            initialSort={sortParam}
+            hasSearched={hasSearched}
+            isLoading={hasSearched && isLoading}
+            isFetching={hasSearched && (isPlaceholderData || isRerunning)}
+            page={currentPage}
+            pageSize={pageSize}
+            totalItems={totalElements}
+            pageSizes={[10, 20, 30, 40, 50, 100]}
+            paginationItemsPerPageText="Submissions per page:"
+            paginationItemRangeText={(min, max, total) => `${min} – ${max} of ${total} submissions`}
+            searchKeyword={keyword}
+            onSearchKeywordChange={
+              hasSearched
+                ? (kw) => {
+                    setKeyword(kw);
+                    setCurrentPage(1);
+                  }
+                : undefined
+            }
+            onSortChange={(sortKey, sortDir) => {
+              setSortParam(sortKey && sortDir !== 'NONE' ? `${sortKey},${sortDir.toLowerCase()}` : undefined);
+              setCurrentPage(1);
+            }}
+            onPaginationChange={({ page, pageSize: newPageSize }) => {
+              setCurrentPage(page);
+              setPageSize(newPageSize);
+            }}
+          />
+        </>
+      )}
     </SearchPageLayout>
   );
 }

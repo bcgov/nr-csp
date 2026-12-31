@@ -10,12 +10,12 @@ and ministry staff review each one. You log in with Business BCeID.
 | Chapter | Covers |
 |---|---|
 | [1. Getting started](01-getting-started.md) | Logging in, the menu, your profile, your forest clients, session time-out |
-| [2. Submissions](02-submissions.md) | Preparing the XML file, uploading it, fixing problems, Submission History, statuses and staff comments |
+| [2. Submissions](02-submissions.md) | Preparing the XML file, uploading it, fixing problems, Submission history, statuses and staff comments |
 
 ## How to read this manual
 
 - **Menu paths** are written as **Group › Menu item**, for example
-  **Submissions › Upload Submission**. The groups are in the left-hand menu.
+  **Submissions › Upload submission**. The groups are in the left-hand menu.
 - **On-screen labels** are in bold, exactly as CSP shows them.
 - **The screenshots use sample data.** The people, companies, client numbers
   and invoices in them are made up.

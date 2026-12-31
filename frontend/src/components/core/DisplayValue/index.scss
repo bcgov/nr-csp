@@ -1,0 +1,4 @@
+.display-value--empty {
+  // Holds the hidden text, so it can't widen the page from inside a table that scrolls sideways.
+  position: relative;
+}

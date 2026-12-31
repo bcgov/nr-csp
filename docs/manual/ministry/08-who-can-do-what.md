@@ -25,10 +25,10 @@ If you hold more than one, you can do everything each one allows.
 | Add, change and delete flat price conversions and sort codes | Yes | No | No | No |
 | Run reports R06 to R13 | Yes | Yes | No | Yes |
 | Upload an XML file for a client | Yes | Yes | No | No |
-| Submission History | Yes | Yes | No | Yes |
+| Submission history | Yes | Yes | No | Yes |
 
 Industry users have the **Submitter** role. They upload files and see
-Submission History only for their own forest clients.
+Submission history only for their own forest clients.
 
 ## Getting a role
 

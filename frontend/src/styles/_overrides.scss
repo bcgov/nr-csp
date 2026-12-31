@@ -72,9 +72,30 @@
 
 /* --------------------- Buttons --------------------- 
 - Border-radius: 4px all corners         
+- Label centred when there is no icon, as in LEXIS; a side panel's footer keeps Carbon's layout
 ---------------------------------------------------- */
 .#{variables.$bcgov-prefix}--btn {
   border-radius: 0.25rem;
+}
+
+.#{variables.$bcgov-prefix}--btn:not(
+    .#{variables.$bcgov-prefix}--btn--icon-only,
+    .c4p--action-set__action-button,
+    :has(.#{variables.$bcgov-prefix}--btn__icon)
+  ) {
+  justify-content: center;
+  padding-inline-end: $spacing-05;
+}
+
+/* --------------------- Links ----------------------
+- Underlined, except in a breadcrumb
+---------------------------------------------------- */
+.#{variables.$bcgov-prefix}--link {
+  text-decoration: underline;
+}
+
+.#{variables.$bcgov-prefix}--breadcrumb .#{variables.$bcgov-prefix}--link {
+  text-decoration: none;
 }
 
 /* ------- Text Input / Text Area / Password Input -------
@@ -323,13 +344,28 @@ li.#{variables.$bcgov-prefix}--overflow-menu-options__option:last-child {
   border-radius: 0.5rem;
 }
 
-/* ------------ Label ---------------
+/* ------------ Label and field text ---------------
+- Label 14px and field text 16px, as in LEXIS
 - Update text color from text-secondary to text-primary
 This will apply to Checkbox, Data Picker, Dropdown, RadioButton, Select, Slider, Text Input, Password Input, Text Area label
 ------------------------------- */
 label.#{variables.$bcgov-prefix}--label,
 legend.#{variables.$bcgov-prefix}--label {
   color: var(--#{variables.$bcgov-prefix}-text-primary);
+}
+
+.#{variables.$bcgov-prefix}--label {
+  font-size: 0.875rem;
+}
+
+.#{variables.$bcgov-prefix}--text-input,
+.#{variables.$bcgov-prefix}--text-area,
+.#{variables.$bcgov-prefix}--select-input,
+.#{variables.$bcgov-prefix}--date-picker__input,
+.#{variables.$bcgov-prefix}--number input[type='number'],
+.#{variables.$bcgov-prefix}--list-box__label,
+.#{variables.$bcgov-prefix}--list-box__menu-item__option {
+  font-size: 1rem;
 }
 
 /* ------------------  Left Panel ---------------------------

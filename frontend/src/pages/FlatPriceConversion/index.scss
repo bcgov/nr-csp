@@ -1,82 +1,4 @@
-@use '@carbon/react/scss/spacing' as *;
-@use '@carbon/react/scss/type' as type;
-
 .flat-price-conversion-page {
-  padding: $spacing-06 0;
-
-  // Kill Carbon's grid side padding so the table column is flush with page edges.
-  .cds--css-grid {
-    padding-left: 0 !important;
-    padding-right: 0 !important;
-  }
-
-  // Apply horizontal padding only to the filter-side content so it keeps its
-  // inset look. The table column has no padding and therefore stretches edge to edge.
-  .page-title-col,
-  &__result,
-  &__filter-row,
-  &__clear-col {
-    padding-left: $spacing-07;
-    padding-right: $spacing-07;
-  }
-
-  .page-title-col {
-    padding-bottom: $spacing-07;
-  }
-
-  // --cds-grid-gutter is 0 globally, so the row spaces its own children.
-  &__filter-row {
-    display: flex;
-    gap: $spacing-02;
-    margin-bottom: $spacing-05;
-
-    &--with-btn {
-      align-items: flex-start;
-    }
-  }
-
-  &__filter-item {
-    flex: 1;
-    min-width: 0;
-
-    // Carbon's `.cds--label` is `display: inline-block`, so in wrappers that hold
-    // it directly (ComboBox, Select) it sits in a line box and picks up the
-    // parent's half-leading, pushing label and field down ~2px. Blockify it so
-    // every field in the row starts at the same height.
-    .cds--label {
-      display: block;
-    }
-
-    .cds--btn {
-      width: 100%;
-      max-width: 100%;
-    }
-  }
-
-  // Invisible spacer whose rendered height exactly matches Carbon's form label
-  // (same type-style + same margin-block-end), so the Search button bottom-aligns
-  // with the adjacent filter dropdowns without any pixel guesswork.
-  &__search-btn-spacer {
-    @include type.type-style('label-01');
-    line-height: 1rem;
-    display: block;
-    margin-block-end: $spacing-03;
-    visibility: hidden;
-    pointer-events: none;
-    user-select: none;
-  }
-
-  &__clear-col {
-    padding-top: $spacing-04;
-    padding-bottom: $spacing-08;
-  }
-
-  // Prevent the ComboBox field from adding its own bottom border on top of the
-  // underline that SearchableSelect component SCSS applies at the outer level.
-  .cds--list-box__field {
-    border-bottom: none !important;
-  }
-
   .cds--table-header-label {
     font-weight: 700;
   }
@@ -84,12 +6,5 @@
   // Each row stays one line tall; headers wrap between words instead.
   .cds--data-table tbody tr:not(.results-table__empty-row) td {
     white-space: nowrap;
-  }
-
-  // Prevent isSortable sorted-column highlight from tinting body cell text.
-  // Scoped off the empty-state row and the row actions, which keep their own colours.
-  .cds--data-table tbody tr:not(.results-table__empty-row) td:not(:has(> .table-row-actions)),
-  .cds--data-table tbody tr:not(.results-table__empty-row) td:not(:has(> .table-row-actions)) * {
-    color: var(--cds-text-primary) !important;
   }
 }

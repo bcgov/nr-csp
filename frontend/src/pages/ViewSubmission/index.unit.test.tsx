@@ -249,7 +249,7 @@ describe('ViewSubmissionPage', () => {
     useSubmissionDetailQuery.mockReturnValue({ data: sampleDetail, isLoading: false, isError: false, error: null });
     renderPage();
     expect(screen.getByRole('heading', { level: 1, name: 'Submission 9001' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Back to Submission History' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Back to Submission history' })).toHaveAttribute(
       'href',
       '/submission-history',
     );
@@ -273,7 +273,7 @@ describe('ViewSubmissionPage', () => {
       renderPage('9001', state);
 
       expect(screen.getByRole('heading', { name: 'Submission 9001' })).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Back to Submission History' })).toHaveAttribute(
+      expect(screen.getByRole('link', { name: 'Back to Submission history' })).toHaveAttribute(
         'href',
         '/submission-history',
       );
@@ -300,8 +300,8 @@ describe('ViewSubmissionPage', () => {
     });
     renderPage();
     expect(screen.getByText(/Submission by/).querySelector('strong')).toHaveTextContent('—');
-    expect(screen.getByText('Email Address').nextElementSibling).toHaveTextContent('—');
-    expect(screen.getByText('Telephone Number').nextElementSibling).toHaveTextContent('—');
+    expect(screen.getByText('Email address').nextElementSibling).toHaveTextContent('—');
+    expect(screen.getByText('Telephone number').nextElementSibling).toHaveTextContent('—');
     expect(screen.getByText('INTERFOR CORPORATION', { exact: false })).toBeInTheDocument();
   });
 

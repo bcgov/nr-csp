@@ -97,7 +97,7 @@ describe('R12CfpaExtractPage', () => {
     );
     render(<R12CfpaExtractPage />);
     fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
-    expect(await screen.findByText('Start date is required when no report year is provided.')).toBeInTheDocument();
+    expect(await screen.findByText('Start date is required when no report year is provided')).toBeInTheDocument();
   });
 
   it('shows inline error when end date or time frame is required', async () => {
@@ -113,7 +113,7 @@ describe('R12CfpaExtractPage', () => {
     render(<R12CfpaExtractPage />);
     fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
     expect(
-      await screen.findByText('End date or time frame is required when no report year is provided.'),
+      await screen.findByText('End date or time frame is required when no report year is provided'),
     ).toBeInTheDocument();
   });
 
@@ -159,20 +159,19 @@ describe('R12CfpaExtractPage', () => {
       );
       render(<R12CfpaExtractPage />);
       fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
-      expect(await screen.findByText('Start date is required when no report year is provided.')).toBeInTheDocument();
+      expect(await screen.findByText('Start date is required when no report year is provided')).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: /clear all/i }));
-      expect(screen.queryByText('Start date is required when no report year is provided.')).not.toBeInTheDocument();
+      expect(screen.queryByText('Start date is required when no report year is provided')).not.toBeInTheDocument();
     });
   });
 
-  describe('scroll on validation failure', () => {
+  describe('focus on validation failure', () => {
     afterEach(() => {
       vi.restoreAllMocks();
     });
 
-    it('scrolls to the top when client-side validation fails', () => {
-      const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    it('moves focus to the first field in error when client-side validation fails', async () => {
       mockValidate.mockReturnValue(
         new ValidationResult([
           {
@@ -184,7 +183,7 @@ describe('R12CfpaExtractPage', () => {
       );
       render(<R12CfpaExtractPage />);
       fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
-      expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+      await waitFor(() => expect(screen.getByLabelText(/start date/i)).toHaveFocus());
     });
   });
 });

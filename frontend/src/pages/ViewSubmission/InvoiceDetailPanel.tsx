@@ -51,8 +51,8 @@ const orEmpty = (value: string | null | undefined): ReactNode =>
 const lineItemColumns: ResultsTableColumn<LineItemRow>[] = [
   { key: 'species', header: 'Species', renderCell: (r) => r.species ?? '—' },
   { key: 'grade', header: 'Grade', renderCell: (r) => r.grade ?? '—' },
-  { key: 'sortCode', header: 'Sort Code', renderCell: (r) => r.sortCode ?? '—' },
-  { key: 'clientSortCode', header: 'Client Sort Code', renderCell: (r) => r.clientSortCode ?? '—' },
+  { key: 'sortCode', header: 'Sort code', renderCell: (r) => r.sortCode ?? '—' },
+  { key: 'clientSortCode', header: 'Client sort code', renderCell: (r) => r.clientSortCode ?? '—' },
   {
     key: 'pieces',
     header: '# Pieces',
@@ -89,19 +89,19 @@ const InvoiceDetailPanel: FC<InvoiceDetailPanelProps> = ({ invoice, lineItems })
   const invoiceNumber = invoice.invoiceNumber ?? '—';
 
   const detailItems: DetailItem[] = [
-    { label: 'Replaces Invoice Numbers', value: orEmpty(invoice.replacesInvoiceNumbers) },
-    { label: 'Adjusts Invoice Numbers', value: orEmpty(invoice.adjustsInvoiceNumbers) },
-    { label: 'Seller Client Location Code', value: orEmpty(invoice.sellerClientLocnCode) },
-    { label: 'Buyer Client Location Code', value: orEmpty(invoice.buyerClientLocnCode) },
-    { label: 'Other Party Name', value: orEmpty(invoice.otherPartyName) },
-    { label: 'Other Party City', value: orEmpty(invoice.otherPartyCity) },
-    { label: 'Other Party Prov/State', value: orEmpty(invoice.otherPartyProvState) },
-    { label: 'Primary Sort Code', value: orEmpty(invoice.primarySortCode) },
-    { label: 'Client Primary Sort Code', value: orEmpty(invoice.clientPrimarySortCode) },
-    { label: 'Boom Numbers', value: orEmpty(invoice.boomNumbers) },
-    { label: 'Timber Marks', value: orEmpty(invoice.timberMarks) },
-    { label: 'Weigh Slip Numbers', value: orEmpty(invoice.weighSlips) },
-    { label: 'Submitter Notes', value: orEmpty(invoice.submitterNotes), fullWidth: true },
+    { label: 'Replaces invoice numbers', value: orEmpty(invoice.replacesInvoiceNumbers) },
+    { label: 'Adjusts invoice numbers', value: orEmpty(invoice.adjustsInvoiceNumbers) },
+    { label: 'Seller client location code', value: orEmpty(invoice.sellerClientLocnCode) },
+    { label: 'Buyer client location code', value: orEmpty(invoice.buyerClientLocnCode) },
+    { label: 'Other party name', value: orEmpty(invoice.otherPartyName) },
+    { label: 'Other party city', value: orEmpty(invoice.otherPartyCity) },
+    { label: 'Other party prov/state', value: orEmpty(invoice.otherPartyProvState) },
+    { label: 'Primary sort code', value: orEmpty(invoice.primarySortCode) },
+    { label: 'Client primary sort code', value: orEmpty(invoice.clientPrimarySortCode) },
+    { label: 'Boom numbers', value: orEmpty(invoice.boomNumbers) },
+    { label: 'Timber marks', value: orEmpty(invoice.timberMarks) },
+    { label: 'Weigh slip numbers', value: orEmpty(invoice.weighSlips) },
+    { label: 'Submitter notes', value: orEmpty(invoice.submitterNotes), fullWidth: true },
   ];
 
   const lineItemRows: LineItemRow[] = lineItems.map((li, i) => ({
@@ -118,7 +118,7 @@ const InvoiceDetailPanel: FC<InvoiceDetailPanelProps> = ({ invoice, lineItems })
       />
 
       <p className="invoice-detail-panel__staff-comment">
-        <strong>Staff Comment:</strong>{' '}
+        <strong>Staff comment:</strong>{' '}
         {hasComment(invoice.staffComment) ? (
           invoice.staffComment
         ) : (

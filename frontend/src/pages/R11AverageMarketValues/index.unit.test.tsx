@@ -86,7 +86,7 @@ describe('R11AverageMarketValuesPage', () => {
     );
     render(<R11AverageMarketValuesPage />);
     fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
-    expect(await screen.findByText('Start date is required.')).toBeInTheDocument();
+    expect(await screen.findByText('Start date is required')).toBeInTheDocument();
   });
 
   it('shows inline error when report type is required', async () => {
@@ -97,7 +97,7 @@ describe('R11AverageMarketValuesPage', () => {
     );
     render(<R11AverageMarketValuesPage />);
     fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
-    expect(await screen.findByText('Report type is required.')).toBeInTheDocument();
+    expect(await screen.findByText('Report type is required')).toBeInTheDocument();
   });
 
   it('shows a no-data warning when no data is found', async () => {
@@ -139,21 +139,20 @@ describe('R11AverageMarketValuesPage', () => {
       render(<R11AverageMarketValuesPage />);
       fireEvent.click(screen.getByRole('checkbox', { name: /blended/i }));
       fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
-      expect(await screen.findByText('Start date is required.')).toBeInTheDocument();
+      expect(await screen.findByText('Start date is required')).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: /clear all/i }));
       expect(screen.getByRole('checkbox', { name: /blended/i })).not.toBeChecked();
-      expect(screen.queryByText('Start date is required.')).not.toBeInTheDocument();
+      expect(screen.queryByText('Start date is required')).not.toBeInTheDocument();
     });
   });
 
-  describe('scroll on validation failure', () => {
+  describe('focus on validation failure', () => {
     afterEach(() => {
       vi.restoreAllMocks();
     });
 
-    it('scrolls to the top when client-side validation fails', () => {
-      const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    it('moves focus to the first field in error when client-side validation fails', async () => {
       mockValidate.mockReturnValue(
         new ValidationResult([
           { messageKey: 'report.startdate.required.error', message: 'Start date is required.', type: 'ERROR' },
@@ -161,7 +160,7 @@ describe('R11AverageMarketValuesPage', () => {
       );
       render(<R11AverageMarketValuesPage />);
       fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
-      expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+      await waitFor(() => expect(screen.getByLabelText(/start date/i)).toHaveFocus());
     });
   });
 });

@@ -42,7 +42,7 @@ The page has five cards, one below the other.
   party that an XML file names without a client number shows as text.
 - **Log details**: **Maturity**, **FOB**, **Primary sort code**, the totals,
   **Boom numbers**, **Timber marks**, **Weigh slips** and **Client primary
-  sort code**.
+  sort code** (up to 100 characters).
 - Under **Comments**, you can see the **Reviewer comment** and the **Submitted comment**.
   The submitted comment comes from the XML file and cannot be changed.
 
@@ -65,7 +65,9 @@ for a decision.
 <!-- roles: admin, approver, data-entry -->
 If you leave the page with changes you haven't saved, CSP asks **Discard
 changes?** Select **Keep editing** to stay, or **Discard changes** to leave
-without saving. Your browser also asks before you reload or close the tab.
+without saving. For an invoice you haven't saved yet, it asks **Discard this
+invoice?** and the button is **Discard**. Your browser also asks before you
+reload or close the tab.
 Changing line items keeps your unsaved changes to the other cards.
 
 While CSP is saving, the cards can't be changed. If you go to another page
@@ -203,9 +205,11 @@ approval goes ahead.
 
 ### Reject or cancel an invoice
 
-1. Type the reason in **Reviewer comment**. It must differ from the comment
-   already saved.
-2. Select **Reject**, or **Cancel** to withdraw the invoice.
+1. Type the reason in **Reviewer comment**, up to 4,000 characters. It must
+   differ from the comment already saved.
+2. Select **Reject**. To withdraw the invoice instead, select **Cancel**,
+   then **Cancel invoice** in the dialog. **Keep invoice** closes the dialog
+   and changes nothing.
 
 Both need a reviewer comment and work on Processing and Unapproved invoices.
 **Cancel** withdraws the invoice; it isn't a way to undo your edits. You can

@@ -1,7 +1,7 @@
 @use '@carbon/react/scss/spacing' as *;
 
 .table-maintenance-page {
-  padding: $spacing-05 0;
+  padding-block: $spacing-07;
 
   // Kill Carbon's grid side padding so the table column is flush with page edges.
   .cds--css-grid {
@@ -10,24 +10,16 @@
   }
 
   .page-title-col {
-    padding-left: $spacing-07;
-    padding-right: $spacing-07;
+    padding-inline: $spacing-06;
     padding-bottom: $spacing-06;
   }
 
   // The result keeps the title's inset; the table below it runs edge to edge.
   &__result {
-    padding-inline: $spacing-07;
+    padding-inline: $spacing-06;
   }
 
   .cds--table-header-label {
     font-weight: 700;
-  }
-
-  // Prevent isSortable sorted-column highlight from tinting body cell text.
-  // Scoped off the empty-state row and the row actions, which keep their own colours.
-  .cds--data-table tbody tr:not(.results-table__empty-row) td:not(:has(> .table-row-actions)),
-  .cds--data-table tbody tr:not(.results-table__empty-row) td:not(:has(> .table-row-actions)) * {
-    color: var(--cds-text-primary) !important;
   }
 }

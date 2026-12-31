@@ -46,21 +46,6 @@ export const formatUsername = (value: string | null | undefined): string => {
 };
 
 /**
- * Format a `yyyy-mm-dd` date string as a human-readable date, e.g. "January 6, 2026".
- * Constructs the Date from parts to avoid UTC timezone shifts.
- * Returns "—" for null / undefined values.
- */
-export const formatDisplayDate = (dateStr: string | null | undefined): string => {
-  if (!dateStr) return '—';
-  const [year, month, day] = dateStr.split('-').map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString('en-CA', {
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-  });
-};
-
-/**
  * Format a Date as an ISO `yyyy-MM-dd` string using its LOCAL calendar
  * components. Use this instead of `Date.toISOString().slice(0, 10)` for
  * date-only values — `toISOString()` converts to UTC, which shifts a

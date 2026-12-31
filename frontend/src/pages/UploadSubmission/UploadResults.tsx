@@ -33,7 +33,7 @@ export function UploadResults({ results, reset }: { results: UploadResultsSummar
         )}
         {!!groups.Unconfirmed.length && (
           <p>
-            Check <Link to={ROUTES.SUBMISSION_HISTORY}>Submission History</Link> before uploading any unconfirmed XML
+            Check <Link to={ROUTES.SUBMISSION_HISTORY}>Submission history</Link> before uploading any unconfirmed XML
             again.
           </p>
         )}
@@ -42,7 +42,7 @@ export function UploadResults({ results, reset }: { results: UploadResultsSummar
         )}
         {groups.Unconfirmed.length === 0 && !!groups.Saved.length && (
           <p>
-            Open a receipt below or find it later in <Link to={ROUTES.SUBMISSION_HISTORY}>Submission History</Link>.
+            Open a receipt below or find it later in <Link to={ROUTES.SUBMISSION_HISTORY}>Submission history</Link>.
           </p>
         )}
         <div className="submission-actions">
@@ -83,7 +83,7 @@ export function UploadResults({ results, reset }: { results: UploadResultsSummar
                               }
                             >
                               {file.submissionNumber == null
-                                ? 'Open Submission History'
+                                ? 'Open Submission history'
                                 : 'Submission ' + file.submissionNumber}
                             </Link>
                             {/* The final check's warnings are in the issues download. */}

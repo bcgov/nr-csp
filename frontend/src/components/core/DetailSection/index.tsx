@@ -1,5 +1,7 @@
 import { type FC, type ReactNode } from 'react';
 
+import DisplayValue from '@/components/core/DisplayValue';
+
 import './index.scss';
 
 /** A single label / value pair rendered within a {@link DetailSection}. */
@@ -48,7 +50,7 @@ const DetailSection: FC<DetailSectionProps> = ({ title, items, children, classNa
           <div key={item.label} className={classes.join(' ')}>
             <dt className="detail-section__label">{item.label}</dt>
             <dd className="detail-section__value">
-              {item.value === null || item.value === undefined || item.value === '' ? '—' : item.value}
+              <DisplayValue value={item.value} />
             </dd>
             {item.errorText ? <p className="detail-section__error">{item.errorText}</p> : null}
             {item.warningText ? <p className="detail-section__warning">{item.warningText}</p> : null}

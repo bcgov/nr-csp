@@ -1,5 +1,5 @@
 import { Button, Loading, Modal } from '@carbon/react';
-import { useLayoutEffect, type FC, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type FC, type ReactNode } from 'react';
 
 import { AppNotification } from '@/components/core/AppNotification';
 
@@ -54,11 +54,19 @@ const OpenConfirmationModal: FC<ConfirmationModalProps> = ({
     };
   }, []);
 
+  // Carbon has no prop to disable its close icon.
+  const modalRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const closeButton = modalRef.current?.querySelector<HTMLButtonElement>('.cds--modal-close');
+    if (closeButton) closeButton.disabled = pending;
+  }, [pending]);
+
   const requestClose = () => {
     if (!pending) onClose();
   };
   return (
     <Modal
+      ref={modalRef}
       open
       passiveModal
       size="sm"
@@ -68,7 +76,9 @@ const OpenConfirmationModal: FC<ConfirmationModalProps> = ({
       onRequestClose={requestClose}
     >
       <p className="confirmation-modal__description">{description}</p>
-      {errorMessage && <AppNotification kind="error" role="alert" title={errorTitle} subtitle={errorMessage} />}
+      {errorMessage && (
+        <AppNotification kind="error" role="alert" title={errorTitle} subtitle={errorMessage} focusOnReveal />
+      )}
       <div className="confirmation-modal__actions">
         <Button kind="tertiary" size="md" disabled={pending} data-modal-primary-focus onClick={requestClose}>
           {cancelLabel}
