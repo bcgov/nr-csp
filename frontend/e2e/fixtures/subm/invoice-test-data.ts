@@ -162,11 +162,10 @@ export const uniqueInvoiceNumber = (): string => {
 /**
  * A boom number for the journey's invoice.
  *
- * REQUIRED, despite the UI not marking it so: `InvoiceValidator.checkSourceDocumentRefs` rejects a
- * save with none of Boom Numbers / Timber Marks / Weigh Slips populated
- * (`invoice.oneofthe.boom.timber.wiegh.requiered.error`). The page's own `requiredFieldsFilled`
- * gate does NOT include these three, so Save is clickable without them and the rule only fires
- * server-side — logged as BUG-001 in defects.md.
+ * REQUIRED, with no asterisk because any one of three will do: `InvoiceValidator.checkSourceDocumentRefs`
+ * rejects a save with none of Boom Numbers / Timber Marks / Weigh Slips populated
+ * (`invoice.oneofthe.boom.timber.wiegh.requiered.error`), and Save checks for one before it sends the
+ * form — see BUG-001 in defects.md.
  *
  * UNIQUE PER SCENARIO, for the same parallel-safety reason as the invoice number: reusing a boom
  * number that another live invoice already carries raises

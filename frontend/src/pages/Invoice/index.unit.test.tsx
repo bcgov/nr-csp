@@ -201,7 +201,7 @@ const makeInvoice = (overrides: Record<string, any> = {}) => ({
   fobCode: 'FOB01',
   primarySortCode: 'P1',
   // A saveable invoice must reference at least one source document — the backend rejects a save
-  // without one (`InvoiceValidator.checkSourceDocumentRefs`), and the Save button is gated on it.
+  // without one (`InvoiceValidator.checkSourceDocumentRefs`), and Save checks for it first.
   boomNumbers: ['BM001'],
   timberMarks: [],
   weightSlips: [],
@@ -230,12 +230,22 @@ const renderLoaded = async (overrides: Record<string, any> = {}) => {
   h.params.id = '1';
   h.invoiceQuery = { data: makeInvoice(overrides), isLoading: false };
   const utils = renderPage();
-  await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+  // The Review card shows in every status; the actions depend on it.
+  await screen.findByRole('heading', { level: 2, name: 'Review' }, { timeout: 5000 });
   return utils;
 };
 
 // A read-only field's value, found by its label: the dd beside the dt.
 const readOnlyValue = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling as HTMLElement;
+
+const buttonNames = (group: HTMLElement | null) =>
+  group
+    ? within(group)
+        .getAllByRole('button')
+        .map((button) => button.textContent)
+    : [];
+const headerActions = () => buttonNames(screen.queryByRole('group', { name: 'Invoice actions' }));
+const reviewDecisions = () => buttonNames(screen.queryByRole('group', { name: 'Review decisions' }));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -264,13 +274,15 @@ describe('InvoicePage — rendering', () => {
     h.params.id = '1';
     h.invoiceQuery = { data: undefined, isLoading: true };
     const { container } = renderPage();
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
-    expect(container.querySelector('.cds--skeleton')).not.toBeNull();
+    expect(headerActions()).toEqual([]);
+    expect(container.querySelector('.invoice-page__cards[aria-busy="true"] .cds--skeleton__text')).not.toBeNull();
   });
 
-  it('renders a NEW invoice form (no "Add line item", Save disabled until required fields filled)', () => {
+  it('renders a NEW invoice form with Save as its only action', () => {
     renderPage();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(headerActions()).toEqual(['Save']);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(reviewDecisions()).toEqual([]);
     expect(screen.queryByRole('button', { name: 'Add line item' })).not.toBeInTheDocument();
   });
 
@@ -382,7 +394,7 @@ describe('InvoicePage — LEXIS record layout', () => {
   it('stacks the header in cards, each with its title and the required-fields legend while editable', async () => {
     await renderLoaded({ invStatus: 'DFT' });
     const cardTitles = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
-    expect(cardTitles).toEqual(['Invoice', 'Parties', 'Log details', 'Comments', 'Line items']);
+    expect(cardTitles).toEqual(['Invoice', 'Parties', 'Log details', 'Line items', 'Review']);
     expect(screen.getAllByText('Required fields')).toHaveLength(3);
     expect(screen.getByRole('heading', { level: 3, name: 'Submitting client' })).toBeInTheDocument();
     expect(screen.queryByText('The invoice is created when you save.')).not.toBeInTheDocument();
@@ -949,45 +961,34 @@ describe('InvoicePage — invoice not found', () => {
   });
 });
 
-describe('InvoicePage — button enablement by status', () => {
-  it('DFT: Save/Submit/Duplicate/Delete enabled; Approve/Cancel/Reject disabled', async () => {
-    await renderLoaded({ invStatus: 'DFT', submissionNumber: null });
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Duplicate' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled();
+describe('InvoicePage — actions by status', () => {
+  it.each([
+    ['DFT', ['Print this invoice', 'Duplicate', 'Delete', 'Submit', 'Save'], []],
+    ['PRO', ['Print this invoice', 'Duplicate', 'Delete', 'Save'], ['Cancel invoice', 'Reject', 'Approve']],
+    ['UNA', ['Print this invoice', 'Duplicate', 'Submit', 'Save'], ['Cancel invoice', 'Reject', 'Approve']],
+    ['APP', ['Print this invoice'], ['Unapprove']],
+    ['REJ', ['Print this invoice'], []],
+    ['CAN', ['Print this invoice'], []],
+  ])('%s: offers only the actions that apply', async (invStatus, expectedActions, expectedDecisions) => {
+    await renderLoaded({ invStatus, submissionNumber: null });
+    expect(headerActions()).toEqual(expectedActions);
+    expect(reviewDecisions()).toEqual(expectedDecisions);
+    [...expectedActions, ...expectedDecisions].forEach((name) =>
+      expect(screen.getByRole('button', { name })).toBeEnabled(),
+    );
   });
 
   // Legacy refuses to delete an electronic invoice, and so does the API.
-  it('DFT electronic: Delete disabled', async () => {
+  it('an electronic invoice has no Delete', async () => {
     await renderLoaded({ invStatus: 'DFT', submissionNumber: 67890 });
-    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(headerActions()).toEqual(['Print this invoice', 'Duplicate', 'Submit', 'Save']);
   });
 
-  it('PRO: Approve/Cancel/Reject enabled; Submit disabled', async () => {
-    await renderLoaded({ invStatus: 'PRO' });
-    expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Reject' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
-  });
-
-  it('APP: shows Unapprove instead of Approve, and disables Delete', async () => {
-    await renderLoaded({ invStatus: 'APP' });
-    expect(screen.getByRole('button', { name: 'Unapprove' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
-  });
-
-  it('REJ: header is locked (Save + fields disabled) but line items can still be added', async () => {
+  it('REJ: header is locked but line items can still be added', async () => {
     await renderLoaded({ invStatus: 'REJ' });
     // The locked header shows its values as text, not as disabled inputs.
     expect(screen.queryByRole('textbox', { name: /Invoice number/ })).not.toBeInTheDocument();
     expect(readOnlyValue('Invoice number')).toHaveTextContent('INV-001');
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     // Lines remain editable: "Add line item" is offered on a rejected invoice.
     expect(screen.getByRole('button', { name: 'Add line item' })).toBeInTheDocument();
   });
@@ -1033,11 +1034,9 @@ describe('InvoicePage — Data Entry', () => {
 
   it.each(['DFT', 'UNA'])('can change and submit a manual invoice with status %s', async (invStatus) => {
     await renderLoaded({ invStatus, submissionNumber: null });
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled();
+    expect(headerActions()).toEqual(['Print this invoice', 'Submit', 'Save']);
+    expect(reviewDecisions()).toEqual([]);
     expect(screen.getByRole('button', { name: 'Add line item' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Delete', exact: true })).toBeDisabled();
     expect(screen.queryByLabelText('Reviewer comment')).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: /Invoice number/ })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Export table' })).not.toBeInTheDocument();
@@ -1050,43 +1049,41 @@ describe('InvoicePage — Data Entry', () => {
     await renderLoaded(invoice);
     expect(readOnlyValue('Invoice number')).toHaveTextContent('INV-001');
     expect(screen.queryByRole('textbox', { name: /Invoice number/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
+    expect(headerActions()).toEqual(['Print this invoice']);
+    expect(reviewDecisions()).toEqual([]);
     expect(screen.queryByRole('button', { name: 'Add line item' })).not.toBeInTheDocument();
   });
 });
 
 describe('InvoicePage — permission gating (viewer)', () => {
-  it('disables action buttons and hides "Add line item" without permissions', async () => {
+  it('offers no actions without permissions', async () => {
     h.usePermission.mockReturnValue(false);
     await renderLoaded({ invStatus: 'DFT' });
     // A header the user can't save reads as text, even in an editable status.
     expect(readOnlyValue('Invoice number')).toHaveTextContent('INV-001');
     // So does the reviewer comment: nothing this user can do would send it.
     expect(screen.queryByLabelText('Reviewer comment')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Duplicate' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(headerActions()).toEqual([]);
+    expect(reviewDecisions()).toEqual([]);
     expect(screen.queryByRole('button', { name: 'Add line item' })).not.toBeInTheDocument();
   });
 
-  // Unapprove used to check NO permission at all — its only condition was that no request was in
-  // flight. A VIEW role holds no invoice decision permission, so it saw a live-looking button that
-  // failed with a 403 from `changeStatus`, which does enforce it.
-  //
-  // Denying only `invoiceDetails/Unapprove` rather than everything: that proves the button is gated
-  // on its OWN permission, not merely on some permission being absent.
-  it('disables Unapprove on an approved invoice without the Unapprove permission', async () => {
+  // Denies only Unapprove's own permission, so this proves the button checks that one.
+  it('leaves Unapprove out on an approved invoice without the Unapprove permission', async () => {
     h.usePermission.mockImplementation((action: string) => action !== 'invoiceDetails/Unapprove');
     await renderLoaded({ invStatus: 'APP' });
-    expect(screen.getByRole('button', { name: 'Unapprove' })).toBeDisabled();
+    expect(reviewDecisions()).toEqual([]);
+    expect(headerActions()).toEqual(['Print this invoice']);
   });
 
-  it('leaves Unapprove enabled on an approved invoice when the permission is held', async () => {
-    h.usePermission.mockReturnValue(true);
-    await renderLoaded({ invStatus: 'APP' });
-    expect(screen.getByRole('button', { name: 'Unapprove' })).toBeEnabled();
+  it.each([
+    ['invoiceDetails/Approve', ['Cancel invoice', 'Reject']],
+    ['invoiceDetails/Reject', ['Cancel invoice', 'Approve']],
+    ['invoiceDetails/Cancel', ['Reject', 'Approve']],
+  ])('leaves out the decision that needs %s', async (deniedPermission, expectedDecisions) => {
+    h.usePermission.mockImplementation((action: string) => action !== deniedPermission);
+    await renderLoaded({ invStatus: 'PRO' });
+    expect(reviewDecisions()).toEqual(expectedDecisions);
   });
 });
 
@@ -1158,9 +1155,34 @@ describe('InvoicePage — action flows', () => {
     expect(screen.getByText('Invoice totals')).toBeInTheDocument();
   });
 
-  it('Submit is disabled when there are no line items', async () => {
+  it('Submit waits for a line item, and says so', async () => {
     await renderLoaded({ invStatus: 'DFT', lineItems: [] });
-    expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
+    const submit = screen.getByRole('button', { name: 'Submit' });
+    expect(submit).toBeDisabled();
+    await userEvent.hover(submit.closest('.disabled-button-tooltip')!);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Add a line item before you submit the invoice.');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
+  it.each([
+    ['create', undefined, 'Save', 'Saving…'],
+    ['update', undefined, 'Save', 'Saving…'],
+    ['submit', undefined, 'Submit', 'Submitting…'],
+    ['duplicate', undefined, 'Duplicate', 'Duplicating…'],
+    ['changeStatus', 'APP', 'Approve', 'Approving…'],
+    ['changeStatus', 'REJ', 'Reject', 'Rejecting…'],
+    ['changeStatus', 'CAN', 'Cancel invoice', 'Cancelling…'],
+  ] as const)('%s %s: the %s button reads %s and every action waits', async (mutation, status, label, pendingLabel) => {
+    h.mutations[mutation].isPending = true;
+    if (status) h.mutations[mutation].variables = { body: { status } };
+    await renderLoaded({ invStatus: 'UNA', submissionNumber: null });
+    expect(screen.queryByRole('button', { name: label })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: pendingLabel })).toBeDisabled();
+    ['Invoice actions', 'Review decisions'].forEach((group) =>
+      within(screen.getByRole('group', { name: group }))
+        .getAllByRole('button')
+        .forEach((button) => expect(button).toBeDisabled()),
+    );
   });
 
   it('Duplicate fires the duplicate mutation with the invoice id', async () => {
@@ -1206,6 +1228,90 @@ describe('InvoicePage — action flows', () => {
   });
 });
 
+describe('InvoicePage — the form is checked on Save', () => {
+  const REQUIRED_ERRORS = [
+    'Invoice number is required',
+    'Invoice type is required',
+    'Invoice date is required',
+    'Submitted by is required',
+    'Submitting client is required',
+    'Other party is required',
+    'FOB is required',
+    'Enter at least one boom number, timber mark or weigh slip',
+  ];
+
+  it('shows nothing until Save is pressed, then every missing field, and moves to the first', async () => {
+    renderPage();
+    REQUIRED_ERRORS.forEach((error) => expect(screen.queryByText(error)).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    REQUIRED_ERRORS.forEach((error) => expect(screen.getByText(error)).toBeInTheDocument());
+    expect(screen.queryByText('Validation error')).not.toBeInTheDocument();
+    await waitFor(() => expect(document.getElementById('inv-number')).toHaveFocus());
+    expect(h.mutations.create.mutate).not.toHaveBeenCalled();
+  });
+
+  it('clears an error once its field changes, and keeps the others', async () => {
+    renderPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.change(screen.getByLabelText(/Invoice number/), { target: { value: 'INV-9' } });
+    await waitFor(() => expect(screen.queryByText('Invoice number is required')).not.toBeInTheDocument());
+    expect(screen.getByText('FOB is required')).toBeInTheDocument();
+  });
+
+  it('Submit checks the form too', async () => {
+    await renderLoaded({ invStatus: 'DFT' });
+    fireEvent.change(screen.getByLabelText(/FOB/), { target: { value: '' } });
+    expect(screen.queryByText('FOB is required')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(screen.getByText('FOB is required')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText(/FOB/)).toHaveFocus());
+    expect(h.mutations.submit.mutate).not.toHaveBeenCalled();
+  });
+
+  it('says a typed date is not valid, rather than missing', async () => {
+    await renderLoaded({ invStatus: 'DFT', invoiceDate: '2026-13-45' });
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByText('Invoice date must be a valid date (YYYY-MM-DD)')).toBeInTheDocument();
+    expect(h.mutations.update.mutate).not.toHaveBeenCalled();
+  });
+
+  // An other party saved by name only shows as text, so an error on it has no field to sit on.
+  it('shows an error on a read-only field in the banner', async () => {
+    await renderLoaded({ invStatus: 'DFT', otherClientNum: null, otherClientLocation: 'A1', otherClientName: 'MILLS' });
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const banner = screen.getByText('Location must be exactly 2 digits.').closest('.cds--inline-notification');
+    expect(banner).toHaveTextContent('Validation error');
+    expect(h.mutations.update.mutate).not.toHaveBeenCalled();
+  });
+});
+
+describe('InvoicePage — Review card', () => {
+  const reviewCard = () => within(document.querySelector<HTMLElement>('.invoice-page__review')!);
+
+  it('holds both comments and the decisions, after the line items', async () => {
+    await renderLoaded({ invStatus: 'PRO', submitComments: 'From the file' });
+    expect(reviewCard().getByRole('heading', { level: 2, name: 'Review' })).toBeInTheDocument();
+    expect(reviewCard().getByText('From the file')).toBeInTheDocument();
+    expect(reviewCard().getByLabelText('Reviewer comment')).toBeEnabled();
+    expect(reviewCard().getByRole('group', { name: 'Review decisions' })).toBeInTheDocument();
+  });
+
+  it('a decision without its comment marks and focuses the comment, until it is typed in', async () => {
+    await renderLoaded({ invStatus: 'PRO' });
+    const comment = screen.getByLabelText('Reviewer comment');
+    await userEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    expect(comment).toBeInvalid();
+    await waitFor(() => expect(comment).toHaveFocus());
+    fireEvent.change(comment, { target: { value: 'Wrong client' } });
+    await waitFor(() => expect(comment).toBeValid());
+    await userEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    expect(h.mutations.changeStatus.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ body: { status: 'REJ', reviewComments: 'Wrong client' } }),
+      expect.anything(),
+    );
+  });
+});
+
 describe('InvoicePage — field length validation', () => {
   it('shows an inline error when the client primary sort code exceeds 100 characters', async () => {
     await renderLoaded({ invStatus: 'DFT' });
@@ -1235,7 +1341,7 @@ describe('InvoicePage — source document limits', () => {
 });
 
 describe('InvoicePage — line items & export', () => {
-  it('opens the Add line item panel with Save line item disabled until the line is valid', async () => {
+  it('opens the Add line item panel with its fields and Save line item enabled', async () => {
     await renderLoaded({ invStatus: 'DFT' });
     await userEvent.click(screen.getByRole('button', { name: 'Add line item' }));
     const panel = within(document.querySelector<HTMLElement>('.detail-side-panel')!);
@@ -1246,7 +1352,7 @@ describe('InvoicePage — line items & export', () => {
     expect(panel.getByLabelText('Volume (m³)')).toBeInTheDocument();
     expect(panel.getByLabelText('Price ($)')).toBeInTheDocument();
     expect(panel.getByLabelText('Amount ($)')).toHaveAttribute('readonly');
-    expect(panel.getByRole('button', { name: 'Save line item' })).toBeDisabled();
+    expect(panel.getByRole('button', { name: 'Save line item' })).toBeEnabled();
   });
 
   it("doesn't re-render the line items while the header is typed in", async () => {
@@ -1315,21 +1421,6 @@ describe('InvoicePage — print this invoice', () => {
       opts.onSuccess(file);
     });
 
-  it('is the last action in the row, after Delete', async () => {
-    const { container } = await renderLoaded({ invStatus: 'APP' });
-    const labels = Array.from(container.querySelectorAll('.invoice-page__actions button')).map((b) => b.textContent);
-    expect(labels).toEqual([
-      'Save',
-      'Submit',
-      'Unapprove',
-      'Duplicate',
-      'Cancel',
-      'Reject',
-      'Delete',
-      'Print this invoice',
-    ]);
-  });
-
   it.each(['DFT', 'PRO', 'APP', 'REJ', 'CAN', 'UNA'])(
     'prints a saved %s invoice as a PDF in a new tab',
     async (invStatus) => {
@@ -1382,9 +1473,9 @@ describe('InvoicePage — print this invoice', () => {
     expect(await screen.findByText('Failed to print the invoice as CSV.')).toBeInTheDocument();
   });
 
-  it('is disabled on a new invoice', async () => {
+  it('is left out on a new invoice', () => {
     renderPage();
-    expect(printMenu()).toBeDisabled();
+    expect(headerActions()).not.toContain('Print this invoice');
   });
 
   it('is disabled while a print runs, reading Printing…', async () => {
@@ -1393,10 +1484,10 @@ describe('InvoicePage — print this invoice', () => {
     expect(screen.getByRole('button', { name: 'Printing…' })).toBeDisabled();
   });
 
-  it('is disabled without the print permission', async () => {
+  it('is left out without the print permission', async () => {
     h.usePermission.mockImplementation((action: string) => action !== 'invoiceDetails/Prints');
     await renderLoaded();
-    expect(printMenu()).toBeDisabled();
+    expect(headerActions()).not.toContain('Print this invoice');
   });
 
   it('is open to Data Entry, who cannot export the table or open reports', async () => {

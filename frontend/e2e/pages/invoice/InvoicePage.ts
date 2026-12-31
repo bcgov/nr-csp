@@ -65,8 +65,8 @@ export class InvoicePage {
   /**
    * Readiness for an EXISTING invoice. `waitForFormReady` is not enough on its own: the page
    * renders a skeleton until the invoice AND both client lookups have resolved
-   * (`initialLoadComplete`), and the action buttons are skeletons until then — so a button-state
-   * assertion made too early reads the skeleton, not the real control.
+   * (`initialLoadComplete`), and the actions are absent until then — so asserting too early that an
+   * action isn't offered would pass on a page that hasn't loaded.
    */
   async waitForExistingInvoiceLoaded(): Promise<void> {
     await this.waitForFormReady();
@@ -304,9 +304,14 @@ export class InvoicePage {
     return this.page.getByRole('link', { name: `Back to ${label}`, exact: true });
   }
 
-  /** Every action button in the page's action row, by visible label. */
-  actionButton(label: string): Locator {
-    return this.page.locator('.invoice-page__actions').getByRole('button', { name: label, exact: true });
+  /** The invoice's actions in the page header. One the status or role doesn't allow is absent. */
+  get headerActionButtons(): Locator {
+    return this.page.getByRole('group', { name: 'Invoice actions', exact: true }).getByRole('button');
+  }
+
+  /** The status decisions in the Review card. One the status or role doesn't allow is absent. */
+  get reviewDecisionButtons(): Locator {
+    return this.page.getByRole('group', { name: 'Review decisions', exact: true }).getByRole('button');
   }
 
   /**
@@ -378,8 +383,8 @@ export class InvoicePage {
   async submit(): Promise<void> {
     await expect(this.submitButton).toBeEnabled();
     await this.submitButton.click();
-    // Submit moves the invoice to PRO, which is NOT in SUBMITTABLE_STATUSES — so the button ends up
-    // disabled for a reason other than "still pending". Settle on the status pill instead.
+    // Submit moves the invoice to PRO, which is NOT in SUBMITTABLE_STATUSES — so the button goes.
+    // Settle on the status pill instead.
     await expect(this.statusTag).not.toHaveText('DFT', { timeout: 30_000 });
   }
 
@@ -388,11 +393,10 @@ export class InvoicePage {
   // -------------------------------------------------------------------------
 
   /**
-   * Approve and Unapprove occupy the SAME slot in the button row — the page renders one or the
-   * other, never both (`canUnapprove ? <Unapprove/> : <Approve/>`). So "Approve became disabled
-   * and Unapprove became enabled" is really "the Approve button was replaced by an Unapprove
-   * button"; the steps assert it that way rather than looking for a disabled Approve that no
-   * longer exists in the DOM.
+   * The Review card shows only the decisions the status allows: Approve, Reject and Cancel invoice
+   * in PRO/UNA, and Unapprove in APP. So "Approve became disabled and Unapprove became enabled" is
+   * really "the Approve button was replaced by an Unapprove button"; the steps assert it that way
+   * rather than looking for a disabled Approve that isn't in the DOM.
    */
   get approveButton(): Locator {
     return this.page.getByRole('button', { name: 'Approve', exact: true });
@@ -446,9 +450,9 @@ export class InvoicePage {
   /**
    * Click Unapprove and wait for the status change to land.
    *
-   * Unapprove is the mirror of Approve and shares its slot, so once the invoice is back in UNA the
-   * Unapprove button is gone and an Approve button stands in its place — that swap is the settle
-   * signal, not the button re-enabling.
+   * Unapprove is the mirror of Approve: once the invoice is back in UNA the Unapprove button is gone
+   * and an Approve button stands in its place — that swap is the settle signal, not the button
+   * re-enabling.
    */
   async unapprove(): Promise<void> {
     await expect(this.unapproveButton).toBeEnabled();
@@ -459,9 +463,8 @@ export class InvoicePage {
   /**
    * Click Reject and wait for the status change to land.
    *
-   * Unlike Approve — which is swapped out for Unapprove — the Reject button stays in the DOM and
-   * becomes DISABLED, because REJ is not in `STATUS_CHANGEABLE`. So the settle signal is the
-   * status pill, not the button's presence.
+   * A rejected invoice offers no decisions, because REJ is not in `STATUS_CHANGEABLE`, so no button
+   * replaces Reject. The settle signal is the status pill.
    */
   async reject(): Promise<void> {
     await expect(this.rejectButton).toBeEnabled();
@@ -508,9 +511,8 @@ export class InvoicePage {
    * Fill and save the Add line item panel.
    *
    * Species is chosen BEFORE Grade deliberately: the Grade list narrows to the pairs valid for the
-   * chosen species, so this exercises the same cross-filtering a user hits. Save line item stays
-   * disabled until the line is valid, so waiting for it to enable also asserts the form was
-   * accepted client-side.
+   * chosen species, so this exercises the same cross-filtering a user hits. Save line item checks
+   * the line when pressed, and the panel stays open with errors on the fields if it isn't valid.
    */
   async addLineItem(item: {
     secondarySortLabel: string;
@@ -530,7 +532,6 @@ export class InvoicePage {
     await this.lineItemPanel.locator('#line-item-volume').fill(item.volume);
     await this.lineItemPanel.locator('#line-item-price').fill(item.price);
 
-    await expect(this.lineItemPanelSaveButton).toBeEnabled();
     await this.lineItemPanelSaveButton.click();
     // The panel closes only on a SUCCESSFUL add, so its disappearance is the proof the POST was
     // accepted rather than rejected into the panel's fields.

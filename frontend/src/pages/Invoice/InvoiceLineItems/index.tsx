@@ -1,20 +1,12 @@
 import { Add, Download } from '@carbon/icons-react';
-import {
-  Button,
-  InlineNotification,
-  Loading,
-  MenuButton,
-  MenuItem,
-  TableCell,
-  TableRow,
-  TextInput,
-} from '@carbon/react';
+import { Button, InlineNotification, MenuButton, MenuItem, TableCell, TableRow, TextInput } from '@carbon/react';
 import { memo, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 
 import { ActionResultNotification } from '@/components/core/ActionResultNotification';
 import ConfirmationModal from '@/components/core/ConfirmationModal';
 import DetailSidePanel from '@/components/core/DetailSidePanel';
+import PendingIcon from '@/components/core/PendingIcon';
 import TableRowActions from '@/components/core/TableRowActions';
 import RequiredFieldsLegend from '@/components/Form/RequiredFieldsLegend';
 import RequiredLabel from '@/components/Form/RequiredLabel';
@@ -48,8 +40,6 @@ import type { LookupItemResponse, SpeciesGradeCombinationResponse } from '@/serv
 import type { ActionResult } from '@/utils/actionResult';
 
 import './index.scss';
-
-const PendingIcon = () => <Loading small withOverlay={false} description="" />;
 
 const ADJUSTMENT_INVOICE_TYPE = 'ADJ';
 
@@ -248,7 +238,8 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
   const deleteLineItemGroupMutation = useDeleteInvoiceLineItemGroupMutation();
 
   const [panel, setPanel] = useState<OpenPanel | null>(null);
-  const [panelServerErrors, setPanelServerErrors] = useState<Record<string, string>>({});
+  // The open panel's field errors, from the server or from Save, until the field changes.
+  const [panelFieldErrors, setPanelFieldErrors] = useState<Record<string, string>>({});
   const [panelSaveFailed, setPanelSaveFailed] = useState(false);
   // Why the open panel's last save failed, when no field can show it.
   const [panelError, setPanelError] = useState<{ title: string; messages: string[] } | null>(null);
@@ -313,7 +304,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
     panelLauncherRef.current = launcher;
     // Opening an editor retires a failed attempt, but not a result that still describes the invoice.
     if (actionResult?.kind === 'error') onActionResult(null);
-    setPanelServerErrors({});
+    setPanelFieldErrors({});
     setPanelError(null);
     setPanelSaveFailed(false);
     setPanel(next);
@@ -321,7 +312,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
 
   const closePanel = () => {
     setAskingToDiscard(false);
-    setPanelServerErrors({});
+    setPanelFieldErrors({});
     setPanelError(null);
     setPanelSaveFailed(false);
     setPanel(null);
@@ -364,42 +355,41 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
     );
   };
 
-  const setLineDraft = (changes: Partial<LineDraft>) =>
-    setPanel((open) => (open && open.kind !== 'edit-group' ? { ...open, draft: { ...open.draft, ...changes } } : open));
+  // Changing a field clears its own error; the next save checks it again.
+  const clearPanelFieldErrors = (changes: Partial<LineDraft>) =>
+    setPanelFieldErrors((current) =>
+      Object.fromEntries(Object.entries(current).filter(([field]) => !(field in changes))),
+    );
 
-  const setGroupDraft = (changes: Partial<GroupDraft>) =>
+  const setLineDraft = (changes: Partial<LineDraft>) => {
+    clearPanelFieldErrors(changes);
+    setPanel((open) => (open && open.kind !== 'edit-group' ? { ...open, draft: { ...open.draft, ...changes } } : open));
+  };
+
+  const setGroupDraft = (changes: Partial<GroupDraft>) => {
+    clearPanelFieldErrors(changes);
     setPanel((open) => (open?.kind === 'edit-group' ? { ...open, draft: { ...open.draft, ...changes } } : open));
+  };
 
   // ----- Line panel: add and edit -----
   const lineDraft = panel && panel.kind !== 'edit-group' ? panel.draft : null;
   const clientLineErrors = useMemo(
     () =>
       lineDraft
-        ? splitMessages(
-            validateLineItem({ pieces: lineDraft.pieces, volume: lineDraft.volume, price: lineDraft.price, invType })
-              .messages,
-            CLIENT_LINE_ITEM_MESSAGE_KEY_TO_FIELD,
-          ).fieldErrors
+        ? splitMessages(validateLineItem({ ...lineDraft, invType }).messages, CLIENT_LINE_ITEM_MESSAGE_KEY_TO_FIELD)
+            .fieldErrors
         : {},
     [lineDraft, invType],
   );
-  const lineFieldErrors = useMemo(
-    () =>
-      Object.fromEntries(
-        Object.entries({ ...panelServerErrors, ...clientLineErrors }).map(([field, message]) => [
-          field,
-          relabel(message),
-        ]),
-      ),
-    [panelServerErrors, clientLineErrors, relabel],
-  );
-  const canSaveLine =
-    lineDraft !== null &&
-    lineDraft.secondSort !== '' &&
-    lineDraft.species !== '' &&
-    lineDraft.grade !== '' &&
-    lineDraft.pieces.trim() !== '' &&
-    Object.keys(clientLineErrors).length === 0;
+  // A filled field is checked as it is typed in; a blank required one waits for Save.
+  const lineFieldErrors = useMemo(() => {
+    const liveErrors = Object.entries(clientLineErrors).filter(([field]) =>
+      lineDraft?.[field as keyof LineDraft].trim(),
+    );
+    return Object.fromEntries(
+      [...Object.entries(panelFieldErrors), ...liveErrors].map(([field, message]) => [field, relabel(message)]),
+    );
+  }, [panelFieldErrors, clientLineErrors, lineDraft, relabel]);
 
   // A failed save shows in the open panel, as LEXIS's drawers do: field errors beside their fields
   // and anything else, such as another user's change, above them.
@@ -415,7 +405,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
       return;
     }
     const { fieldErrors, pageErrors } = splitLineServerErrors(errors);
-    setPanelServerErrors(placeFieldErrors(fieldErrors));
+    setPanelFieldErrors(placeFieldErrors(fieldErrors));
     focusFirstInvalidField('.detail-side-panel');
     if (pageErrors.length > 0) {
       setPanelError({ title: failureTitle, messages: pageErrors.map((e) => relabel(e.message || e.messageKey)) });
@@ -426,11 +416,16 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
     showPanelSaveFailure(error, failureTitle, (lineFieldErrors) => lineFieldErrors);
 
   const saveLinePanel = () => {
-    if (!panel || panel.kind === 'edit-group' || !canSaveLine || !isPanelAllowed) return;
+    if (!panel || panel.kind === 'edit-group' || !isPanelAllowed) return;
     const expectedVersion = panel.kind === 'add' ? invoiceVersion : panel.openedAtVersion;
     if (!expectedVersion) return;
+    if (Object.keys(clientLineErrors).length > 0) {
+      setPanelFieldErrors(clientLineErrors);
+      focusFirstInvalidField('.detail-side-panel');
+      return;
+    }
     onBeforeWrite();
-    setPanelServerErrors({});
+    setPanelFieldErrors({});
     setPanelError(null);
     setPanelSaveFailed(false);
     if (panel.kind === 'add') {
@@ -492,15 +487,15 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
     const { lineItemIds, openedAtVersion } = panel;
     const { secondSort, species } = panel.draft;
     if (!secondSort || !species) {
-      setPanelServerErrors({
-        ...(secondSort ? {} : { secondSort: 'Secondary sort is required' }),
+      setPanelFieldErrors({
+        ...(secondSort ? {} : { secondSort: 'Secondary sort code is required' }),
         ...(species ? {} : { species: 'Species is required' }),
       });
       focusFirstInvalidField('.detail-side-panel');
       return;
     }
     onBeforeWrite();
-    setPanelServerErrors({});
+    setPanelFieldErrors({});
     setPanelError(null);
     setPanelSaveFailed(false);
     // One request for the whole group: the backend validates every line and saves all or none.
@@ -519,7 +514,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
         onError: (error) =>
           showPanelSaveFailure(error, 'Failed to update group.', (lineFieldErrors) => {
             const fieldErrors: Record<string, string> = {};
-            if (lineFieldErrors.secondarySort) fieldErrors.secondSort = lineFieldErrors.secondarySort;
+            if (lineFieldErrors.secondSort) fieldErrors.secondSort = lineFieldErrors.secondSort;
             const speciesError =
               lineFieldErrors.grade ?? lineFieldErrors.pieces ?? lineFieldErrors.volume ?? lineFieldErrors.price;
             if (speciesError) fieldErrors.species = speciesError;
@@ -737,14 +732,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
         : panel?.kind === 'edit-group'
           ? `Edit group ${panel.group.groupNumber}`
           : '';
-  const panelSaveLabel =
-    panel?.kind === 'edit-group'
-      ? isSavingPanel
-        ? 'Saving group'
-        : 'Save group'
-      : isSavingPanel
-        ? 'Saving line item'
-        : 'Save line item';
+  const panelSaveLabel = isSavingPanel ? 'Saving…' : panel?.kind === 'edit-group' ? 'Save group' : 'Save line item';
 
   return (
     <section
@@ -830,7 +818,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
                 label: panelSaveLabel,
                 kind: 'primary',
                 renderIcon: isSavingPanel ? PendingIcon : undefined,
-                disabled: isSavingPanel || !isPanelAllowed || (panel?.kind !== 'edit-group' && !canSaveLine),
+                disabled: isSavingPanel || !isPanelAllowed,
                 onClick: panel?.kind === 'edit-group' ? saveGroupPanel : saveLinePanel,
               },
             ]}
@@ -860,7 +848,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
                 groupNumber={panel.group.groupNumber}
                 lineCount={panel.lineItemIds.length}
                 draft={panel.draft}
-                errors={panelServerErrors}
+                errors={panelFieldErrors}
                 readOnly={isSavingPanel}
                 sortCodeItems={sortCodeItems}
                 speciesItems={speciesItems}
@@ -1009,8 +997,8 @@ function LineFields({
           selectedItem={findByCode(sortCodeItems, draft.secondSort)}
           onChange={({ selectedItem }) => onChange({ secondSort: lookupCode(selectedItem) })}
           readOnly={readOnly}
-          invalid={!!errors.secondarySort}
-          invalidText={errors.secondarySort}
+          invalid={!!errors.secondSort}
+          invalidText={errors.secondSort}
         />
         <TextInput
           id="line-item-client-sort"

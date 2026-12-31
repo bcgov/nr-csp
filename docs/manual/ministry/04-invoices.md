@@ -32,6 +32,15 @@ example **PRO** for Processing. Under the title are the **Submission ID**
 If you opened the invoice from Search, **Back to Invoice search** above the
 title returns to your results.
 
+<!-- roles: admin, approver, data-entry -->
+The buttons for the whole invoice, such as **Save** and **Print this
+invoice**, are at the top of the page. You see only the ones your role and
+the invoice's status allow; see [Buttons](#buttons).
+<!-- /roles -->
+<!-- roles: viewer -->
+**Print this invoice** is at the top of the page.
+<!-- /roles -->
+
 The page has five cards, one below the other.
 
 - **Invoice**: **Invoice number**, **Invoice type**, **Invoice date**, and
@@ -43,14 +52,15 @@ The page has five cards, one below the other.
 - **Log details**: **Maturity**, **FOB**, **Primary sort code**, the totals,
   **Boom numbers**, **Timber marks**, **Weigh slips** and **Client primary
   sort code** (up to 100 characters).
-- Under **Comments**, you can see the **Reviewer comment** and the **Submitted comment**.
-  The submitted comment comes from the XML file and cannot be changed.
+- **Line items**: the line items, grouped.
+- **Review**: the **Submitted comment** and the **Reviewer comment**. The
+  submitted comment comes from the XML file and cannot be changed.
+  The buttons that decide the invoice, such as **Approve** and **Reject**, are under the comments. <!-- roles: admin, approver -->
 
   The submitting client sees the reviewer comment while an electronic
   invoice is **Rejected**, even if other invoices still need review. Keep
   internal information out of rejection reasons. Other comments, including
   those on cancelled and manual invoices, stay with ministry staff.
-- **Line items**: the line items, grouped.
 
 ![An invoice under review](images/04-invoice.png)
 
@@ -109,6 +119,7 @@ Messages about the invoice show at the top: the result of your last action,
 such as **Invoice 'EX-24107' saved.**, red **Validation error** boxes and
 yellow warnings. Close one with its **X**. A result stays until your next
 action; one from a line item shows in the **Line items** card instead.
+What is wrong with a field shows under that field. <!-- roles: admin, approver, data-entry -->
 
 <!-- roles: admin, approver, data-entry -->
 ### Enter a manual invoice
@@ -135,9 +146,11 @@ action; one from a line item shows in the **Line items** card instead.
 7. Check the groups and totals, then select **Submit**. The invoice moves to
    Processing for review.
 
-**Save** stays greyed out until every required field (\*) is filled, the
-other party is chosen and there is at least one boom number, timber mark or
-weigh slip.
+When you select **Save** or **Submit**, CSP checks the invoice first. If a
+required field (\*) is empty, a value isn't valid, or there is no boom number,
+timber mark or weigh slip, nothing is saved. CSP says what is wrong under each
+field and moves to the first one. **Submit** stays greyed out until the
+invoice has a line item.
 
 CSP warns you, without stopping you, if the invoice number already exists or
 the month is already completed. It refuses an invoice dated in the future, a
@@ -154,8 +167,8 @@ seller reporting a purchase or a buyer reporting a sale.
    code** is optional. Type part of a sort code or its name to find it. The
    species and grade lists only offer valid combinations, and **Amount ($)**
    is calculated.
-4. Select **Save line item**. It stays greyed out until the required fields
-   (\*) are filled and the values are valid.
+4. Select **Save line item**. If a required field (\*) is empty or a value
+   isn't valid, CSP says so under the field and moves to the first one.
 
 ![Adding a line item](images/04-add-line-item.png)
 
@@ -174,8 +187,8 @@ the invoice's own fields also have unsaved changes: then it asks first.
 
 If you close a panel with changes you haven't saved, CSP asks **Discard
 changes?** Select **Keep editing** to go back to the panel. While a panel is
-open, the invoice's own buttons, such as **Save** and **Duplicate**, are
-greyed out: save or close the panel first.
+open, the invoice's own buttons, such as **Save** and **Print this invoice**,
+are greyed out: save or close the panel first.
 
 Any change to the lines puts the invoice back to Draft, so submit it again
 afterwards.
@@ -183,8 +196,8 @@ afterwards.
 
 <!-- roles: data-entry -->
 You can change a manual invoice only while it is Draft or Unapproved. Once it
-is submitted, its fields show as text and its buttons, except **Print this
-invoice**, are greyed out for you until a reviewer unapproves it.
+is submitted, its fields show as text and **Print this invoice** is the only
+button you see, until a reviewer unapproves it.
 <!-- /roles -->
 
 <!-- roles: admin, approver -->
@@ -192,7 +205,9 @@ invoice**, are greyed out for you until a reviewer unapproves it.
 
 1. Open the invoice.
 2. Check the details, the groups and lines, and any warnings.
-3. Select **Approve**.
+3. In the **Review** card at the bottom of the page, select **Approve**.
+
+![The Review card](images/04-invoice-review.png)
 
 You can't approve an invoice you entered yourself. **Approve** works on
 Processing and Unapproved invoices.
@@ -206,26 +221,26 @@ approval goes ahead.
 
 ### Reject or cancel an invoice
 
-1. Type the reason in **Reviewer comment**, up to 4,000 characters. It must
-   differ from the comment already saved.
-2. Select **Reject**. To withdraw the invoice instead, select **Cancel**,
-   then **Cancel invoice** in the dialog. **Keep invoice** closes the dialog
-   and changes nothing.
+1. In the **Review** card, type the reason in **Reviewer comment**, up to
+   4,000 characters. It must differ from the comment already saved.
+2. Select **Reject**. To withdraw the invoice instead, select **Cancel
+   invoice**, then **Cancel invoice** again in the dialog. **Keep invoice**
+   closes the dialog and changes nothing.
 
 Both need a reviewer comment and work on Processing and Unapproved invoices.
-**Cancel** withdraws the invoice; it isn't a way to undo your edits. You can
+**Cancel invoice** withdraws the invoice; it isn't a way to undo your edits. You can
 still add a line or change a group on a rejected or cancelled invoice, which
 sends it back to Draft for review again.
 
-> **Note:** **Approve**, **Reject**, **Cancel** and **Unapprove** save only
-> the decision and the reviewer comment. Any other change you haven't saved is
+> **Note:** **Approve**, **Reject**, **Cancel invoice** and **Unapprove** save
+> only the decision and the reviewer comment. Any other change you haven't saved is
 > lost. To change the invoice itself, save and submit it first; see [Change an
 > invoice under review](#change-an-invoice-under-review).
 
 ### Unapprove an invoice
 
 1. Open the approved invoice.
-2. Type the reason in **Reviewer comment**.
+2. In the **Review** card, type the reason in **Reviewer comment**.
 3. Select **Unapprove**. The invoice becomes Unapproved and can be changed
    and submitted again.
 
@@ -261,7 +276,8 @@ instead.
 ### Print an invoice
 
 1. Open a saved invoice. It can have any status.
-2. Select **Print this invoice**, then **PDF**, **CSV** or **XLS**.
+2. At the top of the page, select **Print this invoice**, then **PDF**,
+   **CSV** or **XLS**.
 
 The printout is the **R06 - Invoice print out** of this invoice only, with
 its summary, its groups and its line items, as last saved. Another invoice
@@ -291,20 +307,22 @@ it.** Reload the page to see their changes, then make yours again.
 
 ## Buttons
 
-Buttons your role or the invoice's status doesn't allow are greyed out.
+You see only the buttons your role and the invoice's status allow.
 <!-- roles: admin, approver, data-entry -->
-The line item buttons are hidden instead.
+A greyed-out button needs something from you first, or is waiting for CSP to
+finish. If it needs something from you, point at it to see what. While CSP
+works, the button you selected says so, for example **Saving…**.
 <!-- /roles -->
 
-| Button | Works when the invoice is |
+| Button | You see it when the invoice is |
 |---|---|
 | **Save** | New, Draft, Processing or Unapproved | <!-- roles: admin, approver -->
 | **Save** | New, or a manual invoice that is Draft or Unapproved | <!-- roles: data-entry -->
-| **Submit** | Draft or Unapproved, saved, with at least one line item | <!-- roles: admin, approver -->
-| **Submit** | A saved manual invoice that is Draft or Unapproved, with at least one line item | <!-- roles: data-entry -->
+| **Submit** | Saved, and Draft or Unapproved. Needs at least one line item | <!-- roles: admin, approver -->
+| **Submit** | A saved manual invoice that is Draft or Unapproved. Needs at least one line item | <!-- roles: data-entry -->
 | **Approve** / **Unapprove** | Processing or Unapproved / Approved | <!-- roles: admin, approver -->
 | **Duplicate** | Draft, Processing or Unapproved | <!-- roles: admin, approver -->
-| **Cancel**, **Reject** | Processing or Unapproved, with a reviewer comment | <!-- roles: admin, approver -->
+| **Cancel invoice**, **Reject** | Processing or Unapproved. Needs a reviewer comment | <!-- roles: admin, approver -->
 | **Delete** | Manual, and Draft or Processing | <!-- roles: admin, approver -->
 | **Add line item** | Saved and not Approved | <!-- roles: admin, approver -->
 | **Add line item** | A saved manual invoice that is Draft or Unapproved | <!-- roles: data-entry -->

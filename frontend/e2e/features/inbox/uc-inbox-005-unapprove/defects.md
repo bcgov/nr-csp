@@ -56,7 +56,8 @@ every other decision control, so a user without it sees the button disabled rath
 Covered two ways, and both were confirmed to fail before the fix: a unit test that denies **only**
 `invoiceDetails/Unapprove` — proving the button is gated on its own permission rather than on any
 permission being absent — and a `@VIEW-role` e2e scenario that opens an APPROVED invoice as
-`CSP VIEW` and asserts Unapprove is visible but disabled, along with the rest of the decision set.
+`CSP VIEW` and asserts Unapprove is not offered, along with the rest of the decision set. (The
+Invoice page now leaves out an action the role doesn't allow, rather than disabling it.)
 Awaiting BA/QA confirmation before this entry is closed.
 
 ### BUG-002 — Unapprove demands a reviewer comment in the UI but not in the backend — FIXED
@@ -133,8 +134,8 @@ inline on the reviewer-comment field — which is the behaviour to assert.
 ### #2 — No VIEW-role scenario, which is where BUG-001 would show — CLOSED
 **What was missing:** a VIEW arm, which is what would demonstrate the ungated Unapprove button.
 **Now covered:** the `@VIEW-role` scenario in `unapprove.feature` opens an APPROVED invoice as
-`CSP VIEW` and asserts Unapprove is visible but disabled, and that Reject and Cancel are too. It was
-verified to fail before the BUG-001 fix, so it genuinely guards it.
+`CSP VIEW` and asserts that neither Unapprove nor any other decision is offered. An earlier version
+of it was verified to fail before the BUG-001 fix.
 **Still open for this UC:** the VIEW arm of the *happy path* (a viewer should not be able to
 unapprove successfully) is implied by the above but not separately asserted.
 
@@ -161,8 +162,8 @@ and asserts Approve is available, but never completes the round trip.
 
 ### #1 — "The Unapprove button is disabled" — there is no Unapprove button left to disable — OPEN
 **What's wrong:** UC-INBOX-005-S01 expects Unapprove to become disabled and Approve to become
-enabled. This app renders the two into the **same slot**
-(`canUnapprove ? <Unapprove/> : <Approve/>`), so unapproving *replaces* Unapprove with Approve.
+enabled. This app shows only the decisions the status allows, so unapproving *replaces* Unapprove
+with Approve.
 **Expected vs actual:** Expected a disabled button; actual no button.
 **How caught:** re-grounding the button-state assertions against `pages/Invoice/index.tsx`.
 **What the test does:** asserts the swap — Approve present and enabled, Unapprove absent. Exactly

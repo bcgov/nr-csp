@@ -24,9 +24,9 @@
 #                                                     invoiceDetails/Approve and /Reject
 #
 # TWO RE-GROUNDINGS THAT CHANGE AN ASSERTION, not just a selector. Both are in defects.md:
-#   * SPEC-001  "Unapprove is disabled" becomes "Unapprove is absent". Approve and Unapprove share
-#               one slot in the button row, so an UNA invoice has no Unapprove button at all, and
-#               approving REPLACES Approve with Unapprove rather than disabling it.
+#   * SPEC-001  "Unapprove is disabled" becomes "Unapprove is absent". The Review card shows only
+#               the decisions the status allows, so an UNA invoice has no Unapprove button at all,
+#               and approving REPLACES Approve with Unapprove rather than disabling it.
 #   * SPEC-002  The success text differs — a result banner reading "Invoice '<number>' approved." rather
 #               than the legacy growl's "The Invoice has been Approved successfully."
 #

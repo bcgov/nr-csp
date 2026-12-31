@@ -57,8 +57,9 @@ Then('the invoice is shown as APPROVED with Unapprove available', async ({ invoi
   await expect(invoicePage.statusTag).toHaveText(invoiceStatus.approved);
   await expect(invoicePage.unapproveButton).toBeVisible();
   await expect(invoicePage.unapproveButton).toBeEnabled();
-  // Approve and Unapprove share one slot, so on an APPROVED invoice there is no Approve button at
-  // all. Asserting its absence is what proves the swap really happened rather than both rendering.
+  // Only the decisions the status allows are shown, so on an APPROVED invoice there is no Approve
+  // button at all. Asserting its absence is what proves the swap really happened rather than both
+  // rendering.
   await expect(invoicePage.approveButton).toHaveCount(0);
 });
 
@@ -79,8 +80,8 @@ Then('the invoice returns to UNAPPROVED on screen', async ({ invoicePage }) => {
 
 Then('Unapprove is replaced by an enabled Approve', async ({ invoicePage }) => {
   // The legacy slice words this as "Unapprove becomes disabled, Approve becomes enabled". Same
-  // intent, re-grounded: the two share a slot, so unapproving swaps the control rather than
-  // disabling it — the exact mirror of what approving does in UC-INBOX-003.
+  // intent, re-grounded: only the decisions the status allows are shown, so unapproving swaps the
+  // control rather than disabling it — the exact mirror of what approving does in UC-INBOX-003.
   await expect(invoicePage.approveButton).toBeVisible();
   await expect(invoicePage.approveButton).toBeEnabled();
   await expect(invoicePage.unapproveButton).toHaveCount(0);
@@ -89,8 +90,7 @@ Then('Unapprove is replaced by an enabled Approve', async ({ invoicePage }) => {
 Then('Submit becomes available again', async ({ invoicePage }) => {
   // UNA is back in SUBMITTABLE_STATUSES, so the invoice can be pushed through the workflow again —
   // which is the point of unapproving. Enabled (not merely visible) is the meaningful assertion:
-  // the button renders in every status and is gated by `canSubmit` plus the permission, the
-  // field-error state and the presence of line items.
+  // without line items the button shows but is disabled.
   await expect(invoicePage.submitButton).toBeEnabled();
 });
 
@@ -128,25 +128,16 @@ Then('the unapproval and its reason read back from the API', async ({ request, w
   expect(body.lineItems.length, 'line items must survive the unapproval untouched').toBeGreaterThan(0);
 });
 
-Then('Unapprove is shown but not available to me', async ({ invoicePage }) => {
-  // The button is offered on an APPROVED invoice regardless of role — `canUnapprove` is a status
-  // check — so a viewer sees it. It must be DISABLED: `changeStatus` enforces the permission
-  // server-side, so an enabled button here could only ever produce a 403.
-  await expect(invoicePage.unapproveButton).toBeVisible();
-  await expect(invoicePage.unapproveButton).toBeDisabled();
+Then('Unapprove is not offered to me', async ({ invoicePage }) => {
+  // The status allows it but a viewer's role doesn't, so it is ABSENT: `changeStatus` enforces the
+  // permission server-side, so a button here could only ever produce a 403. The status step before
+  // this one proves the page has loaded, so its absence means something.
+  await expect(invoicePage.unapproveButton).toHaveCount(0);
 });
 
-Then('no other decision is available to me either', async ({ invoicePage }) => {
-  // ⚠ THIS IS NOT A PERMISSION ASSERTION, despite sitting in a @VIEW-role scenario. Reject and
-  // Cancel are disabled on an APPROVED invoice for EVERY role, ADMIN included, because they are
-  // gated on `canChangeStatus` (STATUS_CHANGEABLE = PRO/UNA) rather than on a permission. So these
-  // two assertions would pass whatever role were signed in, and an earlier comment here was wrong
-  // to claim they would catch a sibling being ungated by permission — only the Unapprove assertion
-  // above is role-sensitive.
-  //
-  // They are kept because they still pin something real: that reaching APP closes the whole
-  // decision set, so a change to STATUS_CHANGEABLE that reopened reject/cancel on an approved
-  // invoice would fail here. The permission-shaped regression is covered by the Unapprove step.
-  await expect(invoicePage.rejectButton).toBeDisabled();
-  await expect(invoicePage.actionButton('Cancel')).toBeDisabled();
+Then('no other decision is offered to me either', async ({ invoicePage }) => {
+  // Reject and Cancel invoice are withheld from EVERY role on an APPROVED invoice (STATUS_CHANGEABLE
+  // = PRO/UNA), so only the Unapprove assertion above is role-sensitive. This one pins that reaching
+  // APP closes the rest of the decision set.
+  await expect(invoicePage.reviewDecisionButtons).toHaveCount(0);
 });

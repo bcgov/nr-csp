@@ -35,7 +35,7 @@ gets; see [../README.md](../README.md). -->
 <!-- /roles -->
 - **On-screen labels** are in bold, exactly as CSP shows them.
 - **You only see what your role allows.** If a menu item or button in this
-  manual is missing or greyed out for you, your role doesn't grant it. See
+  manual is missing for you, your role doesn't grant it. See
   [Who can do what](08-who-can-do-what.md).
 - **The screenshots use sample data.** The people, companies, client numbers
   and invoices in them are made up.

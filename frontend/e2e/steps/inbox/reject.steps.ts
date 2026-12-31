@@ -66,18 +66,16 @@ Then('the invoice becomes REJECTED on screen', async ({ invoicePage }) => {
 });
 
 Then('Reject is no longer offered', async ({ invoicePage }) => {
-  // Unlike Approve — which is swapped out for an Unapprove button — Reject stays on screen and
-  // goes disabled, because REJ is not in STATUS_CHANGEABLE. This is the one button-state
-  // assertion in the legacy Gherkin that re-grounds unchanged.
-  await expect(invoicePage.rejectButton).toBeVisible();
-  await expect(invoicePage.rejectButton).toBeDisabled();
+  // The legacy wording is "the Reject button is disabled". Re-grounded: the Review card shows only
+  // the decisions the status allows, and REJ is not in STATUS_CHANGEABLE, so Reject is ABSENT.
+  await expect(invoicePage.rejectButton).toHaveCount(0);
 });
 
 Then('Approve is no longer offered either', async ({ invoicePage }) => {
   // Same gate: a rejected invoice is out of the reviewer's decision set entirely, so the other
   // decision must be closed off too. Asserting only Reject would leave a regression that reopened
   // Approve on a rejected invoice undetected.
-  await expect(invoicePage.approveButton).toBeDisabled();
+  await expect(invoicePage.approveButton).toHaveCount(0);
 });
 
 Then('the rejection and its reason read back from the API', async ({ request, world }) => {

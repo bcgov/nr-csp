@@ -1,25 +1,23 @@
 import {
-  Chat,
-  Checkmark,
   ListBulleted,
   Partnership,
   Receipt,
   Save,
+  Stamp,
   Tree,
   TrashCan,
   type CarbonIconType,
 } from '@carbon/icons-react';
 import {
   Button,
-  ButtonSkeleton,
   InlineNotification,
-  Loading,
   MenuButton,
   MenuItem,
   SkeletonPlaceholder,
   SkeletonText,
   TextInput,
   Tile,
+  type ButtonProps,
 } from '@carbon/react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate, useParams, type NavigateOptions } from 'react-router';
@@ -28,8 +26,10 @@ import { ActionResultNotification } from '@/components/core/ActionResultNotifica
 import ConfirmationModal from '@/components/core/ConfirmationModal';
 import DetailBreadcrumb from '@/components/core/DetailBreadcrumb';
 import DetailCardTitle from '@/components/core/DetailCardTitle';
+import DisabledButtonTooltip from '@/components/core/DisabledButtonTooltip';
 import EmptyState from '@/components/core/EmptyState';
 import PageHeader from '@/components/core/PageHeader';
+import PendingIcon from '@/components/core/PendingIcon';
 import { RecordField, RecordFieldCell, RecordFieldGrid, RecordFieldRow } from '@/components/core/RecordFieldGrid';
 import InvoiceStatusTag from '@/components/core/Tags/InvoiceStatusTag';
 import ClientAutocomplete, { type ClientLocationResponse } from '@/components/Form/ClientAutocomplete';
@@ -93,11 +93,19 @@ import {
 } from '@/services/lookup.service';
 import { getClientsByNumber } from '@/services/search.service';
 import { fieldErrorText } from '@/utils/fieldErrorText';
-import { formatCurrency, formatIsoDate, formatNumber, formatUsername, sortCodeLabel } from '@/utils/format';
+import { focusFirstInvalidField } from '@/utils/focusFirstInvalidField';
+import {
+  formatCurrency,
+  formatIsoDate,
+  formatNumber,
+  formatUsername,
+  formDateValue,
+  sortCodeLabel,
+} from '@/utils/format';
 import { downloadBlob } from '@/utils/report';
 import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
 
-import { validate as validateInvoiceFields, type InvoiceFieldValues } from '@/validations/invoice/invoice.ts';
+import { validate as validateInvoiceFields } from '@/validations/invoice/invoice.ts';
 import { splitMessages } from '@/validations/validationResult';
 import { InvoiceLineItems, type InvoiceLineItemsState } from './InvoiceLineItems';
 import { buildLineLabelMap, groupLineItems, rewriteLineLabel } from './lineItemGroups';
@@ -162,11 +170,22 @@ const mergeWarnings = (
 // The invoice print's output formats. A PDF opens in a new tab; the others download.
 const PRINT_FORMATS: InvoicePrintFormat[] = ['PDF', 'CSV', 'XLS'];
 
+// Every message with a header field to show on; the rest go to the page banner.
+const HEADER_MESSAGE_KEY_TO_FIELD: Record<string, string> = {
+  ...MESSAGE_KEY_TO_FIELD,
+  ...CLIENT_MESSAGE_KEY_TO_FIELD,
+};
+const OTHER_PARTY_FIELDS = new Set(['otherClientName', 'otherClientLocation']);
+
+type HeaderError = Pick<ValidationMessageResponse, 'messageKey' | 'message'>;
+
 type InvoiceActionResult = ActionResult & {
   /** A line items result shows in the Line items card, as LEXIS shows a section's result beside it. */
   source?: 'lines';
   /** Keeps a create, duplicate or delete result through the page's move to that invoice, or to a new one. */
   keepFor?: number | 'new';
+  /** Its errors show on their fields, so the first of those takes focus instead of the result. */
+  onFields?: boolean;
 };
 
 const findByCode = (items: LookupItemResponse[], code: string | null | undefined): LookupItemResponse | null =>
@@ -444,7 +463,7 @@ export function InvoicePage() {
 
   // Inline error / warning state
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [pageErrors, setPageErrors] = useState<ValidationMessageResponse[]>([]);
+  const [pageErrors, setPageErrors] = useState<HeaderError[]>([]);
   const [warnings, setWarnings] = useState<ValidationMessageResponse[]>([]);
   /**
    * Warnings produced by a SAVE, held separately from the record's own.
@@ -466,49 +485,36 @@ export function InvoicePage() {
   useEffect(() => {
     if (pageErrors.length > 0) window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [pageErrors]);
-  const [reviewerCommentError, setReviewerCommentError] = useState('');
 
   // Maps each line's DB id to its on-screen "Group G Line L" position, used to
   // rewrite the backend's "Line #<id>" tags in validation messages.
   const lineLabelById = useMemo(() => buildLineLabelMap(groupLineItems(lineItems)), [lineItems]);
   const relabel = useCallback((text: string) => rewriteLineLabel(text, lineLabelById), [lineLabelById]);
 
-  // ----- As-you-type field validation (mirrors the backend request DTO) -----
-  const invoiceFieldValues: InvoiceFieldValues = {
+  // ----- Field validation (mirrors the backend request DTO) -----
+  // At least one source document is needed: InvoiceValidator.checkSourceDocumentRefs refuses a save or
+  // submit without one. An uploaded invoice can lack one, so it has to be added before a save.
+  const headerCheck = validateInvoiceFields({
     invNumber,
     invDate,
     invType: invTypeCode,
     fobCode: fobCodeValue,
     submittedBy: submittedByCode,
+    submittingClientNumber,
     submitterLocation: submittingClientLocation,
+    otherParty: otherClientNumber || otherClientName,
     otherClientLocation,
+    maturity: maturityCode,
+    hasSourceDocument: boomNumbers.length > 0 || timberMarks.length > 0 || weighSlips.length > 0,
     clientPrimarySortCode,
     reviewerComment,
     submitterComment,
-  };
-  const clientFieldErrors = useMemo(
-    // Validator pushes message keys; map them to fields (same key->field +
-    // split-messages pipeline the report pages use).
-    () => splitMessages(validateInvoiceFields(invoiceFieldValues).messages, CLIENT_MESSAGE_KEY_TO_FIELD).fieldErrors,
-    // Re-derive whenever any validated field changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      invNumber,
-      invDate,
-      invTypeCode,
-      fobCodeValue,
-      submittedByCode,
-      submittingClientLocation,
-      otherClientLocation,
-      clientPrimarySortCode,
-      reviewerComment,
-      submitterComment,
-    ],
-  );
-  // Map each structural error key to the value of the field it belongs to
-  const errorFieldValues: Record<string, string> = {
+  });
+  const clientFieldErrors = splitMessages(headerCheck.messages, CLIENT_MESSAGE_KEY_TO_FIELD).fieldErrors;
+  // The fields checked as they are typed in. A blank one waits for Save or Submit, and the date field
+  // shows its own error once typing ends.
+  const liveCheckedFieldValues: Record<string, string> = {
     invNumber,
-    invDate,
     invType: invTypeCode,
     fobCode: fobCodeValue,
     submittedBy: submittedByCode,
@@ -516,71 +522,11 @@ export function InvoicePage() {
     otherClientLocation,
     clientPrimarySortCode,
     reviewerComment,
-    submitterComment,
   };
-  // Server (business-rule) errors always show; the live structural ones show
-  // only for fields that currently have a value.
-  const displayFieldErrors = useMemo(
-    () => {
-      const visible: Record<string, string> = { ...fieldErrors };
-      for (const [field, msg] of Object.entries(clientFieldErrors)) {
-        if ((errorFieldValues[field] ?? '').trim() !== '') visible[field] = msg;
-      }
-      return visible;
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      fieldErrors,
-      clientFieldErrors,
-      invNumber,
-      invDate,
-      invTypeCode,
-      fobCodeValue,
-      submittedByCode,
-      submittingClientLocation,
-      otherClientLocation,
-      clientPrimarySortCode,
-      reviewerComment,
-      submitterComment,
-    ],
-  );
-  const hasStructuralErrors = Object.keys(clientFieldErrors).length > 0;
-
-  // Every required (asterisked) header field must be filled before Save/Submit
-  // are available.
-  /**
-   * At least one source document must be referenced — a Boom number, a Timber mark or a Weigh
-   * slip. `InvoiceValidator.checkSourceDocumentRefs` enforces this on every save, so leaving it
-   * out of the gate below meant Save looked available, the request went out, and the user got
-   * "One of Boom Number, Timber Mark or Weigh Slip must have a value." back in the page banner —
-   * detached from the fields that caused it, after a round trip. The note beside the three fields
-   * states the rule, since it is a one-of-three and no single field can carry an asterisk.
-   *
-   * ⚠ THIS GATES SUBMIT AS WELL AS SAVE, deliberately: the rule lives in the shared `validate(...)`
-   * path, which the submit endpoint also runs (`InvoiceService.java:340`, with ActionType.SUBMIT),
-   * so a submit without a source-document reference fails server-side for the same reason. Gating
-   * both keeps the round trip from being wasted either way.
-   *
-   * The consequence worth knowing: ESF-ingested invoices with no source-document reference DO exist
-   * in the real data, and ingestion does not run this validator. A reviewer who unapproves one back
-   * into UNA finds both Save and Submit disabled until a reference is added — which is correct (the
-   * server would reject both) but gives no reason beside the buttons, only the one-of-three note up
-   * beside the fields. If that proves confusing in practice, the fix is a reason surfaced at the
-   * button, not a loosened gate.
-   */
-  const hasSourceDocumentRef = boomNumbers.length > 0 || timberMarks.length > 0 || weighSlips.length > 0;
-
-  const requiredFieldsFilled =
-    invNumber.trim() !== '' &&
-    invTypeCode.trim() !== '' &&
-    invDate.trim() !== '' &&
-    submittedByCode.trim() !== '' &&
-    submittingClientNumber.trim() !== '' &&
-    submittingClientLocation.trim() !== '' &&
-    maturityCode.trim() !== '' &&
-    fobCodeValue.trim() !== '' &&
-    (otherClientNumber.trim() !== '' || otherClientName.trim() !== '') &&
-    hasSourceDocumentRef;
+  const displayFieldErrors: Record<string, string> = {
+    ...fieldErrors,
+    ...Object.fromEntries(Object.entries(clientFieldErrors).filter(([field]) => liveCheckedFieldValues[field]?.trim())),
+  };
 
   // The invoice and version the open delete dialog confirms, captured when it opened, so a refetch
   // meanwhile fails the version check rather than deleting changes the user never saw.
@@ -593,10 +539,6 @@ export function InvoicePage() {
   // Where the page itself goes after a create, duplicate or delete. Set before navigating, so the
   // unsaved-changes prompt is off when it leaves; cleared once the invoice id changes.
   const [appNavigation, setAppNavigation] = useState<{ to: string; options: NavigateOptions } | null>(null);
-
-  // Disable Save/Submit while ANY field is showing a validation error: the
-  // live structural checks, server-returned field errors, or the reviewer-comment check.
-  const hasAnyFieldError = hasStructuralErrors || Object.keys(fieldErrors).length > 0 || reviewerCommentError !== '';
 
   // -----------------------------------------------------------------
   // Reset all form state whenever the URL invoice id changes — this
@@ -656,7 +598,6 @@ export function InvoicePage() {
     setFieldErrors({});
     setPageErrors([]);
     setWarnings([]);
-    setReviewerCommentError('');
     setInitialLoadComplete(false);
     setAppNavigation(null);
     seededHeaderRef.current = null;
@@ -717,7 +658,7 @@ export function InvoicePage() {
     // the validator on the loaded record. Route them through the same
     // field/page splitter that mutation 400s use so the user sees them
     // inline on the field (when mapped) or in the page-level banner.
-    applyServerErrors(loadedInvoice.errors ?? []);
+    applyHeaderErrors(loadedInvoice.errors ?? []);
   }, [loadedInvoice]);
 
   // -----------------------------------------------------------------
@@ -845,11 +786,11 @@ export function InvoicePage() {
   const canEditLineRows = canEditLineItems && EDITABLE_STATUSES.has(currentStatus);
   const hasLineItems = lineItems.length > 0;
 
-  // ── Inline button loading ────────────────────────────────────────────────
+  // ── Action buttons ───────────────────────────────────────────────────────
   // Any in-flight update locks every action button on the page; the button
-  // that triggered the work swaps its label for an inline spinner. Approve /
-  // Unapprove / Cancel / Reject all share `changeStatusMutation`, so we read
-  // the in-flight target status to know which one to spin.
+  // that triggered the work says what is running. Approve / Unapprove /
+  // Cancel / Reject all share `changeStatusMutation`, so we read the in-flight
+  // target status to know which one it is.
   const statusInFlight = changeStatusMutation.isPending ? changeStatusMutation.variables?.body?.status : undefined;
   const invoiceWritePending =
     createMutation.isPending ||
@@ -862,22 +803,22 @@ export function InvoicePage() {
   // While a line item panel is open the invoice's actions wait, as LEXIS holds its saves while an
   // item draft is open: a decision could change what the panel may save, and a Duplicate or Delete
   // would leave the page and drop the draft.
-  const invoiceActionsLocked = anyMutationPending || !!lineItemsState?.editing;
+  const openPanelReason = lineItemsState?.editing ? 'Save or close the line item panel first.' : undefined;
   const savePending = createMutation.isPending || updateMutation.isPending;
   // Save, Submit and status changes send the header; its fields are locked while one runs.
   const headerWritePending = savePending || submitMutation.isPending || changeStatusMutation.isPending;
-  const approvePending = statusInFlight === 'APP';
-  const unapprovePending = statusInFlight === 'UNA';
-  const cancelPending = statusInFlight === 'CAN';
-  const rejectPending = statusInFlight === 'REJ';
-  // Keep the button's label and, while its own action is running, show a small
-  // inline spinner on the right (in place of / alongside the button's icon).
-  const actionLabel = (loading: boolean, label: string): ReactNode => (
-    <>
-      {label}
-      {loading ? <Loading small withOverlay={false} description={label} className="invoice-page__btn-spinner" /> : null}
-    </>
-  );
+
+  // An action shows only when the invoice's status and this user's role allow it, as in LEXIS.
+  const showSubmit = canSubmit && canSubmitPerm && canSavePerm; // Submit saves the form first.
+  const showDuplicate = canDuplicate && canDuplicatePerm;
+  const showDelete = canDelete && isManual && canDeletePerm;
+  const showPrint = canPrint && canPrintPerm;
+  const hasHeaderActions = isHeaderEditable || showSubmit || showDuplicate || showDelete || showPrint;
+  const showApprove = canChangeStatus && canApprovePerm;
+  const showReject = canChangeStatus && canRejectPerm;
+  const showCancel = canChangeStatus && canCancelPerm;
+  const showUnapprove = canUnapprove && canUnapprovePerm;
+  const hasDecisions = showApprove || showReject || showCancel || showUnapprove;
 
   // Derived totals (from current line items, which mirror what would be saved)
   const totalPieces = lineItems.reduce((s, l) => s + (l.numOfPieces ?? 0), 0);
@@ -951,23 +892,39 @@ export function InvoicePage() {
   // ---------------------------------------------------------------
   // Error / warning handling
   // ---------------------------------------------------------------
-  // The header's validation errors: mapped keys show on their field, the rest in the page banner.
-  // A header the user can't save shows only the reviewer comment as a field.
-  const REVIEWER_COMMENT_ONLY_FIELD_MAP: Record<string, string> = Object.fromEntries(
-    Object.entries(MESSAGE_KEY_TO_FIELD).filter(([, field]) => field === 'reviewerComment'),
-  );
+  // A field this user can't edit has no control to show an error on, so its errors go to the page banner.
+  const canShowFieldError = (field: string) =>
+    field === 'reviewerComment'
+      ? canEditReviewerComment
+      : isHeaderEditable && !(isOtherPartyParticipant && OTHER_PARTY_FIELDS.has(field));
 
-  const applyServerErrors = (errors: ValidationMessageResponse[]) => {
-    const fieldMap = isHeaderEditable ? MESSAGE_KEY_TO_FIELD : REVIEWER_COMMENT_ONLY_FIELD_MAP;
+  /** Shows the header's errors on their fields, and the rest in the page banner. Returns whether all have a field. */
+  const applyHeaderErrors = (errors: HeaderError[]): boolean => {
     const inline: Record<string, string> = {};
-    const page: ValidationMessageResponse[] = [];
+    const page: HeaderError[] = [];
     errors.forEach((err) => {
-      const field = fieldMap[err.messageKey];
-      if (field) inline[field] = fieldErrorText(err.message || err.messageKey);
+      const field = HEADER_MESSAGE_KEY_TO_FIELD[err.messageKey];
+      if (field && canShowFieldError(field)) inline[field] = fieldErrorText(err.message || err.messageKey);
       else page.push(err);
     });
     setFieldErrors(inline);
     setPageErrors(page);
+    return errors.length > 0 && page.length === 0;
+  };
+
+  // Where the first field in error takes focus, once a write ends and the cards are no longer inert.
+  const errorFocusAreaRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!errorFocusAreaRef.current || headerWritePending) return;
+    focusFirstInvalidField(errorFocusAreaRef.current);
+    errorFocusAreaRef.current = null;
+  });
+
+  /** Save and Submit check the form when pressed, as in LEXIS. Returns whether it can be sent. */
+  const checkHeader = (): boolean => {
+    if (!headerCheck.hasErrors()) return true;
+    if (applyHeaderErrors(headerCheck.messages)) errorFocusAreaRef.current = '.invoice-page__cards';
+    return false;
   };
 
   /** What the banner actually shows: the record's warnings plus any a save added, deduplicated. */
@@ -988,23 +945,23 @@ export function InvoicePage() {
     setSaveWarnings([]);
     setFieldErrors({});
     setPageErrors([]);
-    setReviewerCommentError('');
     // A new attempt replaces the last result.
     setActionResult(null);
   };
 
   // -----------------------------------------------------------------
-  // Auto-clear a server (business-rule) field error as soon as the user edits
-  // that field — the stale error shouldn't linger after a new value is typed.
-  // The current value of every server-error-capable header field, keyed by the
-  // same name used in `fieldErrors`.
-  const serverErrorFieldValues: Record<string, string> = {
+  // Auto-clear a field error, from the server or from Save, as soon as the user
+  // edits that field — the stale error shouldn't linger after a new value is
+  // typed. The current value behind every field error, keyed by the same name
+  // used in `fieldErrors`.
+  const errorFieldValues: Record<string, string> = {
     invNumber,
     invType: invTypeCode,
     invDate,
     replaceInvNum: replaceInvNum.join(','),
     adjustInvNum: adjustInvNum.join(','),
     submittedBy: submittedByCode,
+    submittingClient: submittingClientNumber,
     submittingClientNumber,
     submittingClientLocation,
     otherClientLocation,
@@ -1012,12 +969,14 @@ export function InvoicePage() {
     maturity: maturityCode,
     fobCode: fobCodeValue,
     primarySortCode: primarySortCodeValue,
+    clientPrimarySortCode,
     reviewerComment,
     boomNumbers: boomNumbers.join(''),
     timberMarks: timberMarks.join(''),
     weighSlips: weighSlips.join(''),
+    sourceDocument: [...boomNumbers, ...timberMarks, ...weighSlips].join(''),
   };
-  const prevFieldValuesRef = useRef(serverErrorFieldValues);
+  const prevFieldValuesRef = useRef(errorFieldValues);
   const prevFieldErrorsRef = useRef(fieldErrors);
   useEffect(() => {
     // When the error set itself changed (errors were (re)applied, e.g. on load
@@ -1025,15 +984,13 @@ export function InvoicePage() {
     // edit, so freshly-applied errors aren't immediately wiped.
     if (fieldErrors !== prevFieldErrorsRef.current) {
       prevFieldErrorsRef.current = fieldErrors;
-      prevFieldValuesRef.current = serverErrorFieldValues;
+      prevFieldValuesRef.current = errorFieldValues;
       return;
     }
-    // Otherwise a tracked field changed value — drop the server error for each
+    // Otherwise a tracked field changed value — drop the error for each
     // field whose value now differs from the baseline.
-    const changed = Object.keys(serverErrorFieldValues).filter(
-      (k) => serverErrorFieldValues[k] !== prevFieldValuesRef.current[k],
-    );
-    prevFieldValuesRef.current = serverErrorFieldValues;
+    const changed = Object.keys(errorFieldValues).filter((k) => errorFieldValues[k] !== prevFieldValuesRef.current[k]);
+    prevFieldValuesRef.current = errorFieldValues;
     if (changed.length === 0) return;
     setFieldErrors((prev) => {
       let mutated = false;
@@ -1062,6 +1019,7 @@ export function InvoicePage() {
     maturityCode,
     fobCodeValue,
     primarySortCodeValue,
+    clientPrimarySortCode,
     reviewerComment,
     boomNumbers,
     timberMarks,
@@ -1072,10 +1030,16 @@ export function InvoicePage() {
     const errors = extractValidationErrors(err);
     // Validation errors show on their fields or in the banners below; the result carries the server's
     // message only when there are none.
-    if (errors.length > 0) {
-      applyServerErrors(errors);
-    }
-    setActionResult({ kind: 'error', title: fallback, message: errors.length > 0 ? '' : extractApiErrorMessage(err) });
+    const onFields = errors.length > 0 && applyHeaderErrors(errors);
+    // A refused comment takes focus itself, not an unsaved header edit that is also in error.
+    const isCommentRefused = errors.every((e) => HEADER_MESSAGE_KEY_TO_FIELD[e.messageKey] === 'reviewerComment');
+    if (onFields) errorFocusAreaRef.current = isCommentRefused ? '.invoice-page__review' : '.invoice-page__cards';
+    setActionResult({
+      kind: 'error',
+      title: fallback,
+      message: errors.length > 0 ? '' : extractApiErrorMessage(err),
+      onFields,
+    });
   };
 
   // ---------------------------------------------------------------
@@ -1139,7 +1103,7 @@ export function InvoicePage() {
   const handleLineItemsSaved = useStableCallback((data: InvoiceResponse) => {
     setLineItems(data.lineItems ?? []);
     setWarnings(data.warnings ?? []);
-    applyServerErrors(data.errors ?? []);
+    applyHeaderErrors(data.errors ?? []);
   });
   const handleBeforeLineWrite = useStableCallback(() => {
     clearErrors();
@@ -1169,6 +1133,7 @@ export function InvoicePage() {
 
   const handleSave = () => {
     clearErrors();
+    if (!checkHeader()) return;
     const body = buildRequestBody();
     const failHeaderWrite = beginHeaderWrite();
     if (isExisting && invoiceId) {
@@ -1212,6 +1177,7 @@ export function InvoicePage() {
   const handleSubmit = () => {
     if (!invoiceId || !loadedInvoice) return;
     clearErrors();
+    if (!checkHeader()) return;
     const expectedVersion = loadedInvoice.version;
     const failHeaderWrite = beginHeaderWrite();
     submitMutation.mutate(
@@ -1231,7 +1197,11 @@ export function InvoicePage() {
 
   const hasRequiredReviewerComment = () => {
     if (reviewerComment.trim() !== '') return true;
-    setReviewerCommentError('Reviewer comment is required for this action');
+    setFieldErrors((current) => ({
+      ...current,
+      reviewerComment: 'Reviewer comment is required for this action',
+    }));
+    focusFirstInvalidField('.invoice-page__review');
     return false;
   };
 
@@ -1242,7 +1212,6 @@ export function InvoicePage() {
   ) => {
     if (!invoiceId || !expectedVersion) return;
     if (requiresComment && !hasRequiredReviewerComment()) return;
-    setReviewerCommentError('');
     clearErrors();
     const failHeaderWrite = beginHeaderWrite();
     changeStatusMutation.mutate(
@@ -1413,10 +1382,84 @@ export function InvoicePage() {
             />
           ) : undefined
         }
+        actionsLabel="Invoice actions"
+        actions={
+          showForm && hasHeaderActions ? (
+            <>
+              {showPrint ? (
+                <DisabledButtonTooltip disabled={!!openPanelReason} description={openPanelReason}>
+                  <MenuButton
+                    label={printMutation.isPending ? 'Printing…' : 'Print this invoice'}
+                    kind="tertiary"
+                    size="md"
+                    disabled={!!openPanelReason || anyMutationPending || printMutation.isPending}
+                  >
+                    {PRINT_FORMATS.map((format) => (
+                      <MenuItem key={format} label={format} onClick={() => handlePrint(format)} />
+                    ))}
+                  </MenuButton>
+                </DisabledButtonTooltip>
+              ) : null}
+              {showDuplicate ? (
+                <InvoiceActionButton
+                  kind="tertiary"
+                  label="Duplicate"
+                  pendingLabel="Duplicating…"
+                  isPending={duplicateMutation.isPending}
+                  disabled={anyMutationPending}
+                  disabledReason={openPanelReason}
+                  onClick={handleDuplicate}
+                />
+              ) : null}
+              {showDelete ? (
+                <InvoiceActionButton
+                  kind="danger--tertiary"
+                  icon={TrashCan}
+                  label="Delete"
+                  pendingLabel="Deleting…"
+                  isPending={deleteMutation.isPending}
+                  disabled={anyMutationPending}
+                  disabledReason={openPanelReason}
+                  onClick={requestDeleteInvoice}
+                />
+              ) : null}
+              {showSubmit ? (
+                <InvoiceActionButton
+                  kind="tertiary"
+                  label="Submit"
+                  pendingLabel="Submitting…"
+                  isPending={submitMutation.isPending}
+                  disabled={anyMutationPending}
+                  disabledReason={
+                    openPanelReason ?? (hasLineItems ? undefined : 'Add a line item before you submit the invoice.')
+                  }
+                  onClick={handleSubmit}
+                />
+              ) : null}
+              {isHeaderEditable ? (
+                <InvoiceActionButton
+                  kind="primary"
+                  icon={Save}
+                  label="Save"
+                  pendingLabel="Saving…"
+                  isPending={savePending}
+                  disabled={anyMutationPending}
+                  disabledReason={openPanelReason}
+                  onClick={handleSave}
+                />
+              ) : null}
+            </>
+          ) : undefined
+        }
       />
 
       {actionResult && !actionResult.source ? (
-        <ActionResultNotification result={actionResult} onClose={() => setActionResult(null)} />
+        <ActionResultNotification
+          result={actionResult}
+          onClose={() => setActionResult(null)}
+          // The button that ran the action was disabled meanwhile, or has gone, so focus was lost.
+          focusOnReveal={!actionResult.onFields}
+        />
       ) : null}
 
       {showForm && !isExisting ? (
@@ -1519,10 +1562,7 @@ export function InvoicePage() {
                       id="inv-date"
                       labelText={<RequiredLabel>Invoice date</RequiredLabel>}
                       value={invDate || undefined}
-                      onChange={(dates) => {
-                        const d = dates?.[0];
-                        setInvDate(d ? formatIsoDate(d) : '');
-                      }}
+                      onChange={(dates, typedText) => setInvDate(formDateValue(dates, typedText))}
                       invalid={!!displayFieldErrors.invDate}
                       invalidText={displayFieldErrors.invDate}
                     />
@@ -1604,6 +1644,8 @@ export function InvoicePage() {
                         size="md"
                         selectedClient={submittingClient}
                         onSelect={handleSubmittingClientSelect}
+                        invalid={!!displayFieldErrors.submittingClient}
+                        invalidText={displayFieldErrors.submittingClient}
                       />
                     }
                   />
@@ -1618,6 +1660,8 @@ export function InvoicePage() {
                         size="md"
                         selectedClient={submittingClient}
                         onSelect={handleSubmittingClientSelect}
+                        invalid={!!displayFieldErrors.submittingClientNumber}
+                        invalidText={displayFieldErrors.submittingClientNumber}
                       />
                     }
                   />
@@ -1657,6 +1701,8 @@ export function InvoicePage() {
                         size="md"
                         selectedClient={otherClient}
                         onSelect={handleOtherClientSelect}
+                        invalid={!!displayFieldErrors.otherClientName}
+                        invalidText={displayFieldErrors.otherClientName}
                       />
                     }
                   />
@@ -1774,8 +1820,8 @@ export function InvoicePage() {
                       labelText="Boom numbers"
                       values={boomNumbers}
                       onChange={setBoomNumbers}
-                      invalid={!!displayFieldErrors.boomNumbers}
-                      invalidText={displayFieldErrors.boomNumbers}
+                      invalid={!!(displayFieldErrors.boomNumbers || displayFieldErrors.sourceDocument)}
+                      invalidText={displayFieldErrors.boomNumbers || displayFieldErrors.sourceDocument}
                       maxTags={10}
                       uppercase
                     />
@@ -1815,15 +1861,11 @@ export function InvoicePage() {
                     />
                   }
                 />
-                {/* The one-of-three rule, stated where the fields are. It cannot be an asterisk
-                    on any single field, and without it a disabled Save has no visible reason. */}
+                {/* The one-of-three rule, stated where the fields are: no single field can carry the
+                    asterisk. When Save finds none, the error shows on the first of the three. */}
                 {isHeaderEditable ? (
                   <RecordFieldCell span="full">
-                    <p
-                      className={`invoice-page__field-note${
-                        hasSourceDocumentRef ? '' : ' invoice-page__field-note--unmet'
-                      }`}
-                    >
+                    <p className="invoice-page__field-note">
                       <span className="required-label__star">*</span> Provide at least one Boom number, Timber mark or
                       Weigh slip.
                     </p>
@@ -1850,50 +1892,6 @@ export function InvoicePage() {
                       invalidText={displayFieldErrors.clientPrimarySortCode}
                     />
                   }
-                />
-              </RecordFieldRow>
-            </RecordFieldGrid>
-          </InvoiceCard>
-
-          <InvoiceCard icon={Chat} title="Comments">
-            {/* Each comment decides for itself: a reviewer can annotate a locked invoice, since
-                rejecting, cancelling or unapproving it needs a changed reviewer comment. */}
-            <RecordFieldGrid editing>
-              <RecordFieldRow>
-                <RecordField
-                  span="full"
-                  className="record-field--multiline"
-                  label="Reviewer comment"
-                  value={reviewerComment}
-                  edit={
-                    canEditReviewerComment ? (
-                      <TextArea
-                        id="reviewer-comment"
-                        labelText="Reviewer comment"
-                        helperText={
-                          isManual
-                            ? undefined
-                            : 'If you reject this invoice, the submitting client can read this comment.'
-                        }
-                        value={reviewerComment}
-                        onChange={(e) => setReviewerComment(e.target.value)}
-                        rows={6}
-                        enableCounter
-                        maxCount={4000}
-                        invalid={!!reviewerCommentError || !!displayFieldErrors.reviewerComment}
-                        invalidText={reviewerCommentError || displayFieldErrors.reviewerComment}
-                      />
-                    ) : undefined
-                  }
-                />
-              </RecordFieldRow>
-              {/* The submitter's note from the XML file. Read-only, as in legacy. */}
-              <RecordFieldRow>
-                <RecordField
-                  span="full"
-                  className="record-field--multiline"
-                  label="Submitted comment"
-                  value={submitterComment}
                 />
               </RecordFieldRow>
             </RecordFieldGrid>
@@ -1934,124 +1932,100 @@ export function InvoicePage() {
               />
             )}
           </InvoiceCard>
+
+          <InvoiceCard icon={Stamp} title="Review" className="invoice-page__review">
+            {/* Each comment decides for itself: a reviewer can annotate a locked invoice, since
+                rejecting, cancelling or unapproving it needs a changed reviewer comment. */}
+            <RecordFieldGrid editing>
+              {/* The submitter's note from the XML file. Read-only, as in legacy. */}
+              <RecordFieldRow>
+                <RecordField
+                  span="full"
+                  className="record-field--multiline"
+                  label="Submitted comment"
+                  value={submitterComment}
+                />
+              </RecordFieldRow>
+              <RecordFieldRow>
+                <RecordField
+                  span="full"
+                  className="record-field--multiline"
+                  label="Reviewer comment"
+                  value={reviewerComment}
+                  edit={
+                    canEditReviewerComment ? (
+                      <TextArea
+                        id="reviewer-comment"
+                        labelText="Reviewer comment"
+                        helperText={
+                          isManual
+                            ? undefined
+                            : 'If you reject this invoice, the submitting client can read this comment.'
+                        }
+                        value={reviewerComment}
+                        onChange={(e) => setReviewerComment(e.target.value)}
+                        rows={6}
+                        enableCounter
+                        maxCount={4000}
+                        invalid={!!displayFieldErrors.reviewerComment}
+                        invalidText={displayFieldErrors.reviewerComment}
+                      />
+                    ) : undefined
+                  }
+                />
+              </RecordFieldRow>
+            </RecordFieldGrid>
+            {hasDecisions ? (
+              <div className="invoice-page__decisions" role="group" aria-label="Review decisions">
+                {showCancel ? (
+                  <InvoiceActionButton
+                    kind="danger--tertiary"
+                    label="Cancel invoice"
+                    pendingLabel="Cancelling…"
+                    isPending={statusInFlight === 'CAN'}
+                    disabled={anyMutationPending}
+                    disabledReason={openPanelReason}
+                    onClick={requestCancelInvoice}
+                  />
+                ) : null}
+                {showReject ? (
+                  <InvoiceActionButton
+                    kind="tertiary"
+                    label="Reject"
+                    pendingLabel="Rejecting…"
+                    isPending={statusInFlight === 'REJ'}
+                    disabled={anyMutationPending}
+                    disabledReason={openPanelReason}
+                    onClick={handleReject}
+                  />
+                ) : null}
+                {showApprove ? (
+                  <InvoiceActionButton
+                    kind="primary"
+                    label="Approve"
+                    pendingLabel="Approving…"
+                    isPending={statusInFlight === 'APP'}
+                    disabled={anyMutationPending}
+                    disabledReason={openPanelReason}
+                    onClick={handleApprove}
+                  />
+                ) : null}
+                {showUnapprove ? (
+                  <InvoiceActionButton
+                    kind="tertiary"
+                    label="Unapprove"
+                    pendingLabel="Unapproving…"
+                    isPending={statusInFlight === 'UNA'}
+                    disabled={anyMutationPending}
+                    disabledReason={openPanelReason}
+                    onClick={handleUnapprove}
+                  />
+                ) : null}
+              </div>
+            ) : null}
+          </InvoiceCard>
         </div>
       ) : null}
-
-      {/* --------------------------------------------------- */}
-      {/* Action buttons row                                  */}
-      {/* --------------------------------------------------- */}
-      {!invoiceNotFound &&
-        (isLoadingInvoice ? (
-          <div className="invoice-page__actions">
-            {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-              <div key={i} style={{ flex: '1 1 0' }}>
-                <ButtonSkeleton style={{ width: '100%' }} />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="invoice-page__actions">
-            <Button
-              kind="primary"
-              size="md"
-              className="invoice-page__action-btn"
-              renderIcon={savePending ? undefined : Save}
-              onClick={handleSave}
-              disabled={!canEdit || !canSavePerm || hasAnyFieldError || !requiredFieldsFilled || invoiceActionsLocked}
-            >
-              {actionLabel(savePending, 'Save')}
-            </Button>
-            <Button
-              kind="tertiary"
-              size="md"
-              className="invoice-page__action-btn invoice-page__action-btn--submit"
-              onClick={handleSubmit}
-              // Submit saves the form first, so it also needs Save.
-              disabled={
-                !canSubmit ||
-                !canSubmitPerm ||
-                !canSavePerm ||
-                hasAnyFieldError ||
-                !requiredFieldsFilled ||
-                !hasLineItems ||
-                invoiceActionsLocked
-              }
-            >
-              {actionLabel(submitMutation.isPending, 'Submit')}
-            </Button>
-            {canUnapprove ? (
-              <Button
-                kind="tertiary"
-                size="md"
-                className="invoice-page__action-btn invoice-page__action-btn--reject"
-                onClick={handleUnapprove}
-                disabled={!canUnapprovePerm || invoiceActionsLocked}
-              >
-                {actionLabel(unapprovePending, 'Unapprove')}
-              </Button>
-            ) : (
-              <Button
-                kind="primary"
-                size="md"
-                className="invoice-page__action-btn invoice-page__action-btn--approve"
-                renderIcon={approvePending ? undefined : Checkmark}
-                onClick={handleApprove}
-                disabled={!canChangeStatus || !canApprovePerm || invoiceActionsLocked}
-              >
-                {actionLabel(approvePending, 'Approve')}
-              </Button>
-            )}
-            <Button
-              kind="primary"
-              size="md"
-              className="invoice-page__action-btn invoice-page__action-btn--success"
-              onClick={handleDuplicate}
-              disabled={!canDuplicate || !canDuplicatePerm || invoiceActionsLocked}
-            >
-              {actionLabel(duplicateMutation.isPending, 'Duplicate')}
-            </Button>
-            <Button
-              kind="tertiary"
-              size="md"
-              className="invoice-page__action-btn invoice-page__action-btn--cancel"
-              onClick={requestCancelInvoice}
-              disabled={!canChangeStatus || !canCancelPerm || invoiceActionsLocked}
-            >
-              {actionLabel(cancelPending, 'Cancel')}
-            </Button>
-            <Button
-              kind="tertiary"
-              size="md"
-              className="invoice-page__action-btn invoice-page__action-btn--reject"
-              onClick={handleReject}
-              disabled={!canChangeStatus || !canRejectPerm || invoiceActionsLocked}
-            >
-              {actionLabel(rejectPending, 'Reject')}
-            </Button>
-            <Button
-              kind="danger"
-              size="md"
-              className="invoice-page__action-btn invoice-page__action-btn--delete"
-              renderIcon={deleteMutation.isPending ? undefined : TrashCan}
-              onClick={requestDeleteInvoice}
-              disabled={!canDelete || !isManual || !canDeletePerm || invoiceActionsLocked}
-            >
-              {actionLabel(deleteMutation.isPending, 'Delete')}
-            </Button>
-            <MenuButton
-              label={printMutation.isPending ? 'Printing…' : 'Print this invoice'}
-              kind="tertiary"
-              size="md"
-              menuAlignment="top-end"
-              className="invoice-page__action-menu"
-              disabled={!canPrint || !canPrintPerm || invoiceActionsLocked || printMutation.isPending}
-            >
-              {PRINT_FORMATS.map((format) => (
-                <MenuItem key={format} label={format} onClick={() => handlePrint(format)} />
-              ))}
-            </MenuButton>
-          </div>
-        ))}
 
       {/* The invoice delete confirmation; line and group deletes have their own. */}
       <ConfirmationModal
@@ -2087,6 +2061,46 @@ export function InvoicePage() {
 
       {discardPrompt}
     </div>
+  );
+}
+
+type InvoiceActionButtonProps = {
+  kind: ButtonProps<'button'>['kind'];
+  icon?: CarbonIconType;
+  label: string;
+  pendingLabel: string;
+  /** This action is running. */
+  isPending: boolean;
+  /** Another action is running, or this one. */
+  disabled: boolean;
+  /** Why the action can't be used now; it disables the button and shows as its tooltip. */
+  disabledReason?: string;
+  onClick: () => void;
+};
+
+/** An action on the invoice, in the page header or the Review card. */
+function InvoiceActionButton({
+  kind,
+  icon,
+  label,
+  pendingLabel,
+  isPending,
+  disabled,
+  disabledReason,
+  onClick,
+}: InvoiceActionButtonProps) {
+  return (
+    <DisabledButtonTooltip disabled={!!disabledReason} description={disabledReason}>
+      <Button
+        kind={kind}
+        size="md"
+        disabled={disabled || !!disabledReason}
+        renderIcon={isPending ? PendingIcon : icon}
+        onClick={onClick}
+      >
+        {isPending ? pendingLabel : label}
+      </Button>
+    </DisabledButtonTooltip>
   );
 }
 

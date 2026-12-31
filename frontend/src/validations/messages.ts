@@ -38,28 +38,38 @@ const REPORT_MESSAGES: Record<string, string> = {
 };
 
 // Invoice header — client-side structural checks that mirror the backend
-// request-DTO constraints (required / pattern), surfaced inline as the user types.
+// request-DTO constraints: a filled field is checked as the user types, a blank required one on Save.
 const INVOICE_MESSAGES: Record<string, string> = {
   'invoice.client.invnumber.required.error': 'Invoice number is required.',
   'invoice.client.invnumber.pattern.error': 'Invoice number cannot contain tabs, line breaks or backslashes.',
+  'invoice.client.fob.required.error': 'FOB is required.',
   'invoice.client.fob.maxlength.error': 'FOB must be at most 120 characters.',
   'invoice.client.invnumber.maxlength.error': 'Invoice number must be at most 15 characters.',
   'invoice.client.invdate.required.error': 'Invoice date is required.',
+  'invoice.client.invdate.pattern.error': 'Invoice date must be a valid date (YYYY-MM-DD).',
   'invoice.client.invtype.required.error': 'Invoice type is required.',
   'invoice.client.invtype.pattern.error': 'Invoice type must be uppercase letters only.',
   'invoice.client.submittedby.required.error': 'Submitted by is required.',
   'invoice.client.submittedby.pattern.error': 'Submitted by must be Buyer or Seller.',
+  'invoice.client.submittingclient.required.error': 'Submitting client is required.',
   'invoice.client.submitterlocation.required.error': 'Location is required.',
   'invoice.client.submitterlocation.pattern.error': 'Location must be exactly 2 digits.',
+  'invoice.client.otherparty.required.error': 'Other party is required.',
   'invoice.client.otherlocation.pattern.error': 'Location must be exactly 2 digits.',
+  'invoice.client.maturity.required.error': 'Maturity is required.',
+  'invoice.client.sourcedocument.required.error': 'Enter at least one boom number, timber mark or weigh slip.',
   'invoice.client.clientprimarysortcode.maxlength.error': 'Client primary sort code must be at most 100 characters.',
   'invoice.client.reviewercomment.maxlength.error': 'Reviewer comment must be at most 4000 characters.',
   'invoice.client.submittercomment.maxlength.error': 'Submitted comment must be at most 4000 characters.',
 };
 
-// Invoice line item (Add New Line Item) — client-side structural checks on the
+// Invoice line item panel — required fields, and structural checks on the
 // free-text numeric inputs.
 const INVOICE_LINE_ITEM_MESSAGES: Record<string, string> = {
+  'invoice.client.secondarysort.required.error': 'Secondary sort code is required.',
+  'invoice.client.species.required.error': 'Species is required.',
+  'invoice.client.grade.required.error': 'Grade is required.',
+  'invoice.client.pieces.required.error': 'Number of pieces is required.',
   'invoice.client.pieces.integer.error': 'Number of pieces must be a whole number.',
   'invoice.client.pieces.positive.error': 'Number of pieces must be greater than zero.',
   'invoice.client.volume.numeric.error': 'Volume must be a valid number.',
