@@ -15,6 +15,7 @@ import { ROUTES, submissionDetailLinkProps } from '@/routes/routePaths';
 import { type InboxSearchParams, type InboxRowResponse, useInboxSearchQuery } from '@/services/inbox.service';
 import { type LookupItemResponse, useSubmissionStatusesQuery } from '@/services/lookup.service';
 import { formatIsoDate, formatShortDate } from '@/utils/format';
+import { searchErrorMessage } from '@/utils/searchErrorMessage';
 
 type InboxRow = {
   id: string;
@@ -106,16 +107,8 @@ export function InboxPage() {
 
   const { data, isLoading, isPlaceholderData, isError, error, refetch } = useInboxSearchQuery(queryParams, hasSearched);
 
-  // Extract the most specific message from a backend 400 validation response.
-  const apiErrorMessage = (() => {
-    if (!hasSearched || !isError) return null;
-    const axiosError = error as { response?: { data?: { errors?: { message?: string }[]; message?: string } } };
-    const firstError = axiosError?.response?.data?.errors?.[0]?.message;
-    return firstError ?? axiosError?.response?.data?.message ?? 'Failed to load results. Please try again.';
-  })();
-
   // The message above stands in for the table, unless rows from an earlier load are still there to show.
-  const isLoadFailure = hasSearched && isError && !data;
+  const isLoadFailure = hasSearched && isError && !data?.content.length;
 
   const rows: InboxRow[] = hasSearched ? (data?.content ?? []).map((r, index) => toInboxRow(r, index)) : [];
   const totalElements = hasSearched ? (data?.totalElements ?? 0) : 0;
@@ -193,7 +186,7 @@ export function InboxPage() {
       subtitle="Review manual and electronic invoice submissions."
       onSearch={executeSearch}
       onClear={handleClearFilters}
-      error={apiErrorMessage}
+      error={hasSearched && isError ? searchErrorMessage(error) : null}
       filters={
         <>
           <TextInput

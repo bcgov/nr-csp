@@ -339,16 +339,18 @@ describe('InboxPage interactions', () => {
     expect(screen.getByText('Date range too large.')).toBeInTheDocument();
   });
 
-  it('falls back to the top-level backend message on error', () => {
+  it('falls back to the top-level backend message on error, without an empty table', () => {
     seedSearched();
     mockUseInboxSearchQuery.mockReturnValue({
-      data: undefined,
+      // Left from an earlier search that found nothing.
+      data: { content: [], totalElements: 0 },
       isLoading: false,
       isError: true,
       error: { response: { data: { message: 'Bad request.' } } },
     } as never);
     renderInboxPage();
     expect(screen.getByText('Bad request.')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
   it('falls back to a generic message when the error has no response body', () => {

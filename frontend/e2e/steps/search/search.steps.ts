@@ -233,7 +233,7 @@ Then('the group summary and totals match the record', async ({ invoicePage }) =>
   await expect(invoicePage.groupRows).toHaveCount(viewTargetInvoice.groupCount);
 
   await expect(invoicePage.fieldValue('Total pieces')).toHaveText(viewTargetInvoice.rendered.pieces);
-  await expect(invoicePage.fieldValue('Total volume (m3)')).toHaveText(viewTargetInvoice.rendered.volume);
+  await expect(invoicePage.fieldValue('Total volume (m³)')).toHaveText(viewTargetInvoice.rendered.volume);
   await expect(invoicePage.fieldValue('Total amount')).toHaveText(viewTargetInvoice.rendered.amount);
 
   // The bold footer row is derived from the grouped rows while the meta values come from the
