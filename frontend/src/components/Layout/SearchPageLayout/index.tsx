@@ -3,6 +3,7 @@ import { Button } from '@carbon/react';
 
 import { AppNotification } from '@/components/core/AppNotification';
 import PageTitle from '@/components/core/PageTitle';
+import { focusFirstInvalidField } from '@/utils/focusFirstInvalidField';
 
 import type { ReactNode } from 'react';
 
@@ -41,9 +42,11 @@ export default function SearchPageLayout({
         onSubmit={(event) => {
           event.preventDefault();
           // CSP date fields validate ISO dates themselves. Carbon's native pattern expects MM/DD/YYYY.
-          const invalidField = event.currentTarget.querySelector<HTMLInputElement>('input[aria-invalid="true"]');
-          if (invalidField) invalidField.focus();
-          else onSearch();
+          if (event.currentTarget.querySelector('input[aria-invalid="true"]')) {
+            focusFirstInvalidField('.search-page__filters');
+          } else {
+            onSearch();
+          }
         }}
       >
         <div className="search-page__filters">{filters}</div>
