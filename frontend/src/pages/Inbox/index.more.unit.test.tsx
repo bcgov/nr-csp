@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -227,12 +227,15 @@ describe('InboxPage interactions', () => {
     });
   });
 
-  it('keeps an invalid calendar date from running an unfiltered search', () => {
+  it('keeps an invalid calendar date from running an unfiltered search', async () => {
     renderInboxPage();
     setDate(/date start/i, '2026-02-31');
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
     expect(lastQueryEnabled()).toBe(false);
-    expect(screen.getByLabelText(/date start/i)).toHaveFocus();
+    await waitFor(() => expect(screen.getByLabelText(/date start/i)).toHaveFocus());
+    // An open calendar would cover the error.
+    expect(screen.getByText('Invalid date')).toBeInTheDocument();
+    expect(document.querySelector('.flatpickr-calendar.open')).toBeNull();
   });
 
   it('shows a range error when start date is after end date and blocks the search', () => {
