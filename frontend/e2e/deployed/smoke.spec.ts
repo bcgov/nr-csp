@@ -141,4 +141,18 @@ test.describe('static assets', () => {
     expect(res.status()).toBe(200);
     expect(res.headers()['content-type']).toContain('text/html');
   });
+
+  // Without this, a browser can keep showing the old version after a release.
+  for (const path of ['/', '/invoice/1', '/sw.js']) {
+    test(`makes browsers check ${path} with the server on every load`, async ({ request }) => {
+      const res = await request.get(path);
+      expect(res.status()).toBe(200);
+      expect(res.headers()['cache-control']).toBe('no-cache');
+    });
+  }
+
+  test('never lets browsers store the runtime config', async ({ request }) => {
+    const res = await request.get('/config.js');
+    expect(res.headers()['cache-control']).toBe('no-store');
+  });
 });

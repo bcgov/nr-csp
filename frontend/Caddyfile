@@ -78,6 +78,11 @@
 	# The runtime config is mounted per environment and changes without a rebuild.
 	header /config.js Cache-Control "no-store"
 
+	# Browsers check pages, the service worker and the manuals with the server on every load, so nobody stays on
+	# the old version after a release. Hashed assets never change, and the backend sets its own rule for /api/*.
+	@changes_with_a_release not path /assets/* /api/* /config.js
+	header @changes_with_a_release Cache-Control "no-cache"
+
 	header {
 		# Don't advertise the server software (no version is disclosed either
 		# way, so as a disclosure fix this is cosmetic).
