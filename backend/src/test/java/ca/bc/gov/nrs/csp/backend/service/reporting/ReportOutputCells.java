@@ -17,15 +17,28 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /** Counts the texts a filled report prints and the cells an export holds, to find cells an export lost. */
 public final class ReportOutputCells {
+
+    private static final Pattern LABEL = Pattern.compile(
+            "<element kind=\"staticText\" uuid=\"([^\"]+)\".*?<text><!\\[CDATA\\[(.*?)]]></text>", Pattern.DOTALL);
 
     private ReportOutputCells() {
     }
@@ -49,6 +62,21 @@ public final class ReportOutputCells {
             if (!plain(text).isBlank()) add(cells, "text " + plain(text));
         }
         return cells;
+    }
+
+    /** What a printed label should read, and what it reads. Some layouts give several labels the same id. */
+    public record Label(Set<String> inLayout, String printed) {
+    }
+
+    /** The printed labels of one report, such as R06 with its subreports. */
+    public static List<Label> labels(JasperPrint print, String reportCode) {
+        Map<UUID, Set<String>> layoutLabels = layoutLabels(reportCode);
+        return texts(print).stream().filter(text -> layoutLabels.containsKey(text.getUUID()))
+                .map(text -> new Label(layoutLabels.get(text.getUUID()), printed(text))).toList();
+    }
+
+    public static List<String> printedTexts(JasperPrint print) {
+        return texts(print).stream().map(ReportOutputCells::printed).toList();
     }
 
     public static Map<String, Integer> workbookCells(byte[] xlsx) {
@@ -139,6 +167,29 @@ public final class ReportOutputCells {
             if (element instanceof JRPrintText text) texts.add(text);
             else if (element instanceof JRPrintFrame frame) collect(frame.getElements(), texts);
         }
+    }
+
+    // Other reports and the CSV layouts reuse the same ids for other labels.
+    private static Map<UUID, Set<String>> layoutLabels(String reportCode) {
+        Map<UUID, Set<String>> labels = new HashMap<>();
+        try (Stream<Path> layouts = Files.list(Path.of(ReportOutputCells.class.getResource("/reports").toURI()))) {
+            Pattern layoutName = Pattern.compile(reportCode + "(?!.*_CSV).*\\.jrxml", Pattern.CASE_INSENSITIVE);
+            for (Path layout : layouts.filter(path -> layoutName.matcher(path.getFileName().toString()).matches()).toList()) {
+                Matcher label = LABEL.matcher(Files.readString(layout, StandardCharsets.UTF_8));
+                while (label.find()) {
+                    labels.computeIfAbsent(UUID.fromString(label.group(1)), id -> new HashSet<>()).add(label.group(2).trim());
+                }
+            }
+            return labels;
+        } catch (IOException | URISyntaxException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String printed(JRPrintText text) {
+        String full = text.getFullText() == null ? "" : text.getFullText();
+        Integer end = text.getTextTruncateIndex();
+        return (end == null ? full : full.substring(0, end)).trim();
     }
 
     // Styled or HTML text (such as m<sup>3</sup>) reaches a cell as its plain characters.
