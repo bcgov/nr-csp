@@ -36,8 +36,8 @@ public final class FixtureReportDatabase {
     private static final Pattern FIELD = Pattern.compile("<field name=\"([^\"]+)\" class=\"([\\w.]+)\"");
     private static final String SQL_QUERY = "SQL";
 
-    /** With the row number after it, a user ID as long as a 20-character BCeID name makes it. */
-    public static final String LONG_USER_ID = "BCEID\\COAST_LUMBER_USERS_";
+    /** With the row number after it, a 20-character BCeID name in the widest letter. */
+    public static final String WIDEST_USER_ID = "BCEID\\" + "W".repeat(19);
 
     private final Map<String, Map<String, String>> fieldsByQuery = new LinkedHashMap<>();
     private final int rowsPerQuery;
@@ -146,7 +146,7 @@ public final class FixtureReportDatabase {
                     BigDecimal.valueOf(column * 100L + row, 2);
             case "java.sql.Timestamp", "java.util.Date", "java.sql.Date" ->
                     Timestamp.valueOf(LocalDateTime.of(2024, 3, 1, 0, 0).plusDays(row - 1L));
-            default -> "ENTRY_USERID".equals(name) ? LONG_USER_ID + row : name.toLowerCase() + "-" + row;
+            default -> "ENTRY_USERID".equals(name) ? WIDEST_USER_ID + row : name.toLowerCase() + "-" + row;
         };
     }
 

@@ -88,8 +88,8 @@ class ReportWorkbookTest {
     }
 
     @Test
-    void r06PrintsALongBceidUserIdInFull() {
-        assertThat(ReportOutputCells.printedTexts(r06().print())).contains(FixtureReportDatabase.LONG_USER_ID + "1");
+    void r06PrintsTheWidestBceidUserIdInFull() {
+        assertThat(ReportOutputCells.printedTexts(r06().print())).contains(FixtureReportDatabase.WIDEST_USER_ID + "1");
     }
 
     @Test
