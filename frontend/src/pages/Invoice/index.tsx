@@ -1605,12 +1605,12 @@ export function InvoicePage() {
                 />
                 <RecordField
                   span="wide"
-                  label="Adjusts invoice numbers(s)"
+                  label="Adjusts invoice number(s)"
                   value={adjustInvNum.join(', ')}
                   edit={
                     <TagInput
                       id="adjust-inv-num"
-                      labelText="Adjusts invoice numbers(s)"
+                      labelText="Adjusts invoice number(s)"
                       values={adjustInvNum}
                       onChange={setAdjustInvNum}
                       invalid={!!displayFieldErrors.adjustInvNum}
