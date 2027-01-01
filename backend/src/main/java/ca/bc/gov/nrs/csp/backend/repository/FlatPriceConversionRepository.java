@@ -103,7 +103,7 @@ public class FlatPriceConversionRepository {
                 LOG_SALE_FLAT_PRICE_CNVRSN_SEQ.nextval, :modellingCode, :sortCode,
                 :xrefId, :maturity, :flatPriceConversion,
                 :effectiveDate, :expiryDate, 0,
-                :userId, CURRENT_TIMESTAMP, :userId, CURRENT_TIMESTAMP
+                :userId, SYSDATE, :userId, SYSDATE
             )
             """;
 
@@ -117,7 +117,7 @@ public class FlatPriceConversionRepository {
                 expiry_date               = :expiryDate,
                 revision_count            = revision_count + 1,
                 update_userid             = :userId,
-                update_timestamp          = CURRENT_TIMESTAMP
+                update_timestamp          = SYSDATE
             WHERE log_sale_flat_price_cnvrsn_id = :id
               AND revision_count = :expectedRevisionCount
             """;
@@ -132,7 +132,7 @@ public class FlatPriceConversionRepository {
             SELECT 'D', t.log_sale_flat_price_cnvrsn_id, t.effective_date, t.expiry_date,
                 t.csp_modelling_code, t.log_sale_sort_code, t.flat_price_conversion,
                 t.revision_count, t.entry_userid, t.entry_timestamp,
-                :userId, CURRENT_TIMESTAMP, t.csp_species_grade_xref_id, t.log_sale_type_code
+                :userId, SYSDATE, t.csp_species_grade_xref_id, t.log_sale_type_code
             FROM THE.log_sale_flat_price_conversion t
             WHERE t.log_sale_flat_price_cnvrsn_id = :id
             """;
@@ -151,7 +151,7 @@ public class FlatPriceConversionRepository {
             SELECT 'D', t.log_sale_flat_price_cnvrsn_id, t.effective_date, t.expiry_date,
                 t.csp_modelling_code, t.log_sale_sort_code, t.flat_price_conversion,
                 t.revision_count, t.entry_userid, t.entry_timestamp,
-                :userId, CURRENT_TIMESTAMP, t.csp_species_grade_xref_id, t.log_sale_type_code
+                :userId, SYSDATE, t.csp_species_grade_xref_id, t.log_sale_type_code
             FROM THE.log_sale_flat_price_conversion t WHERE t.csp_modelling_code = :targetCode
             """;
 
@@ -169,7 +169,7 @@ public class FlatPriceConversionRepository {
             SELECT LOG_SALE_FLAT_PRICE_CNVRSN_SEQ.nextval, :targetCode, t.log_sale_sort_code,
                 t.csp_species_grade_xref_id, t.log_sale_type_code, t.flat_price_conversion,
                 t.effective_date, t.expiry_date, 0,
-                :userId, CURRENT_TIMESTAMP, :userId, CURRENT_TIMESTAMP
+                :userId, SYSDATE, :userId, SYSDATE
             FROM THE.log_sale_flat_price_conversion t
             WHERE t.csp_modelling_code = :sourceCode
               AND (t.expiry_date > SYSDATE OR t.expiry_date IS NULL)

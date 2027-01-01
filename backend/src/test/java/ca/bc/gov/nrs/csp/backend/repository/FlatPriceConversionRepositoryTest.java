@@ -505,6 +505,22 @@ class FlatPriceConversionRepositoryTest {
         assertThat(params.get(2).getValue("userId")).isEqualTo("USER1");
     }
 
+    // CURRENT_TIMESTAMP stamped saves an hour early in TEST in winter, while invoices, on SYSDATE, were right.
+    @Test
+    void everyWrite_stampsSysdate() {
+        repo.insert(inputRecord(null, null), 55L, "USER1");
+        repo.update(77L, inputRecord(null, null), 55L, "USER1");
+        repo.auditDelete(77L, "USER1");
+        repo.copy("P", "1", "USER1");
+
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        verify(jdbc, times(6)).update(sqlCaptor.capture(), any(MapSqlParameterSource.class));
+        assertThat(sqlCaptor.getAllValues())
+                .filteredOn(sql -> sql.contains("update_timestamp"))
+                .hasSize(5)
+                .allSatisfy(sql -> assertThat(sql).contains("SYSDATE").doesNotContain("CURRENT_TIMESTAMP"));
+    }
+
     // ---------------------------------------------------------------
     // existsByModellingCode
     // ---------------------------------------------------------------
