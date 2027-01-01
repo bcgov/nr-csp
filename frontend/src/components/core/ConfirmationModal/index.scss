@@ -18,6 +18,11 @@
   padding-block-end: 1rem;
 }
 
+// Carbon indents a small dialog's text by 20%, which leaves the buttons out past it instead of under it.
+.confirmation-modal .cds--modal-content > .confirmation-modal__description {
+  padding-inline-end: 0;
+}
+
 .confirmation-modal__description {
   margin: 0;
   color: var(--cds-text-primary);
