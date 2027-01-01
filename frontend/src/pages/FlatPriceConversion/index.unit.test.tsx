@@ -126,6 +126,7 @@ describe('FlatPriceConversionPage', () => {
 
   afterEach(() => {
     window.sessionStorage.clear();
+    vi.unstubAllGlobals();
   });
 
   it('renders the page title', () => {
@@ -352,6 +353,35 @@ describe('FlatPriceConversionPage', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
     expect(screen.queryByText('Inbox page')).not.toBeInTheDocument();
+  });
+
+  // As in LEXIS, another user's change gets its own dialog, and its only way on is to load the latest version.
+  it('says who changed the flat price conversion first and when, and refreshes', async () => {
+    vi.mocked(service.useUpdateFlatPriceConversionMutation).mockImplementation(useSlowUpdateMutation as any);
+    renderPage();
+    clickSearch();
+    fireEvent.click(screen.getAllByRole('button', { name: /^edit flat price conversion/i })[0]);
+    fireEvent.change(document.querySelector('#edit-flat-price-conversion')!, { target: { value: '90' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save flat price conversion' }));
+    await screen.findByRole('button', { name: /saving/i });
+    const data = {
+      code: 'STALE_RECORD',
+      message: 'Not shown',
+      savedAt: '2026-12-30T14:35:00',
+      updatedBy: 'IDIR\\JSMITH',
+    };
+    await act(async () => pendingSave!.fail(Object.assign(new Error('Not shown'), { response: { data } })));
+
+    const dialog = await screen.findByRole('dialog', { name: 'This flat price conversion was updated' });
+    expect(
+      within(dialog).getByText(/^JSMITH saved changes on Dec 30, 2026 at 2:35\sp\.m\., after/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Not shown')).not.toBeInTheDocument();
+
+    const reload = vi.fn();
+    vi.stubGlobal('location', { reload });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Refresh' }));
+    expect(reload).toHaveBeenCalledOnce();
   });
 
   it('keeps the fields read-only while saving, so nothing typed is left out of the save', async () => {

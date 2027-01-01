@@ -147,7 +147,7 @@ describe('useSortCodeForm', () => {
       description: 'Old',
       effectiveDate: '1990-01-01',
       expiryDate: '9999-12-31',
-      updateTimestamp: '',
+      updateTimestamp: '2026-12-30T09:15:20',
     };
     const { result } = renderHook(() => useSortCodeForm(true, 'edit', initialValues, vi.fn()), { wrapper });
     act(() => {
@@ -156,8 +156,17 @@ describe('useSortCodeForm', () => {
     act(() => {
       result.current.handleSubmit();
     });
+    // The time the row was loaded with goes back, so a change saved since is refused, not overwritten.
     expect(mutate).toHaveBeenCalledWith(
-      expect.objectContaining({ code: 'A', req: expect.objectContaining({ description: 'New' }) }),
+      {
+        code: 'A',
+        req: {
+          description: 'New',
+          effectiveDate: '1990-01-01',
+          expiryDate: '9999-12-31',
+          expectedUpdateTimestamp: '2026-12-30T09:15:20',
+        },
+      },
       expect.anything(),
     );
   });
@@ -167,5 +176,6 @@ describe('useSortCodeForm', () => {
     vi.mocked(service.useCreateSortCodeMutation).mockReturnValue(mockMutation({ isError: true, error }) as any);
     const { result } = renderHook(() => useSortCodeForm(true, 'add', undefined, vi.fn()), { wrapper });
     expect(result.current.apiErrorMessage).toBe("Sort code 'A' already exists.");
+    expect(result.current.staleRecord).toBeNull();
   });
 });

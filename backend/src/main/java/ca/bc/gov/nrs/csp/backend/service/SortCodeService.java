@@ -5,7 +5,9 @@ import ca.bc.gov.nrs.csp.backend.controller.dto.sortcode.UpdateSortCodeRequest;
 import ca.bc.gov.nrs.csp.backend.exception.BadRequestException;
 import ca.bc.gov.nrs.csp.backend.exception.ConflictException;
 import ca.bc.gov.nrs.csp.backend.exception.ResourceNotFoundException;
+import ca.bc.gov.nrs.csp.backend.exception.StaleRecordException;
 import ca.bc.gov.nrs.csp.backend.repository.SortCodeRepository;
+import ca.bc.gov.nrs.csp.backend.service.model.LastSave;
 import ca.bc.gov.nrs.csp.backend.service.model.SortCode;
 import ca.bc.gov.nrs.csp.backend.util.validation.CommonValidation;
 import org.slf4j.Logger;
@@ -16,7 +18,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
-import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 @Service
@@ -62,7 +65,7 @@ public class SortCodeService {
             throw new BadRequestException("Effective date must not be after expiry date.");
         }
 
-        SortCode sc = new SortCode(code, request.description(), request.effectiveDate(), request.expiryDate(), LocalDate.now(clock));
+        SortCode sc = new SortCode(code, request.description(), request.effectiveDate(), request.expiryDate(), now());
         sortCodeRepository.insert(sc);
         return sortCodeRepository.findByCode(code).orElseThrow();
     }
@@ -79,8 +82,14 @@ public class SortCodeService {
             throw new BadRequestException("Effective date must not be after expiry date.");
         }
 
-        SortCode sc = new SortCode(upperCode, request.description(), request.effectiveDate(), request.expiryDate(), LocalDate.now(clock));
-        sortCodeRepository.update(upperCode, sc);
+        SortCode sc = new SortCode(upperCode, request.description(), request.effectiveDate(), request.expiryDate(), now());
+        if (!sortCodeRepository.update(upperCode, sc, request.expectedUpdateTimestamp())) {
+            // The table has no user column, so only the time is known.
+            SortCode current = sortCodeRepository.findByCode(upperCode)
+                    .orElseThrow(() -> new ResourceNotFoundException("Sort code '" + upperCode + "' not found."));
+            throw new StaleRecordException("Sort code '" + upperCode + "' was changed by another user after you opened it. "
+                    + "Refresh the page to see their changes, then try again.", new LastSave(current.updateTimestamp(), null));
+        }
         return sortCodeRepository.findByCode(upperCode).orElseThrow();
     }
 
@@ -95,4 +104,8 @@ public class SortCodeService {
         sortCodeRepository.delete(upperCode);
     }
 
+    // The column holds whole seconds, and the next save compares against it.
+    private LocalDateTime now() {
+        return LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
+    }
 }

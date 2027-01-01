@@ -1,6 +1,7 @@
 package ca.bc.gov.nrs.csp.backend.repository;
 
 import ca.bc.gov.nrs.csp.backend.service.model.FlatPriceConversion;
+import ca.bc.gov.nrs.csp.backend.service.model.LastSave;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -14,7 +15,9 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.Month;
 import java.util.Collections;
 import java.util.List;
@@ -334,6 +337,18 @@ class FlatPriceConversionRepositoryTest {
     }
 
     @Test
+    void findLastSave_returnsWhoSavedTheRowAndWhen() throws SQLException {
+        ResultSet rs = mock(ResultSet.class);
+        given(rs.getString("update_userid")).willReturn("IDIR\\JSMITH");
+        given(rs.getTimestamp("update_timestamp")).willReturn(Timestamp.valueOf("2026-12-30 14:35:00"));
+        stubQueryMapsRow(rs);
+
+        assertThat(repo.findLastSave(77L))
+                .isEqualTo(new LastSave(LocalDateTime.of(2026, Month.DECEMBER, 30, 14, 35), "IDIR\\JSMITH"));
+        assertThat(captureQueryParams().getValue("id")).isEqualTo(77L);
+    }
+
+    @Test
     void findById_noRows_returnsEmpty() {
         stubQueryEmpty();
 
@@ -380,13 +395,19 @@ class FlatPriceConversionRepositoryTest {
 
     @Test
     void update_withDates_bindsAllParamsAndTargetsId() {
-        repo.update(77L, inputRecord(LocalDate.of(2024, Month.JANUARY, 1), LocalDate.of(2025, Month.DECEMBER, 31)), 55L, "USER1");
+        FlatPriceConversion opened = new FlatPriceConversion(
+                77L, "1", "I", "FI", "H", "212", 85,
+                LocalDate.of(2024, Month.JANUARY, 1), LocalDate.of(2025, Month.DECEMBER, 31), 4, null, null, null, null);
+        given(jdbc.update(anyString(), any(MapSqlParameterSource.class))).willReturn(1);
+
+        assertThat(repo.update(77L, opened, 55L, "USER1")).isTrue();
 
         String sql = captureUpdateSql();
         assertThat(sql)
                 .contains("UPDATE THE.log_sale_flat_price_conversion SET")
                 .contains("revision_count            = revision_count + 1")
-                .contains("WHERE log_sale_flat_price_cnvrsn_id = :id");
+                .contains("WHERE log_sale_flat_price_cnvrsn_id = :id")
+                .contains("AND revision_count = :expectedRevisionCount");
 
         MapSqlParameterSource params = captureUpdateParams();
         assertThat(params.getValue("id")).isEqualTo(77L);
@@ -397,6 +418,14 @@ class FlatPriceConversionRepositoryTest {
         assertThat(params.getValue("effectiveDate")).isEqualTo(Date.valueOf(LocalDate.of(2024, Month.JANUARY, 1)));
         assertThat(params.getValue("expiryDate")).isEqualTo(Date.valueOf(LocalDate.of(2025, Month.DECEMBER, 31)));
         assertThat(params.getValue("userId")).isEqualTo("USER1");
+        assertThat(params.getValue("expectedRevisionCount")).isEqualTo(4);
+    }
+
+    @Test
+    void update_returnsFalse_whenTheRowMovedToAnotherRevision() {
+        given(jdbc.update(anyString(), any(MapSqlParameterSource.class))).willReturn(0);
+
+        assertThat(repo.update(77L, inputRecord(null, null), 55L, "USER1")).isFalse();
     }
 
     @Test

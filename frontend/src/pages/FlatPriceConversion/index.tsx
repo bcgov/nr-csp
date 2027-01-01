@@ -6,6 +6,7 @@ import { ActionResultNotification } from '@/components/core/ActionResultNotifica
 import { AppNotification } from '@/components/core/AppNotification';
 import ConfirmationModal from '@/components/core/ConfirmationModal';
 import DetailSidePanel from '@/components/core/DetailSidePanel';
+import StaleRecordModal from '@/components/core/StaleRecordModal';
 import TableResultsToolbar from '@/components/core/TableResultsToolbar';
 import TableRowActions from '@/components/core/TableRowActions';
 import DateInput from '@/components/Form/DateInput';
@@ -318,7 +319,11 @@ export function FlatPriceConversionPage() {
     setModal(next);
   };
   // Closing the editor or leaving the page with changes asks first, and leaving waits for a save, as in LEXIS.
-  const { requestClose: requestCloseEditor, discardPrompt } = useDiscardChangesPrompt({
+  const {
+    requestClose: requestCloseEditor,
+    discardPrompt,
+    reloadDiscardingChanges,
+  } = useDiscardChangesPrompt({
     hasChanges: isEditorOpen && editorForm.isDirty,
     isSaving: isEditorOpen && editorForm.isPending,
     // Gated like isSaving: after an edit saves and closes, editorForm is the add form, whose last
@@ -539,6 +544,12 @@ export function FlatPriceConversionPage() {
       </DetailSidePanel>
 
       {discardPrompt}
+
+      <StaleRecordModal
+        staleRecord={editorForm.staleRecord}
+        recordNoun="flat price conversion"
+        onRefresh={reloadDiscardingChanges}
+      />
 
       <ConfirmationModal
         open={modal.kind === 'delete'}

@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 import { InvoicePage } from './index';
 
@@ -240,6 +240,16 @@ const pickOption = async (combo: HTMLElement, optionName: string | RegExp) => {
 // The open line item side panel. Closed Carbon modals stay in the DOM, so queries scope to it.
 const panelElement = () => document.querySelector<HTMLElement>('.detail-side-panel');
 const panel = () => within(panelElement()!);
+
+const fillValidNewLine = async (editor: ReturnType<typeof panel>) => {
+  // Grade first so the species list is filtered by grade (and vice versa).
+  await pickOption(editor.getByRole('combobox', { name: /grade/i }), '1');
+  await pickOption(editor.getByRole('combobox', { name: /secondary sort code/i }), 'SORT01 - Sort One');
+  await pickOption(editor.getByRole('combobox', { name: /species/i }), 'FIR');
+  fireEvent.change(editor.getByLabelText(/Pieces/), { target: { value: '5' } });
+  fireEvent.change(editor.getByLabelText('Volume (m³)'), { target: { value: '2' } });
+  fireEvent.change(editor.getByLabelText('Price ($)'), { target: { value: '10' } });
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -1347,16 +1357,6 @@ describe('InvoicePage — add line item', () => {
     return panel();
   };
 
-  const fillValidNewLine = async (editor: ReturnType<typeof panel>) => {
-    // Grade first so the species list is filtered by grade (and vice versa).
-    await pickOption(editor.getByRole('combobox', { name: /grade/i }), '1');
-    await pickOption(editor.getByRole('combobox', { name: /secondary sort code/i }), 'SORT01 - Sort One');
-    await pickOption(editor.getByRole('combobox', { name: /species/i }), 'FIR');
-    fireEvent.change(editor.getByLabelText(/Pieces/), { target: { value: '5' } });
-    fireEvent.change(editor.getByLabelText('Volume (m³)'), { target: { value: '2' } });
-    fireEvent.change(editor.getByLabelText('Price ($)'), { target: { value: '10' } });
-  };
-
   it('adds a valid line item and closes the panel on success', async () => {
     h.mutations.addLine.mutate.mockImplementation((_vars: unknown, opts: MutationOpts) => {
       opts.onSuccess?.(
@@ -1499,4 +1499,104 @@ describe('InvoicePage — export', () => {
     act(() => exportOptions?.onError?.(new Error('boom')));
     expect(screen.queryByText('Failed to export the table as PDF.')).not.toBeInTheDocument();
   });
+});
+
+// ---------------------------------------------------------------------------
+// Another user saved first
+// ---------------------------------------------------------------------------
+describe('InvoicePage — changed by another user', () => {
+  const STALE_ERROR = {
+    response: { data: { code: 'STALE_RECORD', savedAt: '2026-12-30T14:35:00', updatedBy: 'IDIR\\JSMITH' } },
+  };
+  const refuseAsStale = (_vars: unknown, opts: MutationOpts) => opts.onError?.(STALE_ERROR);
+  const clickButton = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+  const clickPanelButton = (name: string) => userEvent.click(panel().getByRole('button', { name }));
+  const confirmDelete = async () => {
+    const dialog = await screen.findByRole('dialog', { name: /^Are you sure you want to delete/ });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+  };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ['save', 'update', 'DFT', () => clickButton('Save')],
+    ['submit', 'submit', 'DFT', () => clickButton('Submit')],
+    ['status change', 'changeStatus', 'PRO', () => clickButton('Approve')],
+    [
+      'delete',
+      'del',
+      'DFT',
+      async () => {
+        await clickButton('Delete');
+        await confirmDelete();
+      },
+    ],
+    [
+      'line item add',
+      'addLine',
+      'DFT',
+      async () => {
+        await clickButton('Add line item');
+        await fillValidNewLine(panel());
+        await clickPanelButton('Save line item');
+      },
+    ],
+    [
+      'line item edit',
+      'updateLine',
+      'DFT',
+      async () => {
+        await clickButton('Edit group 1 line 1');
+        await clickPanelButton('Save line item');
+      },
+    ],
+    [
+      'line item delete',
+      'delLine',
+      'DFT',
+      async () => {
+        await clickButton('Delete group 1 line 1');
+        await confirmDelete();
+      },
+    ],
+    [
+      'group edit',
+      'updateGroup',
+      'DFT',
+      async () => {
+        await clickButton('Edit group 1');
+        await clickPanelButton('Save group');
+      },
+    ],
+    [
+      'group delete',
+      'deleteGroup',
+      'DFT',
+      async () => {
+        await clickButton('Delete group 1');
+        await confirmDelete();
+      },
+    ],
+  ] as const)(
+    'says who saved first and when after a refused %s, and refreshes',
+    async (_action, mutation, invStatus, attemptChange) => {
+      h.mutations[mutation].mutate.mockImplementation(refuseAsStale);
+      await renderLoaded({ invStatus, submissionNumber: null });
+      await attemptChange();
+      expect(h.mutations[mutation].mutate).toHaveBeenCalledOnce();
+
+      const dialog = await screen.findByRole('dialog', { name: 'This invoice was updated' });
+      expect(
+        within(dialog).getByText(/^JSMITH saved changes on Dec 30, 2026 at 2:35\sp\.m\., after/),
+      ).toBeInTheDocument();
+      // The dialog is the only report: no banner, panel or delete dialog repeats it.
+      expect(screen.queryByText('An error occurred.')).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: /^Are you sure you want to delete/ })).not.toBeInTheDocument();
+
+      const reload = vi.fn();
+      vi.stubGlobal('location', { reload });
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Refresh' }));
+      expect(reload).toHaveBeenCalledOnce();
+    },
+  );
 });

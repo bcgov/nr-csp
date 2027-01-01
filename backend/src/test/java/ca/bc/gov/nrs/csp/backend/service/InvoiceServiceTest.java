@@ -14,6 +14,7 @@ import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.UpdateInvoiceRequ
 import ca.bc.gov.nrs.csp.backend.exception.BadRequestException;
 import ca.bc.gov.nrs.csp.backend.exception.ConflictException;
 import ca.bc.gov.nrs.csp.backend.exception.ResourceNotFoundException;
+import ca.bc.gov.nrs.csp.backend.exception.StaleRecordException;
 import ca.bc.gov.nrs.csp.backend.exception.ValidationException;
 import ca.bc.gov.nrs.csp.backend.repository.CspSubmissionRepository;
 import ca.bc.gov.nrs.csp.backend.repository.InvoiceRepository;
@@ -31,6 +32,7 @@ import ca.bc.gov.nrs.csp.backend.util.validation.ValidationMessage;
 import ca.bc.gov.nrs.csp.backend.util.validation.ValidationResult;
 import ca.bc.gov.nrs.csp.backend.invoice.manual.InvoiceValidator;
 import ca.bc.gov.nrs.csp.backend.invoice.manual.ManualInvoiceTotals;
+import ca.bc.gov.nrs.csp.backend.service.model.LastSave;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,6 +54,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.Month;
 import java.util.List;
 import java.util.Optional;
@@ -1256,9 +1259,9 @@ class InvoiceServiceTest {
         given(invoiceRepo.lockVersion(1L)).willReturn(Optional.of("4.20261117150000.2.2"));
 
         assertThatThrownBy(() -> service.updateLineItemGroup(1L, CURRENT_VERSION, MOVE_GROUP))
-                .isInstanceOf(ConflictException.class);
+                .isInstanceOf(StaleRecordException.class);
         assertThatThrownBy(() -> service.deleteLineItemGroup(1L, CURRENT_VERSION, List.of(1L, 2L)))
-                .isInstanceOf(ConflictException.class);
+                .isInstanceOf(StaleRecordException.class);
         verify(lineItemRepo, never()).updateLineItem(any(), any(), any());
         verify(lineItemRepo, never()).auditAndDeleteLineItem(any(), any());
         verify(invoiceRepo, never()).incrementRevisionCount(any(), any());
@@ -2126,14 +2129,17 @@ class InvoiceServiceTest {
     // ===============================================================
 
     private static final String STALE_VERSION = "2.20261117130000.1.1";
+    private static final LastSave LAST_SAVE =
+            new LastSave(LocalDateTime.of(2026, Month.NOVEMBER, 17, 14, 0), "IDIR\\JSMITH");
     private static final String NEXT_VERSION = "4.20261117140500.0.0";
 
     @Test
     void update_staleVersion_refusedBeforeAnyWrite() {
         UpdateInvoiceRequest req = updateRequest();
+        given(invoiceRepo.findLastSave(1L)).willReturn(LAST_SAVE);
 
         assertThatThrownBy(() -> service.update(1L, STALE_VERSION, req))
-                .isInstanceOf(ConflictException.class)
+                .isInstanceOfSatisfying(StaleRecordException.class, ex -> assertThat(ex.lastSave()).isEqualTo(LAST_SAVE))
                 .hasMessage(InvoiceService.STALE_INVOICE_MESSAGE);
         verify(invoiceRepo, never()).updateInvoice(anyLong(), any(), any(), any(), any(), any());
         verify(lineItemRepo, never()).updateLineItem(anyLong(), any(), any());
@@ -2141,7 +2147,7 @@ class InvoiceServiceTest {
 
     @Test
     void delete_staleVersion_refusedBeforeAnyWrite() {
-        assertThatThrownBy(() -> service.delete(1L, STALE_VERSION)).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> service.delete(1L, STALE_VERSION)).isInstanceOf(StaleRecordException.class);
         verify(invoiceRepo, never()).insertDeleteAudit(anyLong(), any());
         verify(invoiceRepo, never()).deleteInvoice(anyLong());
         verify(lineItemRepo, never()).auditAndDeleteAllByInvoiceId(anyLong(), any());
@@ -2149,7 +2155,7 @@ class InvoiceServiceTest {
 
     @Test
     void submit_staleVersion_refusedBeforeAnyWrite() {
-        assertThatThrownBy(() -> service.submit(1L, STALE_VERSION, submitForm())).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> service.submit(1L, STALE_VERSION, submitForm())).isInstanceOf(StaleRecordException.class);
         verify(invoiceRepo, never()).updateStatus(anyLong(), any(), any());
     }
 
@@ -2157,7 +2163,7 @@ class InvoiceServiceTest {
     void changeStatus_staleVersion_refusedBeforeAnyWrite() {
         ChangeStatusRequest req = new ChangeStatusRequest("APP", null);
 
-        assertThatThrownBy(() -> service.changeStatus(1L, STALE_VERSION, req)).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> service.changeStatus(1L, STALE_VERSION, req)).isInstanceOf(StaleRecordException.class);
         verify(invoiceRepo, never()).updateStatus(anyLong(), any(), any());
         verify(invoiceRepo, never()).updateReviewerNotes(anyLong(), any(), any());
         verify(lineItemRepo, never()).updateConvertedPrice(any(), any(), any());
@@ -2167,9 +2173,12 @@ class InvoiceServiceTest {
     void lineItemChanges_staleVersion_refusedBeforeAnyWrite() {
         LineItemRequest req = lineItemRequest();
 
-        assertThatThrownBy(() -> service.addLineItem(1L, STALE_VERSION, req)).isInstanceOf(ConflictException.class);
-        assertThatThrownBy(() -> service.updateLineItem(1L, 5L, STALE_VERSION, req)).isInstanceOf(ConflictException.class);
-        assertThatThrownBy(() -> service.deleteLineItem(1L, 5L, STALE_VERSION)).isInstanceOf(ConflictException.class);
+        given(invoiceRepo.findLastSave(1L)).willReturn(LAST_SAVE);
+
+        assertThatThrownBy(() -> service.addLineItem(1L, STALE_VERSION, req))
+                .isInstanceOfSatisfying(StaleRecordException.class, ex -> assertThat(ex.lastSave()).isEqualTo(LAST_SAVE));
+        assertThatThrownBy(() -> service.updateLineItem(1L, 5L, STALE_VERSION, req)).isInstanceOf(StaleRecordException.class);
+        assertThatThrownBy(() -> service.deleteLineItem(1L, 5L, STALE_VERSION)).isInstanceOf(StaleRecordException.class);
         verify(lineItemRepo, never()).insertLineItem(anyLong(), any(), any());
         verify(lineItemRepo, never()).updateLineItem(anyLong(), any(), any());
         verify(lineItemRepo, never()).auditAndDeleteLineItem(anyLong(), any());

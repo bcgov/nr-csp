@@ -8,6 +8,7 @@ import ca.bc.gov.nrs.csp.backend.controller.dto.flatpriceconversion.UpdateFlatPr
 import ca.bc.gov.nrs.csp.backend.exception.BadRequestException;
 import ca.bc.gov.nrs.csp.backend.exception.ConflictException;
 import ca.bc.gov.nrs.csp.backend.exception.ResourceNotFoundException;
+import ca.bc.gov.nrs.csp.backend.exception.StaleRecordException;
 import ca.bc.gov.nrs.csp.backend.exception.UnprocessableEntityException;
 import ca.bc.gov.nrs.csp.backend.repository.FlatPriceConversionRepository;
 import ca.bc.gov.nrs.csp.backend.security.SecurityContextUtils;
@@ -157,7 +158,7 @@ public class FlatPriceConversionService {
                 .orElseThrow(() -> new ResourceNotFoundException("Record not found: " + id));
 
         if (!request.revisionCount().equals(existing.revisionCount())) {
-            throw new ConflictException("Record has been modified by another user. Please reload and try again.");
+            throw staleRecord(id);
         }
 
         FlatPriceConversionDetails details = request.details();
@@ -221,7 +222,10 @@ public class FlatPriceConversionService {
                 null
         );
 
-        repository.update(id, record, speciesGradeXrefId, SecurityContextUtils.requireUsername());
+        // Another save can land after the revision check above.
+        if (!repository.update(id, record, speciesGradeXrefId, SecurityContextUtils.requireUsername())) {
+            throw staleRecord(id);
+        }
 
         FlatPriceConversionResponse response = repository.findById(id)
                 .map(this::toResponse)
@@ -229,6 +233,11 @@ public class FlatPriceConversionService {
 
         log.debug("Flat price conversion updated successfully id={}", id);
         return response;
+    }
+
+    private StaleRecordException staleRecord(Long id) {
+        return new StaleRecordException("Record has been modified by another user. Please reload and try again.",
+                repository.findLastSave(id));
     }
 
     /**

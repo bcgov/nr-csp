@@ -30,6 +30,7 @@ import {
 import { fieldErrorText } from '@/utils/fieldErrorText';
 import { focusFirstInvalidField } from '@/utils/focusFirstInvalidField';
 import { formatCurrency, formatNumber, sortCodeLabel } from '@/utils/format';
+import { staleRecordFrom, type StaleRecord } from '@/utils/staleRecord';
 import { computeLineAmount, validateLineItem } from '@/validations/invoice/invoice';
 import { splitMessages } from '@/validations/validationResult';
 
@@ -134,6 +135,8 @@ type InvoiceLineItemsProps = {
   /** The page's latest result when it came from this card, shown here as LEXIS shows a section's result. */
   actionResult: ActionResult | null;
   onActionResult: (result: ActionResult | null) => void;
+  /** Someone else saved the invoice first; the page says so and offers to refresh. */
+  onStaleRecord: (staleRecord: StaleRecord) => void;
   onExport: (format: 'csv' | 'pdf', rows: GroupSummaryExportRow[]) => void;
   /** Reports the card's state to the page whenever it changes, and null once it unmounts. */
   onStateChange: (state: InvoiceLineItemsState | null) => void;
@@ -228,6 +231,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
   onLineItemsSaved,
   actionResult,
   onActionResult,
+  onStaleRecord,
   onExport,
   onStateChange,
 }: InvoiceLineItemsProps) {
@@ -392,13 +396,18 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
   }, [panelFieldErrors, clientLineErrors, lineDraft, relabel]);
 
   // A failed save shows in the open panel, as LEXIS's drawers do: field errors beside their fields
-  // and anything else, such as another user's change, above them.
+  // and anything else above them. Another user's change has its own dialog.
   const showPanelSaveFailure = (
     error: unknown,
     failureTitle: string,
     placeFieldErrors: (lineFieldErrors: Record<string, string>) => Record<string, string>,
   ) => {
     setPanelSaveFailed(true);
+    const staleRecord = staleRecordFrom(error);
+    if (staleRecord) {
+      onStaleRecord(staleRecord);
+      return;
+    }
     const errors = extractValidationErrors(error);
     if (errors.length === 0) {
       setPanelError({ title: failureTitle, messages: [extractApiErrorMessage(error)] });
@@ -525,11 +534,21 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
   };
 
   // ----- Deletes -----
-  const deleteFailureMessage = (error: unknown) => {
+  const showDeleteFailure = (error: unknown, title: string) => {
+    const staleRecord = staleRecordFrom(error);
+    if (staleRecord) {
+      setPendingDelete(null);
+      onStaleRecord(staleRecord);
+      return;
+    }
     const errors = extractValidationErrors(error);
-    return errors.length > 0
-      ? errors.map((e) => relabel(e.message || e.messageKey)).join(' ')
-      : extractApiErrorMessage(error);
+    setDeleteError({
+      title,
+      message:
+        errors.length > 0
+          ? errors.map((e) => relabel(e.message || e.messageKey)).join(' ')
+          : extractApiErrorMessage(error),
+    });
   };
   const askToDelete = (next: PendingDelete) => {
     setDeleteError(null);
@@ -550,8 +569,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
             setPendingDelete(null);
             onActionResult({ kind: 'success', title: 'Line item deleted.', message: '' });
           },
-          onError: (error) =>
-            setDeleteError({ title: 'Failed to delete line item.', message: deleteFailureMessage(error) }),
+          onError: (error) => showDeleteFailure(error, 'Failed to delete line item.'),
         },
       );
       return;
@@ -571,7 +589,7 @@ export const InvoiceLineItems = memo(function InvoiceLineItems({
           setPendingDelete(null);
           onActionResult({ kind: 'success', title: 'Group deleted.', message: '' });
         },
-        onError: (error) => setDeleteError({ title: 'Failed to delete group.', message: deleteFailureMessage(error) }),
+        onError: (error) => showDeleteFailure(error, 'Failed to delete group.'),
       },
     );
   };

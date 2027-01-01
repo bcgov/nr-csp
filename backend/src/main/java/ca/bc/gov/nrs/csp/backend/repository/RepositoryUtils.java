@@ -1,11 +1,15 @@
 package ca.bc.gov.nrs.csp.backend.repository;
 
+import ca.bc.gov.nrs.csp.backend.service.model.LastSave;
+
 import java.sql.CallableStatement;
 import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 /**
  * Shared helpers for binding Oracle CallableStatement parameters and reading ResultSet columns.
@@ -60,6 +64,16 @@ public final class RepositoryUtils {
     public static LocalDate getLocalDateNullable(ResultSet rs, String column) throws SQLException {
         Date value = rs.getDate(column);
         return value == null ? null : value.toLocalDate();
+    }
+
+    public static LocalDateTime getLocalDateTimeNullable(ResultSet rs, String column) throws SQLException {
+        Timestamp value = rs.getTimestamp(column);
+        return value == null ? null : value.toLocalDateTime();
+    }
+
+    /** Maps a row's update_userid and update_timestamp columns. */
+    public static LastSave mapLastSave(ResultSet rs, int rowNum) throws SQLException {
+        return new LastSave(getLocalDateTimeNullable(rs, "update_timestamp"), rs.getString("update_userid"));
     }
 
     /**

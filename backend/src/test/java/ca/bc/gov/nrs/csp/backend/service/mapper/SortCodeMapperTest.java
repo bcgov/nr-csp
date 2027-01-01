@@ -8,6 +8,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.Month;
 import java.util.List;
 
@@ -23,7 +24,7 @@ class SortCodeMapperTest {
                 "Lumber - Cedar",
                 LocalDate.of(1990, Month.JANUARY, 1),
                 LocalDate.of(9999, Month.DECEMBER, 31),
-                LocalDate.of(2026, Month.JULY, 8)
+                LocalDateTime.of(2026, Month.JULY, 8, 14, 35)
         );
     }
 
@@ -40,7 +41,7 @@ class SortCodeMapperTest {
         assertThat(response.description()).isEqualTo("Lumber - Cedar");
         assertThat(response.effectiveDate()).isEqualTo(LocalDate.of(1990, Month.JANUARY, 1));
         assertThat(response.expiryDate()).isEqualTo(LocalDate.of(9999, Month.DECEMBER, 31));
-        assertThat(response.updateTimestamp()).isEqualTo(LocalDate.of(2026, Month.JULY, 8));
+        assertThat(response.updateTimestamp()).isEqualTo(LocalDateTime.of(2026, Month.JULY, 8, 14, 35));
     }
 
     @Test
@@ -71,7 +72,7 @@ class SortCodeMapperTest {
                 "Lumber - Fir",
                 LocalDate.of(2000, Month.JUNE, 15),
                 LocalDate.of(2030, Month.JUNE, 15),
-                LocalDate.of(2026, Month.JANUARY, 1)
+                LocalDateTime.of(2026, Month.JANUARY, 1, 14, 35)
         );
 
         List<SortCodeResponse> responses = mapper.toResponseList(List.of(sortCode(), other));
@@ -82,7 +83,7 @@ class SortCodeMapperTest {
         assertThat(responses.get(1).description()).isEqualTo("Lumber - Fir");
         assertThat(responses.get(1).effectiveDate()).isEqualTo(LocalDate.of(2000, Month.JUNE, 15));
         assertThat(responses.get(1).expiryDate()).isEqualTo(LocalDate.of(2030, Month.JUNE, 15));
-        assertThat(responses.get(1).updateTimestamp()).isEqualTo(LocalDate.of(2026, Month.JANUARY, 1));
+        assertThat(responses.get(1).updateTimestamp()).isEqualTo(LocalDateTime.of(2026, Month.JANUARY, 1, 14, 35));
     }
 
     @Test

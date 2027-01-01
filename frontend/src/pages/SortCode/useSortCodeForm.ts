@@ -8,6 +8,7 @@ import {
 } from '@/services/sortcode.service';
 import { focusFirstInvalidField } from '@/utils/focusFirstInvalidField';
 import { isIsoDate } from '@/utils/format';
+import { staleRecordFrom } from '@/utils/staleRecord';
 
 import type React from 'react';
 
@@ -111,18 +112,26 @@ export function useSortCodeForm(
         { onSuccess: () => onSuccess(code) },
       );
     } else {
-      const existingCode = (initialValues?.sortCode ?? '').toUpperCase();
+      const existingCode = initialValues!.sortCode.toUpperCase();
       updateMutation.mutate(
         {
           code: existingCode,
-          req: { description: values.description, effectiveDate: values.effectiveDate, expiryDate: values.expiryDate },
+          req: {
+            description: values.description,
+            effectiveDate: values.effectiveDate,
+            expiryDate: values.expiryDate,
+            expectedUpdateTimestamp: initialValues!.updateTimestamp,
+          },
         },
         { onSuccess: () => onSuccess(existingCode) },
       );
     }
   };
 
-  const apiErrorMessage = mutation.isError && mutation.error ? extractApiErrorMessage(mutation.error) : null;
+  // Another user's save shows in its own dialog, not in the panel.
+  const staleRecord = staleRecordFrom(mutation.error);
+  const apiErrorMessage =
+    mutation.isError && mutation.error && !staleRecord ? extractApiErrorMessage(mutation.error) : null;
 
   const isDirty = (Object.keys(values) as (keyof FormValues)[]).some((field) => values[field] !== openingValues[field]);
 
@@ -136,6 +145,7 @@ export function useSortCodeForm(
     // Any failed save, even one whose error has no message.
     saveFailed: mutation.isError,
     apiErrorMessage,
+    staleRecord,
     isDirty,
   };
 }

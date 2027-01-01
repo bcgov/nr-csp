@@ -31,6 +31,7 @@ import EmptyState from '@/components/core/EmptyState';
 import PageHeader from '@/components/core/PageHeader';
 import PendingIcon from '@/components/core/PendingIcon';
 import { RecordField, RecordFieldCell, RecordFieldGrid, RecordFieldRow } from '@/components/core/RecordFieldGrid';
+import StaleRecordModal from '@/components/core/StaleRecordModal';
 import InvoiceStatusTag from '@/components/core/Tags/InvoiceStatusTag';
 import ClientAutocomplete, { type ClientLocationResponse } from '@/components/Form/ClientAutocomplete';
 import ClientNumberAutocomplete from '@/components/Form/ClientNumberAutocomplete';
@@ -104,6 +105,7 @@ import {
 } from '@/utils/format';
 import { downloadBlob } from '@/utils/report';
 import { openOrDownloadPdf, PDF_TAB_BLOCKED_NOTICE } from '@/utils/reportDelivery';
+import { staleRecordFrom, type StaleRecord } from '@/utils/staleRecord';
 
 import { validate as validateInvoiceFields } from '@/validations/invoice/invoice.ts';
 import { splitMessages } from '@/validations/validationResult';
@@ -535,6 +537,8 @@ export function InvoicePage() {
   const [versionToCancel, setVersionToCancel] = useState<string | null>(null);
   // Why the last delete failed; the dialog stays open with it, as in LEXIS.
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  // Someone else saved the invoice first, so the last change to it or its line items was refused.
+  const [staleRecord, setStaleRecord] = useState<StaleRecord | null>(null);
 
   // Where the page itself goes after a create, duplicate or delete. Set before navigating, so the
   // unsaved-changes prompt is off when it leaves; cleared once the invoice id changes.
@@ -585,6 +589,7 @@ export function InvoicePage() {
     setActionResult((current) => (current?.keepFor === (invoiceId ?? 'new') ? current : null));
     setDeleteTarget(null);
     setDeleteError(null);
+    setStaleRecord(null);
     setVersionToCancel(null);
 
     applyHeaderValues(isExisting ? EMPTY_HEADER_VALUES : NEW_INVOICE_HEADER_VALUES);
@@ -853,7 +858,7 @@ export function InvoicePage() {
     !sameHeaderValues(currentHeaderValues, savedHeaderValues);
   // A page change during a header write waits for it: a saved change goes on, a failed one stays to
   // show its error.
-  const { discardPrompt, isHoldingNavigation } = useDiscardChangesPrompt({
+  const { discardPrompt, isHoldingNavigation, reloadDiscardingChanges } = useDiscardChangesPrompt({
     // An open line item panel asks on its own before it closes; leaving the page asks here.
     hasChanges: (hasUnsavedHeaderChanges || !!lineItemsState?.dirty) && appNavigation === null,
     // A line item panel's save is held the same way, unless the header has edits of its own: that
@@ -1027,6 +1032,11 @@ export function InvoicePage() {
   ]);
 
   const handleMutationError = (err: unknown, fallback: string) => {
+    const stale = staleRecordFrom(err);
+    if (stale) {
+      setStaleRecord(stale);
+      return;
+    }
     const errors = extractValidationErrors(err);
     // Validation errors show on their fields or in the banners below; the result carries the server's
     // message only when there are none.
@@ -1285,6 +1295,12 @@ export function InvoicePage() {
           setAppNavigation({ to: '/invoice', options: { replace: true } });
         },
         onError: (err) => {
+          const stale = staleRecordFrom(err);
+          if (stale) {
+            setDeleteTarget(null);
+            setStaleRecord(stale);
+            return;
+          }
           const errors = extractValidationErrors(err);
           setDeleteError(
             errors.length > 0
@@ -1921,6 +1937,7 @@ export function InvoicePage() {
                 onLineItemsSaved={handleLineItemsSaved}
                 actionResult={actionResult?.source === 'lines' ? actionResult : null}
                 onActionResult={setLineItemsActionResult}
+                onStaleRecord={setStaleRecord}
                 onExport={handleExport}
                 onStateChange={setLineItemsState}
               />
@@ -2060,6 +2077,8 @@ export function InvoicePage() {
       />
 
       {discardPrompt}
+
+      <StaleRecordModal staleRecord={staleRecord} recordNoun="invoice" onRefresh={reloadDiscardingChanges} />
     </div>
   );
 }

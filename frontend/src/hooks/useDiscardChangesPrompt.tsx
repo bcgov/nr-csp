@@ -107,6 +107,12 @@ export function useDiscardChangesPrompt({
     />
   );
 
-  // True while a page change waits for a save; the page should not navigate elsewhere meanwhile.
-  return { requestClose, discardPrompt, isHoldingNavigation: isHeldForSave };
+  // The user chose to refresh a record someone else changed, so the browser doesn't ask about their changes.
+  const reloadDiscardingChanges = () => {
+    isLeavingRef.current = true;
+    window.location.reload();
+  };
+
+  // isHoldingNavigation is true while a page change waits for a save; the page should not navigate elsewhere meanwhile.
+  return { requestClose, discardPrompt, isHoldingNavigation: isHeldForSave, reloadDiscardingChanges };
 }

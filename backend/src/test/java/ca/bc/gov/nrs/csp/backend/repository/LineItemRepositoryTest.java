@@ -1,7 +1,8 @@
 package ca.bc.gov.nrs.csp.backend.repository;
 
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.LineItem;
-import ca.bc.gov.nrs.csp.backend.exception.ConflictException;
+import ca.bc.gov.nrs.csp.backend.exception.StaleRecordException;
+import ca.bc.gov.nrs.csp.backend.service.model.LastSave;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -390,7 +391,8 @@ class LineItemRepositoryTest {
         given(jdbc.update(anyString(), any(MapSqlParameterSource.class))).willReturn(2, 3);
 
         assertThatThrownBy(() -> repo.auditAndDeleteAllByInvoiceId(12345L, "USER1"))
-                .isInstanceOf(ConflictException.class)
+                .isInstanceOfSatisfying(StaleRecordException.class,
+                        ex -> assertThat(ex.lastSave()).isEqualTo(LastSave.UNKNOWN))
                 .hasMessageContaining("changed by another user");
     }
 
@@ -399,7 +401,7 @@ class LineItemRepositoryTest {
         given(jdbc.update(anyString(), any(MapSqlParameterSource.class))).willReturn(0, 0);
 
         assertThatThrownBy(() -> repo.auditAndDeleteLineItem(10L, "USER1"))
-                .isInstanceOf(ConflictException.class);
+                .isInstanceOf(StaleRecordException.class);
     }
 
     // ---------------------------------------------------------------

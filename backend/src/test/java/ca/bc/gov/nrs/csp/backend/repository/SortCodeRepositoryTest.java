@@ -17,7 +17,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 import java.sql.Date;
 import java.sql.ResultSet;
+import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.Month;
 import java.util.List;
 import java.util.Optional;
@@ -44,7 +46,7 @@ class SortCodeRepositoryTest {
 
     private static final LocalDate EFFECTIVE = LocalDate.of(2024, Month.JANUARY, 1);
     private static final LocalDate EXPIRY = LocalDate.of(2025, Month.DECEMBER, 31);
-    private static final LocalDate UPDATED = LocalDate.of(2024, Month.JUNE, 15);
+    private static final LocalDateTime UPDATED = LocalDateTime.of(2024, Month.JUNE, 15, 14, 35);
 
     @Mock JdbcClient jdbc;
     @Mock JdbcClient.StatementSpec spec;
@@ -106,7 +108,7 @@ class SortCodeRepositoryTest {
         given(rs.getString("DESCRIPTION")).willReturn("Sort one");
         given(rs.getDate("EFFECTIVE_DATE")).willReturn(Date.valueOf(EFFECTIVE));
         given(rs.getDate("EXPIRY_DATE")).willReturn(Date.valueOf(EXPIRY));
-        given(rs.getDate("UPDATE_TIMESTAMP")).willReturn(Date.valueOf(UPDATED));
+        given(rs.getTimestamp("UPDATE_TIMESTAMP")).willReturn(Timestamp.valueOf(UPDATED));
     }
 
     private String captureSql() {
@@ -336,7 +338,7 @@ class SortCodeRepositoryTest {
         verify(spec).param("description", "New sort");
         verify(spec).param("effectiveDate", Date.valueOf(EFFECTIVE));
         verify(spec).param("expiryDate", Date.valueOf(EXPIRY));
-        verify(spec).param("updateTimestamp", Date.valueOf(UPDATED));
+        verify(spec).param("updateTimestamp", Timestamp.valueOf(UPDATED));
         verify(spec).update();
     }
 
@@ -350,17 +352,29 @@ class SortCodeRepositoryTest {
         given(spec.param(anyString(), any())).willReturn(spec);
         given(spec.update()).willReturn(1);
 
-        repo.update("01", new SortCode("01", "Changed", EFFECTIVE, EXPIRY, UPDATED));
+        boolean updated = repo.update("01", new SortCode("01", "Changed", EFFECTIVE, EXPIRY, UPDATED), UPDATED.minusDays(1));
 
+        assertThat(updated).isTrue();
         assertThat(captureSql())
                 .contains("UPDATE THE.LOG_SALE_SORT_CODE")
-                .contains("WHERE LOG_SALE_SORT_CODE = :code");
+                .contains("WHERE LOG_SALE_SORT_CODE = :code")
+                .contains("AND UPDATE_TIMESTAMP = :expectedUpdateTimestamp");
+        verify(spec).param("expectedUpdateTimestamp", Timestamp.valueOf(UPDATED.minusDays(1)));
         verify(spec).param("description", "Changed");
         verify(spec).param("effectiveDate", Date.valueOf(EFFECTIVE));
         verify(spec).param("expiryDate", Date.valueOf(EXPIRY));
-        verify(spec).param("updateTimestamp", Date.valueOf(UPDATED));
+        verify(spec).param("updateTimestamp", Timestamp.valueOf(UPDATED));
         verify(spec).param("code", "01");
         verify(spec).update();
+    }
+
+    @Test
+    void update_savedByAnotherUserSinceItWasRead_changesNothing() {
+        given(jdbc.sql(anyString())).willReturn(spec);
+        given(spec.param(anyString(), any())).willReturn(spec);
+        given(spec.update()).willReturn(0);
+
+        assertThat(repo.update("01", new SortCode("01", "Changed", EFFECTIVE, EXPIRY, UPDATED), UPDATED)).isFalse();
     }
 
     // ---------------------------------------------------------------

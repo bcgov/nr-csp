@@ -5,11 +5,23 @@ import {
   formatDisplayDateV2,
   formatIsoDate,
   formatNumber,
+  formatTimeOfDay,
   formatUsername,
   formDateValue,
   isIsoDate,
   sortCodeLabel,
 } from './format';
+
+// ── formatTimeOfDay ─────────────────────────────────────────────────────────
+
+describe('formatTimeOfDay', () => {
+  it.each([
+    ['2026-12-30T14:35:00', /^2:35\sp\.m\.$/],
+    ['2026-12-30T09:05:00', /^9:05\sa\.m\.$/],
+  ])('shows the time of %s as stored', (dateTime, expected) => {
+    expect(formatTimeOfDay(dateTime)).toMatch(expected);
+  });
+});
 
 // ── sortCodeLabel ───────────────────────────────────────────────────────────
 

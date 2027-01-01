@@ -5,9 +5,11 @@ import ca.bc.gov.nrs.csp.backend.exception.BadRequestException;
 import ca.bc.gov.nrs.csp.backend.exception.ConflictException;
 import ca.bc.gov.nrs.csp.backend.exception.GlobalApiExceptionHandler;
 import ca.bc.gov.nrs.csp.backend.exception.ResourceNotFoundException;
+import ca.bc.gov.nrs.csp.backend.exception.StaleRecordException;
 import ca.bc.gov.nrs.csp.backend.service.SortCodeExportService;
 import ca.bc.gov.nrs.csp.backend.service.SortCodeService;
 import ca.bc.gov.nrs.csp.backend.service.mapper.SortCodeMapper;
+import ca.bc.gov.nrs.csp.backend.service.model.LastSave;
 import ca.bc.gov.nrs.csp.backend.service.model.ReportResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,6 +26,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.Month;
 import java.util.List;
 
@@ -46,7 +49,7 @@ class SortCodeControllerTest {
 
     MockMvc mockMvc;
 
-    private static final LocalDate FIXED_DATE = LocalDate.of(2024, Month.JULY, 22);
+    private static final LocalDateTime SAVED_AT = LocalDateTime.of(2024, Month.JULY, 22, 14, 35);
 
     @BeforeEach
     void setUp() {
@@ -59,7 +62,7 @@ class SortCodeControllerTest {
 
     private SortCodeResponse sampleResponse(String code) {
         return new SortCodeResponse(code, "Lumber - Cedar",
-                LocalDate.of(1990, Month.JANUARY, 1), LocalDate.of(9999, Month.DECEMBER, 31), FIXED_DATE);
+                LocalDate.of(1990, Month.JANUARY, 1), LocalDate.of(9999, Month.DECEMBER, 31), SAVED_AT);
     }
 
     // ---------------------------------------------------------------
@@ -155,11 +158,11 @@ class SortCodeControllerTest {
     @Test
     void update_validRequest_returns200() throws Exception {
         String body = """
-                {"description":"Updated","effectiveDate":"2000-01-01","expiryDate":"9999-12-31"}
+                {"description":"Updated","effectiveDate":"2000-01-01","expiryDate":"9999-12-31","expectedUpdateTimestamp":"2024-07-01T14:35:00"}
                 """;
         given(sortCodeService.update(eq("A"), any())).willReturn(null);
         given(sortCodeMapper.toResponse(any())).willReturn(
-                new SortCodeResponse("A", "Updated", LocalDate.of(2000, Month.JANUARY, 1), LocalDate.of(9999, Month.DECEMBER, 31), FIXED_DATE));
+                new SortCodeResponse("A", "Updated", LocalDate.of(2000, Month.JANUARY, 1), LocalDate.of(9999, Month.DECEMBER, 31), SAVED_AT));
 
         mockMvc.perform(put("/api/sort-codes/A")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -171,7 +174,7 @@ class SortCodeControllerTest {
     @Test
     void update_notFound_returns404() throws Exception {
         String body = """
-                {"description":"Updated","effectiveDate":"2000-01-01","expiryDate":"9999-12-31"}
+                {"description":"Updated","effectiveDate":"2000-01-01","expiryDate":"9999-12-31","expectedUpdateTimestamp":"2024-07-01T14:35:00"}
                 """;
         given(sortCodeService.update(eq("Z"), any()))
                 .willThrow(new ResourceNotFoundException("Sort code 'Z' not found."));
@@ -184,9 +187,39 @@ class SortCodeControllerTest {
     }
 
     @Test
+    void update_changedByAnotherUser_returns409WithWhenItWasSaved() throws Exception {
+        String body = """
+                {"description":"Updated","effectiveDate":"2000-01-01","expiryDate":"9999-12-31","expectedUpdateTimestamp":"2024-07-01T14:35:00"}
+                """;
+        given(sortCodeService.update(eq("A"), any()))
+                .willThrow(new StaleRecordException("changed", new LastSave(SAVED_AT, null)));
+
+        mockMvc.perform(put("/api/sort-codes/A")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("STALE_RECORD"))
+                .andExpect(jsonPath("$.savedAt").value("2024-07-22T14:35:00"))
+                .andExpect(jsonPath("$.updatedBy").isEmpty());
+    }
+
+    @Test
+    void update_withoutTheTimeItWasRead_returns400() throws Exception {
+        String body = """
+                {"description":"Updated","effectiveDate":"2000-01-01","expiryDate":"9999-12-31"}
+                """;
+
+        mockMvc.perform(put("/api/sort-codes/A")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
     void update_invalidDateOrder_returns400() throws Exception {
         String body = """
-                {"description":"Updated","effectiveDate":"2030-01-01","expiryDate":"2020-01-01"}
+                {"description":"Updated","effectiveDate":"2030-01-01","expiryDate":"2020-01-01","expectedUpdateTimestamp":"2024-07-01T14:35:00"}
                 """;
         given(sortCodeService.update(eq("A"), any()))
                 .willThrow(new BadRequestException("Effective date must not be after expiry date."));

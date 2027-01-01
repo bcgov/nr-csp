@@ -1,6 +1,7 @@
 package ca.bc.gov.nrs.csp.backend.repository;
 
 import ca.bc.gov.nrs.csp.backend.service.model.FlatPriceConversion;
+import ca.bc.gov.nrs.csp.backend.service.model.LastSave;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -87,6 +88,11 @@ public class FlatPriceConversionRepository {
             WHERE f.log_sale_flat_price_cnvrsn_id = :id
             """;
 
+    private static final String SQL_FIND_LAST_SAVE = """
+            SELECT update_userid, update_timestamp FROM THE.log_sale_flat_price_conversion
+            WHERE log_sale_flat_price_cnvrsn_id = :id
+            """;
+
     private static final String SQL_INSERT = """
             INSERT INTO THE.log_sale_flat_price_conversion (
                 log_sale_flat_price_cnvrsn_id, csp_modelling_code, log_sale_sort_code,
@@ -113,6 +119,7 @@ public class FlatPriceConversionRepository {
                 update_userid             = :userId,
                 update_timestamp          = CURRENT_TIMESTAMP
             WHERE log_sale_flat_price_cnvrsn_id = :id
+              AND revision_count = :expectedRevisionCount
             """;
 
     private static final String SQL_AUDIT_DELETE_BY_ID = """
@@ -247,6 +254,11 @@ public class FlatPriceConversionRepository {
         return results.isEmpty() ? Optional.empty() : Optional.of(results.get(0));
     }
 
+    public LastSave findLastSave(Long id) {
+        List<LastSave> results = jdbc.query(SQL_FIND_LAST_SAVE, new MapSqlParameterSource("id", id), RepositoryUtils::mapLastSave);
+        return results.isEmpty() ? LastSave.UNKNOWN : results.get(0);
+    }
+
     public void insert(FlatPriceConversion record, Long speciesGradeXrefId, String userId) {
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("modellingCode", record.modellingCode())
@@ -260,7 +272,8 @@ public class FlatPriceConversionRepository {
         jdbc.update(SQL_INSERT, params);
     }
 
-    public void update(Long id, FlatPriceConversion record, Long speciesGradeXrefId, String userId) {
+    /** Updates the row only if it is still at the record's revision count; false when it isn't. */
+    public boolean update(Long id, FlatPriceConversion record, Long speciesGradeXrefId, String userId) {
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("id", id)
                 .addValue("sortCode", record.sortCode())
@@ -269,8 +282,9 @@ public class FlatPriceConversionRepository {
                 .addValue("flatPriceConversion", record.flatPriceConversion())
                 .addValue("effectiveDate", record.effectiveDate() != null ? Date.valueOf(record.effectiveDate()) : null)
                 .addValue("expiryDate", record.expiryDate() != null ? Date.valueOf(record.expiryDate()) : null)
-                .addValue("userId", userId);
-        jdbc.update(SQL_UPDATE, params);
+                .addValue("userId", userId)
+                .addValue("expectedRevisionCount", record.revisionCount());
+        return jdbc.update(SQL_UPDATE, params) > 0;
     }
 
     public void auditDelete(Long id, String userId) {

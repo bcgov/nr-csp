@@ -1,5 +1,6 @@
 package ca.bc.gov.nrs.csp.backend.repository;
 
+import ca.bc.gov.nrs.csp.backend.service.model.LastSave;
 import ca.bc.gov.nrs.csp.backend.testsupport.OracleTestContainer;
 import ca.bc.gov.nrs.csp.backend.testsupport.RequiresOracle;
 import org.junit.jupiter.api.BeforeAll;
@@ -12,6 +13,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -102,6 +104,22 @@ class InvoiceVersionIT {
         repo.incrementRevisionCount(INVOICE_ID, "it-user");
 
         assertThat(repo.findVersion(INVOICE_ID)).isNotEqualTo(before);
+    }
+
+    @Test
+    void findLastSave_isTheNewestOfTheHeaderAndItsLines() {
+        execute("UPDATE THE.coastal_log_sale SET update_userid = 'IDIR\\HEADER' WHERE coastal_log_sale_id = 900");
+        assertThat(repo.findLastSave(INVOICE_ID))
+                .isEqualTo(new LastSave(LocalDateTime.of(2026, 11, 17, 14, 0), "IDIR\\HEADER"));
+
+        // A legacy line add writes the line only.
+        execute("INSERT INTO THE.coastal_log_sale_detail (coastal_log_sale_detail_id, coastal_log_sale_id, revision_count, "
+                + "update_userid, update_timestamp) VALUES (9002, 900, 0, 'IDIR\\LINE', "
+                + "TO_DATE('2026-11-17 14:35:00', 'YYYY-MM-DD HH24:MI:SS'))");
+        assertThat(repo.findLastSave(INVOICE_ID))
+                .isEqualTo(new LastSave(LocalDateTime.of(2026, 11, 17, 14, 35), "IDIR\\LINE"));
+
+        assertThat(repo.findLastSave(404L)).isEqualTo(LastSave.UNKNOWN);
     }
 
     // A submitter move must make open copies of the other invoices stale, but not the invoice being saved.

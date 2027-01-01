@@ -2,6 +2,7 @@ package ca.bc.gov.nrs.csp.backend.exception;
 
 import ca.bc.gov.nrs.csp.backend.config.UploadSizeConfig;
 import ca.bc.gov.nrs.csp.backend.controller.dto.error.ApiError;
+import ca.bc.gov.nrs.csp.backend.controller.dto.error.StaleRecordError;
 import jakarta.servlet.http.HttpServletRequest;
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.ValidationErrorResponse;
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.ValidationMessageResponse;
@@ -100,6 +101,15 @@ public class GlobalApiExceptionHandler {
         log.warn("Conflict: {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(new ApiError("CONFLICT", ex.getMessage()));
+    }
+
+    @ExceptionHandler(StaleRecordException.class)
+    public ResponseEntity<StaleRecordError> handleStaleRecord(StaleRecordException ex, HttpServletRequest request) {
+        clearProducibleMediaTypes(request);
+        log.warn("Stale record: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new StaleRecordError("STALE_RECORD", ex.getMessage(),
+                        ex.lastSave().savedAt(), ex.lastSave().updatedBy()));
     }
 
     @ExceptionHandler(UnprocessableEntityException.class)

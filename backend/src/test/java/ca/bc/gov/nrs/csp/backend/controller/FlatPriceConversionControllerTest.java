@@ -4,8 +4,10 @@ import ca.bc.gov.nrs.csp.backend.controller.dto.flatpriceconversion.FlatPriceCon
 import ca.bc.gov.nrs.csp.backend.exception.ConflictException;
 import ca.bc.gov.nrs.csp.backend.exception.GlobalApiExceptionHandler;
 import ca.bc.gov.nrs.csp.backend.exception.ResourceNotFoundException;
+import ca.bc.gov.nrs.csp.backend.exception.StaleRecordException;
 import ca.bc.gov.nrs.csp.backend.service.FlatPriceConversionExportService;
 import ca.bc.gov.nrs.csp.backend.service.FlatPriceConversionService;
+import ca.bc.gov.nrs.csp.backend.service.model.LastSave;
 import ca.bc.gov.nrs.csp.backend.service.model.ReportResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,6 +20,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.Month;
 import java.util.List;
 
@@ -191,12 +194,16 @@ class FlatPriceConversionControllerTest {
         String body = """
                 {"revisionCount":1,"details":{"maturity":"S","species":"FD","grade":"U","sortCode":"A","flatPriceConversion":100,"effectiveDate":"1990-01-01","expiryDate":null}}
                 """;
-        given(service.update(eq(1L), any())).willThrow(new ConflictException("conflict"));
+        given(service.update(eq(1L), any())).willThrow(new StaleRecordException("conflict",
+                new LastSave(LocalDateTime.of(2026, Month.DECEMBER, 30, 14, 35), "IDIR\\JSMITH")));
 
         mockMvc.perform(put("/api/flat-price-conversions/1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("STALE_RECORD"))
+                .andExpect(jsonPath("$.savedAt").value("2026-12-30T14:35:00"))
+                .andExpect(jsonPath("$.updatedBy").value("IDIR\\JSMITH"));
     }
 
     @Test

@@ -1,8 +1,9 @@
 package ca.bc.gov.nrs.csp.backend.repository;
 
 import ca.bc.gov.nrs.csp.backend.controller.dto.invoiceDetails.LineItem;
-import ca.bc.gov.nrs.csp.backend.exception.ConflictException;
+import ca.bc.gov.nrs.csp.backend.exception.StaleRecordException;
 import ca.bc.gov.nrs.csp.backend.invoice.shared.LineAmount;
+import ca.bc.gov.nrs.csp.backend.service.model.LastSave;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -211,9 +212,10 @@ public class LineItemRepository {
         return deletedLineCount;
     }
 
-    private static ConflictException lineItemsChangedConflict() {
-        return new ConflictException("This invoice's line items were changed by another user while deleting. "
-                + "Refresh the page to see their changes, then try again.");
+    // The save that got in between may be a line this delete just removed, so nobody is named.
+    private static StaleRecordException lineItemsChangedConflict() {
+        return new StaleRecordException("This invoice's line items were changed by another user while deleting. "
+                + "Refresh the page to see their changes, then try again.", LastSave.UNKNOWN);
     }
 
     public List<Long> findIdsByInvoiceId(Long invoiceId) {

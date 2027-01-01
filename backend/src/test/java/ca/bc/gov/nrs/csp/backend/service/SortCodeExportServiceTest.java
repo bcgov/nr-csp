@@ -17,6 +17,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.Month;
 import java.util.List;
 
@@ -35,7 +36,7 @@ class SortCodeExportServiceTest {
         "Douglas Fir",
         LocalDate.of(2020, Month.JANUARY, 1),
         LocalDate.of(2099, Month.DECEMBER, 31),
-        LocalDate.of(2024, Month.JUNE, 1)
+        LocalDateTime.of(2024, Month.JUNE, 1, 14, 35)
     );
 
     private static final SortCode NULL_DATES = new SortCode(
