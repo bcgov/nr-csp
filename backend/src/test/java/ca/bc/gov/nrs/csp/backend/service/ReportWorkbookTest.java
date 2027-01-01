@@ -78,6 +78,20 @@ class ReportWorkbookTest {
         assertThat(workbook.keySet()).as("%s numbers stored as numbers", report).anyMatch(cell -> cell.startsWith("number "));
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("reports")
+    void everyLabelPrintsInFull(String report, Function<ReportWorkbookTest, Generated> generate) {
+        var labels = ReportOutputCells.labels(generate.apply(this).print(), report.substring(0, 3));
+
+        assertThat(labels).isNotEmpty();
+        assertThat(labels).as("labels cut short on %s", report).filteredOn(label -> !label.inLayout().contains(label.printed())).isEmpty();
+    }
+
+    @Test
+    void r06PrintsALongBceidUserIdInFull() {
+        assertThat(ReportOutputCells.printedTexts(r06().print())).contains(FixtureReportDatabase.LONG_USER_ID + "1");
+    }
+
     @Test
     void r13Workbook_headerRowHoldsExactlyTheSelectedColumns_eachWithData_whenEveryColumnIsShown() {
         assertHeaderAndData(r13(ReportFormat.XLS, everyColumn()), r13HeaderLabels());

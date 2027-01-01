@@ -52,7 +52,7 @@
 				</bucket>
 				<header mode="Transparent" backcolor="#F0F8FF">
 					<element kind="staticText" uuid="807794ad-3468-427a-9577-d496e29d51ad" x="0" y="0" width="50" height="15" fontSize="8.0" bold="true" style="Crosstab Data Text">
-						<text><![CDATA[Volume (m/3)]]></text>
+						<text><![CDATA[Volume (m³)]]></text>
 					</element>
 					<element kind="staticText" uuid="dcf33b75-6695-4dc8-a2ba-8a32713222b9" x="0" y="15" width="50" height="15" fontSize="8.0" bold="true" style="Crosstab Data Text">
 						<text><![CDATA[Species %]]></text>
