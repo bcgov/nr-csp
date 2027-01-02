@@ -82,12 +82,13 @@
 			<expression><![CDATA[" " + $V{PAGE_NUMBER}]]></expression>
 		</element>
 		<element kind="staticText" uuid="eabe08ed-fb75-4535-b720-0886b3d801d6" x="454" y="21" width="39" height="13" markup="none" fontSize="8.0" bold="true" hTextAlign="Right">
+			<paragraph rightIndent="3"/>
 			<text><![CDATA[User ID:]]></text>
 		</element>
 		<element kind="staticText" uuid="1b9a1042-c905-462b-a998-47a4f04bb49c" x="471" y="6" width="22" height="13" markup="none" fontSize="8.0" bold="true" hTextAlign="Right">
 			<text><![CDATA[Page:]]></text>
 		</element>
-		<element kind="textField" uuid="e417a947-e714-4309-a430-507ac2031e30" x="494" y="21" width="76" height="13" fontSize="8.0">
+		<element kind="textField" uuid="e417a947-e714-4309-a430-507ac2031e30" x="493" y="21" width="79" height="13" fontSize="8.0">
 			<expression><![CDATA[$P{USER_ID}]]></expression>
 		</element>
 		<element kind="textField" uuid="4db511df-c7ef-4a91-aedb-0251a7a8822c" x="299" y="51" width="17" height="13" fontSize="8.0" blankWhenNull="true" hTextAlign="Right">
