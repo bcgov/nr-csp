@@ -857,7 +857,7 @@
 		<element kind="staticText" uuid="e8fa5da7-b962-4788-8794-5a080f2250e0" key="" x="0" y="4" width="80" height="13" markup="none" fontSize="8.0">
 			<text><![CDATA[R13 - Ad Hoc Report:]]></text>
 		</element>
-		<element kind="textField" uuid="5b2393b9-cfab-43e5-a22b-1401d3dc32a7" x="94" y="4" width="100" height="13" fontSize="8.0" textAdjust="StretchHeight" blankWhenNull="true">
+		<element kind="textField" uuid="5b2393b9-cfab-43e5-a22b-1401d3dc32a7" x="94" y="4" width="593" height="13" fontSize="8.0" textAdjust="StretchHeight" blankWhenNull="true">
 			<expression><![CDATA[$P{REPORT_NAME}]]></expression>
 		</element>
 	</pageFooter>

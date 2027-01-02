@@ -177,7 +177,7 @@
 		<element kind="staticText" uuid="03b71a52-d27f-4453-b6b7-4b00f4879129" x="0" y="32" width="45" height="13" markup="none" fontSize="8.0" bold="true">
 			<text><![CDATA[Run Time:]]></text>
 		</element>
-		<element kind="staticText" uuid="837a8502-e90a-4a79-ad6e-1feab599ba52" x="456" y="19" width="39" height="13" markup="none" fontSize="8.0" bold="true">
+		<element kind="staticText" uuid="837a8502-e90a-4a79-ad6e-1feab599ba52" x="456" y="19" width="37" height="13" markup="none" fontSize="8.0" bold="true">
 			<text><![CDATA[User ID:]]></text>
 		</element>
 		<element kind="staticText" uuid="fe912d98-6c7f-4e23-b53c-bc96af3d71ea" x="125" y="73" width="35" height="13" markup="none" fontSize="8.0" bold="true">
@@ -232,7 +232,7 @@
 				<expression><![CDATA[" " + $V{PAGE_NUMBER}]]></expression>
 			</element>
 		</element>
-		<element kind="textField" uuid="7f696cb3-4d29-4131-aa73-b211cf1ad03d" x="495" y="19" width="65" height="13" fontSize="8.0" blankWhenNull="true">
+		<element kind="textField" uuid="7f696cb3-4d29-4131-aa73-b211cf1ad03d" x="493" y="19" width="79" height="13" fontSize="8.0" blankWhenNull="true">
 			<expression><![CDATA[$P{USER_ID}]]></expression>
 		</element>
 		<element kind="textField" uuid="020ecde6-a8c4-48fc-a6f6-2a9c068d78df" x="257" y="73" width="78" height="13" fontSize="8.0" blankWhenNull="true">

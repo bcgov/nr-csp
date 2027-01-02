@@ -17,11 +17,16 @@ import ca.bc.gov.nrs.csp.backend.service.reporting.ReportOutputCells;
 import net.sf.jasperreports.engine.JasperPrint;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import javax.sql.DataSource;
@@ -49,7 +54,21 @@ import static org.mockito.Mockito.verify;
  */
 class ReportWorkbookTest {
 
+    private static final String WIDEST_STAFF_USER_ID = "IDIR\\" + "W".repeat(8);
+    private static final String WIDEST_REPORT_NAME = "W".repeat(100);
+
     private final DataSource db = new FixtureReportDatabase(2).dataSource();
+
+    @BeforeEach
+    void signIn() {
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(WIDEST_STAFF_USER_ID, null, List.of()));
+    }
+
+    @AfterEach
+    void signOut() {
+        SecurityContextHolder.clearContext();
+    }
 
     record Generated(JasperPrint print, byte[] data) {
     }
@@ -85,6 +104,20 @@ class ReportWorkbookTest {
 
         assertThat(labels).isNotEmpty();
         assertThat(labels).as("labels cut short on %s", report).filteredOn(label -> !label.inLayout().contains(label.printed())).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("reports")
+    void headerPrintsTheWidestStaffUserIdInFull(String report, Function<ReportWorkbookTest, Generated> generate) {
+        assertThat(ReportOutputCells.printedTexts(generate.apply(this).print())).as("user ID on %s", report)
+                .filteredOn(text -> text.startsWith("IDIR")).isNotEmpty().containsOnly(WIDEST_STAFF_USER_ID);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ReportFormat.class, names = {"XLS", "CSV"})
+    void r13PrintsTheWidestReportNameInFull_inHeaderAndFooter(ReportFormat format) {
+        assertThat(ReportOutputCells.printedTexts(r13(format, everyColumn()).print()))
+                .filteredOn(text -> text.startsWith("WW")).hasSizeGreaterThan(1).containsOnly(WIDEST_REPORT_NAME);
     }
 
     @Test
@@ -248,7 +281,7 @@ class ReportWorkbookTest {
             paths(service, "r13TemplatePath", "/reports/R13.jrxml", "r13CsvTemplatePath", "/reports/R13_CSV.jrxml");
             R13ReportRequest request = new R13ReportRequest();
             request.setReportFormat(format);
-            request.setReportName("Workbook test");
+            request.setReportName(WIDEST_REPORT_NAME);
             request.setInvoiceDateFrom("20200101");
             request.setShowOptions(columns);
             return service.generateReport(request);
